@@ -28,3 +28,31 @@ test("portable V3 round trip, password rejection and Sepolia-only transaction si
   assert.equal(tx.chainId, 11155111n);
   await assert.rejects(sign(restored, { ...request, chainId: 1 }));
 });
+
+test("deployment requires explicit mode, null recipient and byte-aligned initcode", async () => {
+  const wallet = Wallet.createRandom();
+  const request = {
+    type: 2,
+    chainId: 11155111,
+    to: null,
+    nonce: 0,
+    value: "0",
+    data: "0x60006000f3",
+    gasLimit: "100000",
+    maxFeePerGas: "2",
+    maxPriorityFeePerGas: "1",
+  };
+  const deploy = { deploy: true };
+  const tx = Transaction.from(await sign(wallet, request, deploy));
+  assert.equal(tx.from, wallet.address);
+  assert.equal(tx.to, null);
+  assert.equal(tx.data, request.data);
+  await assert.rejects(sign(wallet, request));
+  await assert.rejects(
+    sign(wallet, { ...request, to: wallet.address }, deploy),
+  );
+  await assert.rejects(sign(wallet, { ...request, to: undefined }, deploy));
+  for (const data of ["0x", "0xf", "bad"])
+    await assert.rejects(sign(wallet, { ...request, data }, deploy));
+  await assert.rejects(sign(wallet, { ...request, chainId: 1 }, deploy));
+});

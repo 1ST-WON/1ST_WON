@@ -15,6 +15,8 @@ import {
   Wallet,
   Transaction,
   getAddress,
+  isAddress,
+  isHexString,
   encryptKeystoreJson,
   decryptKeystoreJson,
 } from "ethers";
@@ -107,15 +109,24 @@ export async function unlock(encoded, pass) {
   if (JSON.parse(encoded).version !== 3) fail("Expected Ethereum V3 keystore.");
   return new Wallet((await decryptKeystoreJson(encoded, pass)).privateKey);
 }
-export async function sign(wallet, input) {
+export async function sign(wallet, input, { deploy = false } = {}) {
   if (
     String(input.chainId) !== "11155111" ||
     input.type !== 2 ||
-    !input.to ||
     input.signature ||
     input.from
   )
-    fail("Expected unsigned Sepolia type-2 transaction with a recipient.");
+    fail("Expected unsigned Sepolia type-2 transaction.");
+  if (deploy) {
+    if (
+      input.to !== null ||
+      !isHexString(input.data, true) ||
+      input.data === "0x"
+    )
+      fail("Deployment requires explicit to: null and non-empty hex initcode.");
+  } else if (!isAddress(input.to)) {
+    fail("A regular transaction requires a recipient address.");
+  }
   for (const field of [
     "nonce",
     "gasLimit",
@@ -134,12 +145,17 @@ export async function sign(wallet, input) {
 export async function run() {
   const env = join(root, ".env");
   if (existsSync(env)) process.loadEnvFile(env);
-  const [action = "account", file, ...extra] = process.argv.slice(2);
+  const [action = "account", ...args] = process.argv.slice(2);
+  const deploy = action === "sign" && args[0] === "--deploy";
+  const [file, ...extra] = deploy ? args.slice(1) : args;
   if (
     extra.length ||
-    !((action === "account" && !file) || (action === "sign" && file))
+    !(
+      (action === "account" && !file) ||
+      (action === "sign" && file && !file.startsWith("-"))
+    )
   )
-    fail("Usage: pnpm ct:account or pnpm ct:sign <unsigned.json>");
+    fail("Usage: pnpm ct:account or pnpm ct:sign [--deploy] <unsigned.json>");
   if (!process.stdin.isTTY || !process.stdout.isTTY)
     fail("Run in an interactive terminal for hidden password input.");
   const existing = existsSync(target);
@@ -173,14 +189,19 @@ export async function run() {
   console.log("Verified V3 operator:", wallet.address);
   if (action === "sign") {
     const tx = json(resolve(file));
-    console.log("Review Sepolia transaction:", JSON.stringify(tx));
+    console.log(
+      deploy
+        ? "Review Sepolia contract deployment:"
+        : "Review Sepolia transaction:",
+      JSON.stringify(tx),
+    );
     if (
       (await password({
         message: "Type SIGN to confirm the transaction above",
       })) !== "SIGN"
     )
       fail("Cancelled.");
-    const raw = await sign(wallet, tx);
+    const raw = await sign(wallet, tx, { deploy });
     const output = join(dir, "signed-" + Transaction.from(raw).hash + ".txt");
     writeFileSync(output, raw, { flag: "wx", mode: 0o600 });
     console.log("Signed offline:", output);
