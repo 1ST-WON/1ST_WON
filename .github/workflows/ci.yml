@@ -31,6 +31,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm ct:compile
+      - run: pnpm ct:test
+      - run: node --test scripts/blockchain/operator.test.mjs
 
   backend:
     runs-on: ubuntu-latest
