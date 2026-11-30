@@ -9,6 +9,7 @@ import {ITrustedIssuersRegistry} from "@erc3643org/erc-3643/contracts/registry/i
 import {IClaimIssuer} from "@onchain-id/solidity/contracts/interface/IClaimIssuer.sol";
 import {ModularCompliance} from "@erc3643org/erc-3643/contracts/compliance/modular/ModularCompliance.sol";
 import {TokenCreationOperator} from "./TokenCreationOperator.sol";
+import {InitialIssuance} from "./InitialIssuance.sol";
 
 /// @title Token Creation Tests
 /// @author 1ST_WON
@@ -359,6 +360,56 @@ contract TokenCreationTest is TREXFixture {
       compliance.getTokenBound() == address(token),
       "compliance token mismatch"
     );
+  }
+
+  /// @notice Checks issuance integration and token agent separation.
+  function testInitialIssuanceAgentIntegration() public {
+    // given
+    _deployFixture();
+
+    Token token = _createToken("WATTON-001");
+
+    InitialIssuance issuance = new InitialIssuance(token, operatorAddress);
+
+    require(!token.isAgent(address(issuance)), "unexpected issuance agent");
+
+    TokenCreationOperator operator = TokenCreationOperator(operatorAddress);
+
+    // when
+    try operator.addTokenAgent(token, address(issuance)) {
+      revert("operator granted issuance agent");
+    } catch Error(string memory reason) {
+      require(
+        keccak256(bytes(reason)) ==
+          keccak256(bytes("Ownable: caller is not the owner")),
+        "unexpected revert reason"
+      );
+    }
+
+    require(!token.isAgent(address(issuance)), "unauthorized issuance agent");
+
+    token.addAgent(address(issuance));
+
+    // then
+    require(
+      address(issuance.token()) == address(token),
+      "issuance token mismatch"
+    );
+
+    require(
+      issuance.operator() == operatorAddress,
+      "issuance operator mismatch"
+    );
+
+    require(token.owner() == ownerAddress, "owner mismatch");
+
+    require(token.isAgent(address(issuance)), "issuance is not token agent");
+
+    require(!token.isAgent(ownerAddress), "owner is token agent");
+
+    require(!token.isAgent(operatorAddress), "operator is token agent");
+
+    require(token.totalSupply() == 0, "initial supply not zero");
   }
 
   function _createToken(string memory salt) internal returns (Token) {
