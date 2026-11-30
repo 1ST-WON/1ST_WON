@@ -28,6 +28,9 @@
   → ③ receipt 확인 후 COMPLETED / FAILED
 - @Transactional 안에서 블록체인에 전송하지 않는다.
 - nonce: 주소마다 한 줄(순서대로) 전송.
+- broker가 서명하는 계정은 Operator 하나다. Owner 키를 broker 코드·설정에 넣지 않는다(ADR-88).
+- 발행·이전·동결·소각은 업무 컨트랙트 함수를 부른다. ERC-3643 Token 함수를 직접 부르지 않는다.
+- 매도 승인(approve)은 그 투자자의 데모 키로 서명한다. 투자자 주소도 주소별 nonce를 쓴다.
 - 재시작 시 SUBMITTED는 결과만 다시 확인한다. 다시 보내지 않는다.
 - 확정 블록 수, polling 주기는 설정값. 코드에 숫자를 쓰지 않는다.
 
