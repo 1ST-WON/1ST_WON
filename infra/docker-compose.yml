@@ -47,6 +47,9 @@ services:
       FLYWAY_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-woncoin}
       FLYWAY_USER: ${MIGRATION_DB_USER:-migration_user}
       FLYWAY_PASSWORD: ${MIGRATION_DB_PASSWORD:?MIGRATION_DB_PASSWORD is required}
+      FLYWAY_PLACEHOLDERS_ISSUER_DB_USER: ${ISSUER_DB_USER:-issuer_user}
+      FLYWAY_PLACEHOLDERS_BROKER_DB_USER: ${BROKER_DB_USER:-broker_user}
+      FLYWAY_PLACEHOLDERS_MTS_DB_USER: ${MTS_DB_USER:-mts_user}
       TZ: UTC
 
     volumes:
