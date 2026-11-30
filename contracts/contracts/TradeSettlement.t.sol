@@ -18,7 +18,7 @@ import {ITREXImplementationAuthority} from "@erc3643org/erc-3643/contracts/proxy
 import {ITREXFactory} from "@erc3643org/erc-3643/contracts/factory/ITREXFactory.sol";
 import {IIdentityRegistry} from "@erc3643org/erc-3643/contracts/registry/interface/IIdentityRegistry.sol";
 import {InitialIssuance} from "./InitialIssuance.sol";
-import {TestVm} from "./InitialIssuance.t.sol";
+import {TestVm} from "./IssuanceFixture.t.sol";
 import {TradeSettlement} from "./TradeSettlement.sol";
 
 interface ITradeTestVm is TestVm {
