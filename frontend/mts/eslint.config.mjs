@@ -54,6 +54,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // openapi-typescript 생성 파일 (ADR-48)
+    "src/shared/api/schema.d.ts",
   ]),
 ]);
 

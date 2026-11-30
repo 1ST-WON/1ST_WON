@@ -1,0 +1,3725 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "WON issuer API",
+    "version": "0.1.0",
+    "description": "손으로 쓴 임시 명세 (1ST_WON API 명세서 v6, ERD v6, 2026-11-29 기준). springdoc 도입 시 자동 생성 파일로 교체한다 (ADR-48, #31). 형식은 컨벤션(RFC 9457, 래퍼 없음, 목록 {items,page,size,totalCount}, 금액·수량·비율 문자열, _links)을 따르고 내용은 명세서를 따른다. 필드 타입은 이름으로 추정했다(백엔드 확인 필요)."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8081"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/api/v1/issuer/me/company": {
+      "get": {
+        "operationId": "getIssuerMeCompany",
+        "summary": "API-001 소속 기업 및 승인 상태",
+        "tags": [
+          "STEP 1"
+        ],
+        "x-api-id": "API-001",
+        "x-priority": "상",
+        "x-requirements": "CEO004",
+        "description": "검증·처리: 소속 기업만 조회\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: issuer.company_members; corp.companies; corp.company_registrations",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "companyId": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "registrationStatus": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "companyId",
+                    "name",
+                    "registrationStatus",
+                    "reason"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/issuer/projects": {
+      "post": {
+        "operationId": "postIssuerProjects",
+        "summary": "API-007 사업 프로젝트 등록",
+        "tags": [
+          "STEP 2"
+        ],
+        "x-api-id": "API-007",
+        "x-priority": "상",
+        "x-requirements": "CEO006",
+        "description": "검증·처리: 승인 기업만; 희망 조건과 확정 조건 분리\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: corp.projects; corp.project_versions; common.status_history (상태 변경 시)",
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "projectId": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "versionId": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "status": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "projectId",
+                    "versionId",
+                    "status"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "totalCost": {
+                    "type": "string",
+                    "pattern": "^-?\\d+$",
+                    "description": "금액·수량. 정수 문자열 (ADR-26, ADR-64)"
+                  },
+                  "targetAmount": {
+                    "type": "string",
+                    "pattern": "^-?\\d+$",
+                    "description": "금액·수량. 정수 문자열 (ADR-26, ADR-64)"
+                  },
+                  "expectedRevenue": {
+                    "type": "string",
+                    "pattern": "^-?\\d+$",
+                    "description": "금액·수량. 정수 문자열 (ADR-26, ADR-64)"
+                  },
+                  "expectedCost": {
+                    "type": "string",
+                    "pattern": "^-?\\d+$",
+                    "description": "금액·수량. 정수 문자열 (ADR-26, ADR-64)"
+                  },
+                  "startAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "endAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "fundUsePlan": {
+                    "type": "string"
+                  },
+                  "minSuccessRate": {
+                    "type": "string",
+                    "pattern": "^\\d+(\\.\\d+)?$",
+                    "description": "비율. 소수 문자열 (금액 규칙과 같게 숫자 타입 금지)"
+                  },
+                  "profitShareRate": {
+                    "type": "string",
+                    "pattern": "^\\d+(\\.\\d+)?$",
+                    "description": "비율. 소수 문자열 (금액 규칙과 같게 숫자 타입 금지)"
+                  }
+                },
+                "required": [
+                  "name",
+                  "description",
+                  "totalCost",
+                  "targetAmount",
+                  "expectedRevenue",
+                  "expectedCost",
+                  "startAt",
+                  "endAt",
+                  "fundUsePlan",
+                  "minSuccessRate",
+                  "profitShareRate"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ]
+      },
+      "get": {
+        "operationId": "getIssuerProjects",
+        "summary": "API-009 사업 및 증권 목록",
+        "tags": [
+          "STEP 2"
+        ],
+        "x-api-id": "API-009",
+        "x-priority": "상",
+        "x-requirements": "CEO010",
+        "description": "검증·처리: 소속 기업만\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: corp.projects; investment.securities",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "projectId": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "reviewStatus": {
+                            "type": "string"
+                          },
+                          "securityId": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "lifecycleStatus": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "projectId",
+                          "name",
+                          "reviewStatus"
+                        ]
+                      }
+                    },
+                    "page": {
+                      "type": "integer"
+                    },
+                    "size": {
+                      "type": "integer"
+                    },
+                    "totalCount": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "page",
+                    "size",
+                    "totalCount"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
+        },
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/issuer/projects/{projectId}/documents": {
+      "post": {
+        "operationId": "postIssuerProjectsByProjectIdDocuments",
+        "summary": "API-008 사업 증빙서류 등록",
+        "tags": [
+          "STEP 2"
+        ],
+        "x-api-id": "API-008",
+        "x-priority": "상",
+        "x-requirements": "CEO007",
+        "description": "검증·처리: 필수 형식·용량 제한; 제출 후 변경 금지\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: corp.project_documents; common.files; common.status_history (상태 변경 시)",
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "documentId": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "fileId": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "versionId": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "documentId",
+                    "fileId",
+                    "versionId"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "documentType": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file",
+                  "documentType"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ]
+      }
+    },
+    "/api/v1/issuer/projects/{projectId}": {
+      "get": {
+        "operationId": "getIssuerProjectsByProjectId",
+        "summary": "API-010 사업 상세",
+        "tags": [
+          "STEP 2"
+        ],
+        "x-api-id": "API-010",
+        "x-priority": "상",
+        "x-requirements": "CEO010",
+        "description": "검증·처리: 소속 기업만; 투자자 정보 제외\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: corp.projects; corp.project_versions; corp.project_documents; investment.securities",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "project": {
+                      "type": "object",
+                      "additionalProperties": true,
+                      "description": "세부 필드 미정"
+                    },
+                    "submittedVersion": {
+                      "type": "object",
+                      "additionalProperties": true,
+                      "description": "세부 필드 미정"
+                    },
+                    "documents": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true,
+                        "description": "세부 필드 미정"
+                      }
+                    },
+                    "security": {
+                      "type": "object",
+                      "additionalProperties": true,
+                      "description": "세부 필드 미정"
+                    },
+                    "lifecycleStatus": {
+                      "type": "string"
+                    },
+                    "_links": {
+                      "type": "object",
+                      "required": [
+                        "self"
+                      ],
+                      "description": "현재 상태에서 가능한 행동만 담긴다. 버튼은 키가 있을 때만 보여 준다. 서버는 요청마다 다시 검사한다 (ADR-49). 키 목록은 초안",
+                      "properties": {
+                        "self": {
+                          "$ref": "#/components/schemas/Link"
+                        },
+                        "deleteDraft": {
+                          "$ref": "#/components/schemas/Link",
+                          "description": "API-129"
+                        },
+                        "documents": {
+                          "$ref": "#/components/schemas/Link",
+                          "description": "API-008"
+                        },
+                        "draft": {
+                          "$ref": "#/components/schemas/Link",
+                          "description": "API-128"
+                        },
+                        "issuanceApplications": {
+                          "$ref": "#/components/schemas/Link",
+                          "description": "API-019"
+                        },
+                        "reviewRequests": {
+                          "$ref": "#/components/schemas/Link",
+                          "description": "API-011"
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "project",
+                    "submittedVersion",
+                    "documents",
+                    "lifecycleStatus"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/issuer/projects/{projectId}/review-requests": {
+      "post": {
+        "operationId": "postIssuerProjectsByProjectIdReviewRequests",
+        "summary": "API-011 사업 심사 신청",
+        "tags": [
+          "STEP 2"
+        ],
+        "x-api-id": "API-011",
+        "x-priority": "상",
+        "x-requirements": "CEO011; SEC006",
+        "description": "검증·처리: 필수 서류 충족; 제출 버전 고정; 중복 방지\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: corp.project_reviews; corp.project_versions; common.status_history (상태 변경 시)",
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "reviewId": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "submittedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "reviewId",
+                    "status",
+                    "submittedAt"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "versionId": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "versionId"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ]
+      }
+    },
+    "/api/v1/files/{fileId}": {
+      "get": {
+        "operationId": "getFilesByFileId",
+        "summary": "API-012 업무 증빙 파일 조회",
+        "tags": [
+          "STEP 2"
+        ],
+        "x-api-id": "API-012",
+        "x-priority": "상",
+        "x-requirements": "CEO007; CEO010; SEC006; CEO032; SEC027",
+        "description": "검증·처리: 원 업무의 소유자·직원 역할 검증; 공개 설명서는 별도 공개 경로\n인증·접근: issuer.users 또는 broker.users; 원 업무의 소속·기관 범위 검증\n참조 테이블: common.files; corp.project_documents; corp.performance_documents\n응답 메모: 파일 스트림 또는 단기 다운로드 URL",
+        "responses": {
+          "200": {
+            "description": "파일 스트림 또는 단기 다운로드 URL",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "parameters": [
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/issuer/projects/{projectId}/review": {
+      "get": {
+        "operationId": "getIssuerProjectsByProjectIdReview",
+        "summary": "API-018 심사 및 가치평가 결과 조회",
+        "tags": [
+          "STEP 3"
+        ],
+        "x-api-id": "API-018",
+        "x-priority": "상",
+        "x-requirements": "CEO012; CEO014",
+        "description": "검증·처리: 공개 확정 결과만\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: corp.project_reviews; corp.valuations",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "reviewId": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "valuationAmount": {
+                      "type": "string",
+                      "pattern": "^-?\\d+$",
+                      "description": "금액·수량. 정수 문자열 (ADR-26, ADR-64)"
+                    },
+                    "rationale": {
+                      "type": "string"
+                    },
+                    "approvedAmount": {
+                      "type": "string",
+                      "pattern": "^-?\\d+$",
+                      "description": "금액·수량. 정수 문자열 (ADR-26, ADR-64)"
+                    }
+                  },
+                  "required": [
+                    "reviewId",
+                    "status",
+                    "reason",
+                    "valuationAmount",
+                    "rationale",
+                    "approvedAmount"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/issuer/projects/{projectId}/issuance-applications": {
+      "post": {
+        "operationId": "postIssuerProjectsByProjectIdIssuanceApplications",
+        "summary": "API-019 발행 및 계좌관리 지원 신청",
+        "tags": [
+          "STEP 4"
+        ],
+        "x-api-id": "API-019",
+        "x-priority": "상",
+        "x-requirements": "CEO015; SEC009",
+        "description": "검증·처리: 승인된 동일 사업; 중복 신청 방지\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: corp.issuance_applications; common.status_history (상태 변경 시)",
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "applicationId": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "status": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "applicationId",
+                    "status"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reviewId": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "reviewId"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ]
+      }
+    },
+    "/api/v1/issuer/issuance-applications/{applicationId}/contract": {
+      "get": {
+        "operationId": "getIssuerIssuanceApplicationsByApplicationIdContract",
+        "summary": "API-024 계약안 조회",
+        "tags": [
+          "STEP 4"
+        ],
+        "x-api-id": "API-024",
+        "x-priority": "상",
+        "x-requirements": "CEO016",
+        "description": "검증·처리: 소속 기업만\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: corp.contract_versions",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "contractVersionId": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "terms": {
+                      "type": "object",
+                      "additionalProperties": true,
+                      "description": "세부 필드 미정"
+                    },
+                    "status": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "contractVersionId",
+                    "version",
+                    "terms",
+                    "status"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "parameters": [
+          {
+            "name": "applicationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/issuer/contracts/{contractVersionId}/consents": {
+      "post": {
+        "operationId": "postIssuerContractsByContractVersionIdConsents",
+        "summary": "API-025 계약 체결 동의",
+        "tags": [
+          "STEP 4"
+        ],
+        "x-api-id": "API-025",
+        "x-priority": "상",
+        "x-requirements": "CEO016; SEC010",
+        "description": "검증·처리: 권한 있는 담당자; 해당 버전만; 모의 동의\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: corp.contract_consents; corp.contract_versions; issuer.users; issuer.company_members; common.status_history (상태 변경 시)",
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "consentId": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "contractVersionId": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "consentedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "consentId",
+                    "contractVersionId",
+                    "status",
+                    "consentedAt"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "accepted": {
+                    "type": "boolean",
+                    "const": true
+                  }
+                },
+                "required": [
+                  "accepted"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "contractVersionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ]
+      }
+    },
+    "/api/v1/issuer/projects/{projectId}/offering": {
+      "get": {
+        "operationId": "getIssuerProjectsByProjectIdOffering",
+        "summary": "API-030 공모 조건 및 진행 상태",
+        "tags": [
+          "STEP 5"
+        ],
+        "x-api-id": "API-030",
+        "x-priority": "상",
+        "x-requirements": "CEO018; CEO019",
+        "description": "검증·처리: 공모 진행과 모집 판정 분리\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: investment.offerings; investment.offering_terms",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "offeringId": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "terms": {
+                      "type": "object",
+                      "additionalProperties": true,
+                      "description": "세부 필드 미정"
+                    },
+                    "offeringStatus": {
+                      "type": "string"
+                    },
+                    "openAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "closeAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "offeringId",
+                    "terms",
+                    "offeringStatus",
+                    "openAt",
+                    "closeAt"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/issuer/offerings/{offeringId}/subscription-summary": {
+      "get": {
+        "operationId": "getIssuerOfferingsByOfferingIdSubscriptionSummary",
+        "summary": "API-043 모집 현황 집계",
+        "tags": [
+          "STEP 7"
+        ],
+        "x-api-id": "API-043",
+        "x-priority": "상",
+        "x-requirements": "CEO020",
+        "description": "검증·처리: 개인정보 제외; 경쟁률과 달성률 구분\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: investment.subscriptions; investment.subscription_deposits",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "validQuantity": {
+                      "type": "string",
+                      "pattern": "^-?\\d+$",
+                      "description": "금액·수량. 정수 문자열 (ADR-26, ADR-64)"
+                    },
+                    "validAmount": {
+                      "type": "string",
+                      "pattern": "^-?\\d+$",
+                      "description": "금액·수량. 정수 문자열 (ADR-26, ADR-64)"
+                    },
+                    "participantCount": {
+                      "type": "integer"
+                    },
+                    "competitionRate": {
+                      "type": "string",
+                      "pattern": "^\\d+(\\.\\d+)?$",
+                      "description": "비율. 소수 문자열 (금액 규칙과 같게 숫자 타입 금지)"
+                    },
+                    "achievementRate": {
+                      "type": "string",
+                      "pattern": "^\\d+(\\.\\d+)?$",
+                      "description": "비율. 소수 문자열 (금액 규칙과 같게 숫자 타입 금지)"
+                    }
+                  },
+                  "required": [
+                    "validQuantity",
+                    "validAmount",
+                    "participantCount",
+                    "competitionRate",
+                    "achievementRate"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "parameters": [
+          {
+            "name": "offeringId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/issuer/offerings/{offeringId}/allocation-summary": {
+      "get": {
+        "operationId": "getIssuerOfferingsByOfferingIdAllocationSummary",
+        "summary": "API-046 모집 판정 및 배정 결과",
+        "tags": [
+          "STEP 8"
+        ],
+        "x-api-id": "API-046",
+        "x-priority": "상",
+        "x-requirements": "CEO022",
+        "description": "검증·처리: 개인 정보 제외; 최종 발행과 분리\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: investment.recruitment_results; investment.allocations",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "decision": {
+                      "type": "string"
+                    },
+                    "validQuantity": {
+                      "type": "string",
+                      "pattern": "^-?\\d+$",
+                      "description": "금액·수량. 정수 문자열 (ADR-26, ADR-64)"
+                    },
+                    "allocatedQuantity": {
+                      "type": "string",
+                      "pattern": "^-?\\d+$",
+                      "description": "금액·수량. 정수 문자열 (ADR-26, ADR-64)"
+                    },
+                    "allocatedAmount": {
+                      "type": "string",
+                      "pattern": "^-?\\d+$",
+                      "description": "금액·수량. 정수 문자열 (ADR-26, ADR-64)"
+                    }
+                  },
+                  "required": [
+                    "decision",
+                    "validQuantity",
+                    "allocatedQuantity",
+                    "allocatedAmount"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "parameters": [
+          {
+            "name": "offeringId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/issuer/projects/{projectId}/issuance": {
+      "get": {
+        "operationId": "getIssuerProjectsByProjectIdIssuance",
+        "summary": "API-055 발행 및 권리 등록 결과",
+        "tags": [
+          "STEP 11"
+        ],
+        "x-api-id": "API-055",
+        "x-priority": "상",
+        "x-requirements": "CEO024",
+        "description": "검증·처리: 집계만\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: investment.issue_manifests; investment.electronic_registrations; ledger.reconciliations",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "manifestQuantity": {
+                      "type": "string",
+                      "pattern": "^-?\\d+$",
+                      "description": "금액·수량. 정수 문자열 (ADR-26, ADR-64)"
+                    },
+                    "registrationStatus": {
+                      "type": "string"
+                    },
+                    "bookStatus": {
+                      "type": "string"
+                    },
+                    "reconciliationStatus": {
+                      "type": "string"
+                    },
+                    "issuanceStatus": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "manifestQuantity",
+                    "registrationStatus",
+                    "bookStatus",
+                    "reconciliationStatus",
+                    "issuanceStatus"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/issuer/projects/{projectId}/funding-payout": {
+      "get": {
+        "operationId": "getIssuerProjectsByProjectIdFundingPayout",
+        "summary": "API-060 조달금 지급 결과",
+        "tags": [
+          "STEP 12"
+        ],
+        "x-api-id": "API-060",
+        "x-priority": "상",
+        "x-requirements": "CEO025",
+        "description": "검증·처리: 소속 기업만\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: investment.funding_payouts",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "raisedAmount": {
+                      "type": "string",
+                      "pattern": "^-?\\d+$",
+                      "description": "금액·수량. 정수 문자열 (ADR-26, ADR-64)"
+                    },
+                    "issueFee": {
+                      "type": "string",
+                      "pattern": "^-?\\d+$",
+                      "description": "금액·수량. 정수 문자열 (ADR-26, ADR-64)"
+                    },
+                    "plannedAmount": {
+                      "type": "string",
+                      "pattern": "^-?\\d+$",
+                      "description": "금액·수량. 정수 문자열 (ADR-26, ADR-64)"
+                    },
+                    "paidAmount": {
+                      "type": "string",
+                      "pattern": "^-?\\d+$",
+                      "description": "금액·수량. 정수 문자열 (ADR-26, ADR-64)"
+                    },
+                    "paidAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "ownContribution": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "raisedAmount",
+                    "issueFee",
+                    "plannedAmount",
+                    "paidAmount",
+                    "paidAt",
+                    "status",
+                    "ownContribution"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/issuer/securities/{securityId}/summary": {
+      "get": {
+        "operationId": "getIssuerSecuritiesBySecurityIdSummary",
+        "summary": "API-078 증권·권리자·유통·대사 집계",
+        "tags": [
+          "STEP 15"
+        ],
+        "x-api-id": "API-078",
+        "x-priority": "상",
+        "x-requirements": "CEO027; CEO028; CEO030; CEO031",
+        "description": "검증·처리: 개인정보·주소 매핑 제외; 체결/확정 별도 집계\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: investment.securities; investment.trades; investment.trade_settlements; ledger.positions; ledger.reconciliations",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "issuedQuantity": {
+                      "type": "string",
+                      "pattern": "^-?\\d+$",
+                      "description": "금액·수량. 정수 문자열 (ADR-26, ADR-64)"
+                    },
+                    "activeQuantity": {
+                      "type": "string",
+                      "pattern": "^-?\\d+$",
+                      "description": "금액·수량. 정수 문자열 (ADR-26, ADR-64)"
+                    },
+                    "burnedQuantity": {
+                      "type": "string",
+                      "pattern": "^-?\\d+$",
+                      "description": "금액·수량. 정수 문자열 (ADR-26, ADR-64)"
+                    },
+                    "holderCount": {
+                      "type": "integer"
+                    },
+                    "holdingDistribution": {
+                      "type": "object",
+                      "additionalProperties": true,
+                      "description": "세부 필드 미정"
+                    },
+                    "tradeCount": {
+                      "type": "integer"
+                    },
+                    "tradeQuantity": {
+                      "type": "string",
+                      "pattern": "^-?\\d+$",
+                      "description": "금액·수량. 정수 문자열 (ADR-26, ADR-64)"
+                    },
+                    "tradeAmount": {
+                      "type": "string",
+                      "pattern": "^-?\\d+$",
+                      "description": "금액·수량. 정수 문자열 (ADR-26, ADR-64)"
+                    },
+                    "confirmedTransferCount": {
+                      "type": "integer"
+                    },
+                    "lifecycleStatus": {
+                      "type": "string"
+                    },
+                    "reconciliationStatus": {
+                      "type": "string"
+                    },
+                    "institutionScope": {
+                      "type": "object",
+                      "additionalProperties": true,
+                      "description": "세부 필드 미정"
+                    }
+                  },
+                  "required": [
+                    "issuedQuantity",
+                    "activeQuantity",
+                    "burnedQuantity",
+                    "holderCount",
+                    "holdingDistribution",
+                    "tradeCount",
+                    "tradeQuantity",
+                    "tradeAmount",
+                    "confirmedTransferCount",
+                    "lifecycleStatus",
+                    "reconciliationStatus",
+                    "institutionScope"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "parameters": [
+          {
+            "name": "securityId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/issuer/securities/{securityId}/rights-events": {
+      "get": {
+        "operationId": "getIssuerSecuritiesBySecurityIdRightsEvents",
+        "summary": "API-079 비식별 권리 변동 이력",
+        "tags": [
+          "STEP 15"
+        ],
+        "x-api-id": "API-079",
+        "x-priority": "상",
+        "x-requirements": "CEO029",
+        "description": "검증·처리: 확정 기록만; 계좌·주소 제외\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: ledger.rights_events",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string"
+                          },
+                          "quantity": {
+                            "type": "string",
+                            "pattern": "^-?\\d+$",
+                            "description": "금액·수량. 정수 문자열 (ADR-26, ADR-64)"
+                          },
+                          "confirmedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "quantity",
+                          "confirmedAt"
+                        ]
+                      }
+                    },
+                    "page": {
+                      "type": "integer"
+                    },
+                    "size": {
+                      "type": "integer"
+                    },
+                    "totalCount": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "page",
+                    "size",
+                    "totalCount"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
+        },
+        "parameters": [
+          {
+            "name": "securityId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/issuer/securities/{securityId}/reporting-rounds": {
+      "get": {
+        "operationId": "getIssuerSecuritiesBySecurityIdReportingRounds",
+        "summary": "API-091 사업 실적 제출 대상 단일 분배 조회",
+        "tags": [
+          "STEP 16"
+        ],
+        "x-api-id": "API-091",
+        "x-priority": "상",
+        "x-requirements": "CEO032; SEC027",
+        "description": "검증·처리: 계약 기간 및 소속 기업 검증; 단일 공모·최초 발행 이후 업무; 공모 회차와 무관; 종목당 단일 분배만 반환\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: investment.distribution_rounds\n응답 메모: 0~1건",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "roundId": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "roundNo": {
+                            "type": "integer"
+                          },
+                          "periodStart": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "periodEnd": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "status": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "roundId",
+                          "roundNo",
+                          "periodStart",
+                          "periodEnd",
+                          "status"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "parameters": [
+          {
+            "name": "securityId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/issuer/distribution-rounds/{roundId}/performance-reports": {
+      "post": {
+        "operationId": "postIssuerDistributionRoundsByRoundIdPerformanceReports",
+        "summary": "API-092 실적 제출용 버전 생성",
+        "tags": [
+          "STEP 16"
+        ],
+        "x-api-id": "API-092",
+        "x-priority": "상",
+        "x-requirements": "CEO032; SEC027",
+        "description": "검증·처리: 같은 회차 새 버전; 실제 제출은 submit에서 확정; submitted_at NULL 허용 변경 필요; 단일 공모·최초 발행 이 후 업무; 공모 회차와 무관; 해당 종목에 등록된 계약상 분배 회차만 허용; 확정 실적 수정 금지; 사업당 분배 1회; 실적 보완·재제출은 같은 roundId의 보고서 버전으로 관리하며 새 분배를 생성하지 않음\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: corp.performance_reports; corp.performance_documents; investment.distribution_rounds; common.status_history (상태 변경 시)",
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "reportId": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "status": {
+                      "type": "string",
+                      "examples": [
+                        "DRAFT"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "reportId",
+                    "version",
+                    "status"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "actualRevenue": {
+                    "type": "string",
+                    "pattern": "^-?\\d+$",
+                    "description": "금액·수량. 정수 문자열 (ADR-26, ADR-64)"
+                  },
+                  "actualCost": {
+                    "type": "string",
+                    "pattern": "^-?\\d+$",
+                    "description": "금액·수량. 정수 문자열 (ADR-26, ADR-64)"
+                  },
+                  "progress": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "actualRevenue",
+                  "actualCost",
+                  "progress"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "roundId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ]
+      }
+    },
+    "/api/v1/issuer/performance-reports/{reportId}/documents": {
+      "post": {
+        "operationId": "postIssuerPerformanceReportsByReportIdDocuments",
+        "summary": "API-093 실적 증빙 등록",
+        "tags": [
+          "STEP 16"
+        ],
+        "x-api-id": "API-093",
+        "x-priority": "상",
+        "x-requirements": "CEO032",
+        "description": "검증·처리: 소속 기업·미제출 보고서에만 첨부; 제출 이후 불변; 단일 공모·최초 발행 이후 업무; 공모 회차와 무관; 사업당 분 배 1회; 실적 보완·재제출은 같은 roundId의 보고서 버전으로 관리하며 새 분배를 생성하지 않음\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: corp.performance_documents; common.files; common.status_history (상태 변경 시)",
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "documentId": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "fileId": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "documentId",
+                    "fileId"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "documentType": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file",
+                  "documentType"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "reportId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ]
+      }
+    },
+    "/api/v1/issuer/performance-reports/{reportId}/submit": {
+      "post": {
+        "operationId": "postIssuerPerformanceReportsByReportIdSubmit",
+        "summary": "API-094 사업 실적 및 증빙 최종 제출",
+        "tags": [
+          "STEP 16"
+        ],
+        "x-api-id": "API-094",
+        "x-priority": "상",
+        "x-requirements": "CEO032; CEO033; SEC027",
+        "description": "검증·처리: 필수 증빙 확인; 버전 고정; 중복 제출 방지; 단일 공모·최초 발행 이후 업무; 공모 회차와 무관; 사업당 분배 1회; 실적 보완·재제출은 같은 roundId의 보고서 버전으로 관리하며 새 분배를 생성하지 않음\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: corp.performance_reports; corp.performance_documents; common.status_history (상태 변경 시)",
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "reportId": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "status": {
+                      "type": "string",
+                      "examples": [
+                        "SUBMITTED"
+                      ]
+                    },
+                    "submittedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "reportId",
+                    "version",
+                    "status",
+                    "submittedAt"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "parameters": [
+          {
+            "name": "reportId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ]
+      }
+    },
+    "/api/v1/issuer/securities/{securityId}/performance-reports": {
+      "get": {
+        "operationId": "getIssuerSecuritiesBySecurityIdPerformanceReports",
+        "summary": "API-098 실적 검토 결과",
+        "tags": [
+          "STEP 16"
+        ],
+        "x-api-id": "API-098",
+        "x-priority": "상",
+        "x-requirements": "CEO033",
+        "description": "검증·처리: 소속 기업만; 단일 공모·최초 발행 이후 업무; 공모 회차와 무관; 사업당 분배 1회; 실적 보완·재제출은 같은 roundId의 보고서 버전으로 관리하며 새 분배를 생성하지 않음\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: corp.performance_reports\n요청 메모: - (단일 분배 기준)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "reportId": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "version": {
+                            "type": "integer"
+                          },
+                          "status": {
+                            "type": "string"
+                          },
+                          "confirmedProfit": {
+                            "type": "string",
+                            "pattern": "^-?\\d+$",
+                            "description": "금액·수량. 정수 문자열 (ADR-26, ADR-64)"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "resubmittable": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "reportId",
+                          "version",
+                          "status",
+                          "resubmittable"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "parameters": [
+          {
+            "name": "securityId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/issuer/securities/{securityId}/distribution-rounds": {
+      "get": {
+        "operationId": "getIssuerSecuritiesBySecurityIdDistributionRounds",
+        "summary": "API-101 분배 예정 및 지급 결과",
+        "tags": [
+          "STEP 17"
+        ],
+        "x-api-id": "API-101",
+        "x-priority": "상",
+        "x-requirements": "CEO034; CEO036",
+        "description": "검증·처리: 개인별 권리자 제외; 단일 공모·최초 발행 이후 업무; 공모 회차와 무관; 단일 분배(round_no=1)만 허용; 동일 분 배 권리 확정·성공 지급 중복 금지; 실패 건만 재처리\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: investment.distribution_rounds; investment.distribution_entitlements; investment.distribution_payments\n응답 메모: 0~1건",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "roundId": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "recordAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "holderCount": {
+                            "type": "integer"
+                          },
+                          "plannedAmount": {
+                            "type": "string",
+                            "pattern": "^-?\\d+$",
+                            "description": "금액·수량. 정수 문자열 (ADR-26, ADR-64)"
+                          },
+                          "paidAmount": {
+                            "type": "string",
+                            "pattern": "^-?\\d+$",
+                            "description": "금액·수량. 정수 문자열 (ADR-26, ADR-64)"
+                          },
+                          "unpaidAmount": {
+                            "type": "string",
+                            "pattern": "^-?\\d+$",
+                            "description": "금액·수량. 정수 문자열 (ADR-26, ADR-64)"
+                          },
+                          "status": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "roundId",
+                          "recordAt",
+                          "holderCount",
+                          "plannedAmount",
+                          "paidAmount",
+                          "unpaidAmount",
+                          "status"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "parameters": [
+          {
+            "name": "securityId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/issuer/distribution-rounds/{roundId}/payment-requests": {
+      "post": {
+        "operationId": "postIssuerDistributionRoundsByRoundIdPaymentRequests",
+        "summary": "API-102 분배금 지급 요청",
+        "tags": [
+          "STEP 17"
+        ],
+        "x-api-id": "API-102",
+        "x-priority": "상",
+        "x-requirements": "CEO035; SEC028",
+        "description": "검증·처리: 확정 분배금·지급재원 확인; 회차 중복 차단; 단일 공모·최초 발행 이후 업무; 공모 회차와 무관; 단일 분배 (round_no=1)만 허용; 동일 분배 권리 확정·성공 지급 중복 금지; 실패 건만 재처리\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: investment.distribution_requests; common.status_history (상태 변경 시)",
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "requestId": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "status": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "requestId",
+                    "status"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "fundingConfirmed": {
+                    "type": "boolean",
+                    "const": true
+                  }
+                },
+                "required": [
+                  "fundingConfirmed"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "roundId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ]
+      }
+    },
+    "/api/v1/issuer/securities/{securityId}/closure": {
+      "get": {
+        "operationId": "getIssuerSecuritiesBySecurityIdClosure",
+        "summary": "API-108 최종 정산·권리 소멸 결과",
+        "tags": [
+          "STEP 18"
+        ],
+        "x-api-id": "API-108",
+        "x-priority": "상",
+        "x-requirements": "CEO037",
+        "description": "검증·처리: 종료 대사 성공 시만 종료 확정; 단일 공모·최초 발행 이후 업무; 공모 회차와 무관\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: investment.closures; ledger.reconciliations",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "closureStatus": {
+                      "type": "string"
+                    },
+                    "extinguishedQuantity": {
+                      "type": "string",
+                      "pattern": "^-?\\d+$",
+                      "description": "금액·수량. 정수 문자열 (ADR-26, ADR-64)"
+                    },
+                    "remainingQuantity": {
+                      "type": "string",
+                      "pattern": "^-?\\d+$",
+                      "description": "금액·수량. 정수 문자열 (ADR-26, ADR-64)"
+                    },
+                    "reconciliationStatus": {
+                      "type": "string"
+                    },
+                    "closedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "closureStatus",
+                    "extinguishedQuantity",
+                    "remainingQuantity",
+                    "reconciliationStatus"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "parameters": [
+          {
+            "name": "securityId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/issuer/auth/login": {
+      "post": {
+        "operationId": "postIssuerAuthLogin",
+        "summary": "API-111 로그인",
+        "tags": [
+          "STEP 19"
+        ],
+        "x-api-id": "API-111",
+        "x-priority": "하",
+        "x-requirements": "CEO001",
+        "description": "검증·처리: 서비스별 계정만 인증; 비밀번호 해시 검증; 토큰 서비스 구분; 세션 정책 후속 확정\n인증·접근: 인증 전: issuer.users의 login_id 및 password_hash 검증; 활성 계정만\n참조 테이블: issuer.users",
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "accessToken": {
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "accessToken",
+                    "expiresAt"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "loginId": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "password": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "loginId",
+                  "password"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ]
+      }
+    },
+    "/api/v1/issuer/auth/logout": {
+      "post": {
+        "operationId": "postIssuerAuthLogout",
+        "summary": "API-112 로그아웃",
+        "tags": [
+          "STEP 19"
+        ],
+        "x-api-id": "API-112",
+        "x-priority": "하",
+        "x-requirements": "CEO001",
+        "description": "검증·처리: 해당 서비스의 토큰/세션 무효화; 저장·폐기 방식 후속 확정\n인증·접근: issuer.users에 연결된 인증 세션\n참조 테이블: issuer.users; 세션 저장 방식 미확정\n응답 메모: 204",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ]
+      }
+    },
+    "/api/v1/issuer/company-registrations": {
+      "post": {
+        "operationId": "postIssuerCompanyRegistrations",
+        "summary": "API-118 기업 등록 신청",
+        "tags": [
+          "STEP 19"
+        ],
+        "x-api-id": "API-118",
+        "x-priority": "하",
+        "x-requirements": "CEO002; CEO003; SEC002",
+        "description": "검증·처리: 사업자번호 중복 금지; 권한 검증 정책 미확정\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: corp.companies; corp.company_registrations; issuer.company_members; common.status_history (상 태 변경 시)",
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "companyId": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "registrationId": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "status": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "companyId",
+                    "registrationId",
+                    "status"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "businessNumber": {
+                    "type": "string"
+                  },
+                  "companyName": {
+                    "type": "string"
+                  },
+                  "representative": {
+                    "type": "string"
+                  },
+                  "contact": {
+                    "type": "string"
+                  },
+                  "documents": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": true,
+                      "description": "세부 필드 미정"
+                    }
+                  }
+                },
+                "required": [
+                  "businessNumber",
+                  "companyName",
+                  "representative",
+                  "contact",
+                  "documents"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ]
+      }
+    },
+    "/api/v1/issuer/company-registrations/{registrationId}/documents": {
+      "post": {
+        "operationId": "postIssuerCompanyRegistrationsByRegistrationIdDocuments",
+        "summary": "API-119 기업 증빙 제출",
+        "tags": [
+          "STEP 19"
+        ],
+        "x-api-id": "API-119",
+        "x-priority": "하",
+        "x-requirements": "CEO002; SEC002",
+        "description": "검증·처리: 버전 보존\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: corp.company_documents; common.files; common.status_history (상태 변경 시)",
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "documentId": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "fileId": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "documentId",
+                    "fileId"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "documentType": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file",
+                  "documentType"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "registrationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ]
+      }
+    },
+    "/api/v1/issuer/forms": {
+      "get": {
+        "operationId": "getIssuerForms",
+        "summary": "API-123 제출 양식 다운로드 정보",
+        "tags": [
+          "STEP 19"
+        ],
+        "x-api-id": "API-123",
+        "x-priority": "하",
+        "x-requirements": "CEO008",
+        "description": "검증·처리: 지정 최신 서식\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: common.form_versions; common.files",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "formVersionId": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "downloadUrl": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "formVersionId",
+                    "downloadUrl"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
+        },
+        "parameters": [
+          {
+            "name": "formType",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/issuer/company-documents/{documentId}/ocr": {
+      "post": {
+        "operationId": "postIssuerCompanyDocumentsByDocumentIdOcr",
+        "summary": "API-124 기업 증빙 OCR 추출",
+        "tags": [
+          "STEP 19"
+        ],
+        "x-api-id": "API-124",
+        "x-priority": "하",
+        "x-requirements": "CEO005",
+        "description": "검증·처리: 원본 보존\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: corp.ocr_reviews; corp.company_documents; common.status_history (상태 변경 시)",
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ocrReviewId": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "extractedFields": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ocrReviewId",
+                    "extractedFields",
+                    "status"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "parameters": [
+          {
+            "name": "documentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ]
+      }
+    },
+    "/api/v1/issuer/ocr-reviews/{ocrReviewId}": {
+      "patch": {
+        "operationId": "patchIssuerOcrReviewsByOcrReviewId",
+        "summary": "API-125 OCR 사용자 수정값 저장",
+        "tags": [
+          "STEP 19"
+        ],
+        "x-api-id": "API-125",
+        "x-priority": "하",
+        "x-requirements": "CEO005",
+        "description": "검증·처리: 원문 변경 금지\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: corp.ocr_reviews; common.status_history (상태 변경 시)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ocrReviewId": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "status": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ocrReviewId",
+                    "status"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "correctedFields": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "correctedFields"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "ocrReviewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/issuer/projects/{projectId}/draft": {
+      "patch": {
+        "operationId": "patchIssuerProjectsByProjectIdDraft",
+        "summary": "API-128 임시저장 사업 수정",
+        "tags": [
+          "STEP 19"
+        ],
+        "x-api-id": "API-128",
+        "x-priority": "하",
+        "x-requirements": "CEO009",
+        "description": "검증·처리: 최종 제출 후 임의 수정 금지\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: corp.projects; corp.project_versions; common.status_history (상태 변경 시)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "projectId": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "versionId": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "status": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "projectId",
+                    "versionId",
+                    "status"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "projectFields": {
+                    "type": "string"
+                  },
+                  "documentIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  }
+                },
+                "required": [
+                  "projectFields"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "deleteIssuerProjectsByProjectIdDraft",
+        "summary": "API-129 미제출 초안 삭제",
+        "tags": [
+          "STEP 19"
+        ],
+        "x-api-id": "API-129",
+        "x-priority": "하",
+        "x-requirements": "CEO009",
+        "description": "검증·처리: 제출본 삭제 금지\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: corp.projects; corp.project_versions; common.status_history (상태 변경 시)\n응답 메모: 204",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/issuer/projects/{projectId}/supplements": {
+      "get": {
+        "operationId": "getIssuerProjectsByProjectIdSupplements",
+        "summary": "API-131 보완 요청 및 이력 조회",
+        "tags": [
+          "STEP 19"
+        ],
+        "x-api-id": "API-131",
+        "x-priority": "하",
+        "x-requirements": "CEO013",
+        "description": "검증·처리: 소속 기업만\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: corp.supplement_requests; corp.supplement_submissions",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "requestId": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "dueAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "status": {
+                            "type": "string"
+                          },
+                          "submissions": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "additionalProperties": true,
+                              "description": "세부 필드 미정"
+                            }
+                          }
+                        },
+                        "required": [
+                          "requestId",
+                          "reason",
+                          "dueAt",
+                          "status",
+                          "submissions"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/issuer/supplements/{requestId}/submissions": {
+      "post": {
+        "operationId": "postIssuerSupplementsByRequestIdSubmissions",
+        "summary": "API-132 보완 자료 재제출",
+        "tags": [
+          "STEP 19"
+        ],
+        "x-api-id": "API-132",
+        "x-priority": "하",
+        "x-requirements": "CEO013; SEC007",
+        "description": "검증·처리: 최초·재제출 버전 연결\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: corp.supplement_submissions; corp.project_versions; common.status_history (상태 변경 시)",
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "submissionId": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "status": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "submissionId",
+                    "status"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "newVersionId": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "documentIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": true,
+                      "description": "세부 필드 미정"
+                    }
+                  }
+                },
+                "required": [
+                  "newVersionId",
+                  "documentIds"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ]
+      }
+    },
+    "/api/v1/issuer/contracts/{contractVersionId}/executed": {
+      "get": {
+        "operationId": "getIssuerContractsByContractVersionIdExecuted",
+        "summary": "API-134 확정 체결 계약서 조회",
+        "tags": [
+          "STEP 19"
+        ],
+        "x-api-id": "API-134",
+        "x-priority": "하",
+        "x-requirements": "CEO017",
+        "description": "검증·처리: 체결 당시 버전 보존\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: corp.contract_versions; corp.contract_consents",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "contractVersionId": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "terms": {
+                      "type": "object",
+                      "additionalProperties": true,
+                      "description": "세부 필드 미정"
+                    },
+                    "concludedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "documentUrl": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "contractVersionId",
+                    "terms",
+                    "concludedAt"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "parameters": [
+          {
+            "name": "contractVersionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/issuer/offerings/{offeringId}/subscription-trend": {
+      "get": {
+        "operationId": "getIssuerOfferingsByOfferingIdSubscriptionTrend",
+        "summary": "API-135 시간대별 청약 추이",
+        "tags": [
+          "STEP 20"
+        ],
+        "x-api-id": "API-135",
+        "x-priority": "하",
+        "x-requirements": "CEO021",
+        "description": "검증·처리: 집계만; 별도 테이블 불필요; 단일 공모의 과거 청약 추이 조회; 발행 후 유통 거래량과 분리\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: investment.subscriptions",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "timeBucket": {
+                            "type": "string"
+                          },
+                          "quantity": {
+                            "type": "string",
+                            "pattern": "^-?\\d+$",
+                            "description": "금액·수량. 정수 문자열 (ADR-26, ADR-64)"
+                          },
+                          "amount": {
+                            "type": "string",
+                            "pattern": "^-?\\d+$",
+                            "description": "금액·수량. 정수 문자열 (ADR-26, ADR-64)"
+                          }
+                        },
+                        "required": [
+                          "timeBucket",
+                          "quantity",
+                          "amount"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
+        },
+        "parameters": [
+          {
+            "name": "offeringId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "interval",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/issuer/funding-payouts/{payoutId}/statement": {
+      "get": {
+        "operationId": "getIssuerFundingPayoutsByPayoutIdStatement",
+        "summary": "API-137 조달금 정산서 다운로드",
+        "tags": [
+          "STEP 20"
+        ],
+        "x-api-id": "API-137",
+        "x-priority": "하",
+        "x-requirements": "CEO026",
+        "description": "검증·처리: 소속 기업·확정 지급만\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: investment.funding_statements; common.files",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statementId": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "downloadUrl": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "statementId",
+                    "downloadUrl"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "parameters": [
+          {
+            "name": "payoutId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/issuer/notifications": {
+      "get": {
+        "operationId": "getIssuerNotifications",
+        "summary": "API-143 발행인 업무 알림",
+        "tags": [
+          "STEP 20"
+        ],
+        "x-api-id": "API-143",
+        "x-priority": "하",
+        "x-requirements": "CEO038; SEC033",
+        "description": "검증·처리: 소속 기업만; 투자자 정보 제외\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: common.notifications",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "type": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "readAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "type",
+                          "message",
+                          "createdAt"
+                        ]
+                      }
+                    },
+                    "page": {
+                      "type": "integer"
+                    },
+                    "size": {
+                      "type": "integer"
+                    },
+                    "totalCount": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "page",
+                    "size",
+                    "totalCount"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
+        },
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "unread",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/issuer/notifications/{notificationId}/read": {
+      "patch": {
+        "operationId": "patchIssuerNotificationsByNotificationIdRead",
+        "summary": "API-145 알림 읽음 처리 (선택)",
+        "tags": [
+          "STEP 20"
+        ],
+        "x-api-id": "API-145",
+        "x-priority": "하",
+        "x-requirements": "CEO038; MTS022",
+        "description": "검증·처리: 본인 수신 알림만; 읽음 UI는 설계 제안; service는 issuer 또는 mts만 허용(각 서비스에서 고정 라우팅)\n인증·접근: issuer.users 또는 mts.users; 서비스와 수신자 일치 검증\n참조 테이블: common.notifications",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "notificationId": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "readAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "notificationId",
+                    "readAt"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "parameters": [
+          {
+            "name": "notificationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/issuer/offerings/{offeringId}/shortfall-decisions": {
+      "post": {
+        "operationId": "postIssuerOfferingsByOfferingIdShortfallDecisions",
+        "summary": "API-149 모집 미달 의사 기록",
+        "tags": [
+          "STEP 20"
+        ],
+        "x-api-id": "API-149",
+        "x-priority": "미확정",
+        "x-requirements": "CEO023; SEC015",
+        "description": "검증·처리: 정책 미확정; 현재 발행 취소를 변경할 수 없음; 구현 보류; 재모집·부분발행을 허용하지 않음; 의사 기록 자체는 미확정 유지\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: investment.shortfall_decisions; common.status_history (상태 변경 시)",
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "decisionId": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "status": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "decisionId",
+                    "status"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "intent": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "intent",
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "offeringId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "parameters": {
+      "IdempotencyKey": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": true,
+        "description": "돈·상태가 바뀌는 POST에 필수. 화면을 열 때 만들고 성공하면 새로 만든다 (ADR-53)",
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      }
+    },
+    "schemas": {
+      "ProblemDetail": {
+        "type": "object",
+        "description": "RFC 9457 Problem Details + code (ADR-25·42)",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code"
+        ],
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string",
+            "description": "사용자에게 보여 줄 한국어 메시지"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "description": "도메인-번호",
+            "examples": [
+              "TOKEN-001"
+            ]
+          }
+        }
+      },
+      "Link": {
+        "type": "object",
+        "required": [
+          "href"
+        ],
+        "properties": {
+          "href": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "입력값 검증 실패",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/ProblemDetail"
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "로그인 안 됨",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/ProblemDetail"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "권한 없음",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/ProblemDetail"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "대상 없음",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/ProblemDetail"
+            }
+          }
+        }
+      },
+      "Conflict": {
+        "description": "중복·상태 충돌",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/ProblemDetail"
+            }
+          }
+        }
+      }
+    }
+  }
+}
