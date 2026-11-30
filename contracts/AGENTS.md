@@ -6,7 +6,8 @@
 - @erc3643org/erc-3643 을 정확한 버전으로 쓴다. 라이브러리 코드를 복사·수정하지 않는다.
 - 토큰·Identity Registry·Compliance를 직접 구현하지 않는다.
 - 새 종목은 공식 TREX Factory로만 만든다. decimals는 0.
-- 업그레이드하지 않는다. Implementation Authority의 버전 변경 함수를 호출하는 코드를 쓰지 않는다.
+- 업그레이드하지 않는다. 단, TREXImplementationAuthority 최초 구축 시 공식 구현체 등록 및 활성화를 위한 addAndUseTREXVersion() 호출은 최초 초기화에 한해 허용한다.
+- 최초 초기화 이후 새로운 버전 등록, 사용 버전 변경, Implementation Authority 교체 및 ONCHAINID 구현체 변경 함수를 호출하는 코드를 쓰지 않는다.
 - 우리 코드에 프록시(UUPS 등)를 만들지 않는다.
 
 ## 권한 (ADR-88)
