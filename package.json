@@ -44,7 +44,8 @@
     "ct:lint": "pnpm --filter ./contracts lint",
     "ct:sign": "node scripts/sepolia-account.mjs sign",
     "ct:account": "node scripts/sepolia-account.mjs",
-    "ct:rpc": "node scripts/sepolia-check.mjs"
+    "ct:rpc": "node scripts/sepolia-check.mjs",
+    "fe:api": "pnpm --filter \"./frontend/*\" run api"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.2.4",
