@@ -5,7 +5,8 @@
 ## 구조
 - src/app 은 얇게(주소별 화면 조립만). 기능은 src/features/{기능}/(components, hooks, api).
 - 공통은 src/shared (UI, lib/money.ts).
-- 화면 3개는 앱 하나에서 주소로 나눈다: src/app/broker(증권사), src/app/issuer(사장님·발행사), src/app/investor(투자자, 반응형 웹). apps/ 폴더나 새 앱을 만들지 않는다. 모바일 앱은 없다(ADR-79).
+- 화면 3개는 앱 3개다: frontend/issuer(사장님·발행사, 3001), frontend/broker(증권사, 3002), frontend/mts(투자자, 반응형 웹, 3003). 각 앱이 위 src/ 구조를 따로 가진다. 작업하는 앱 폴더 밖을 고치지 않는다. 모바일 앱은 없다(ADR-79, ADR-85).
+- 백엔드 주소는 앱마다 NEXT_PUBLIC_{ISSUER,BROKER,MTS}_API_BASE_URL 중 자기 것만 쓴다.
 
 ## 서버 컴포넌트
 - 기본은 서버 컴포넌트. 'use client'는 클릭·입력이 필요한 가장 작은 컴포넌트에만.

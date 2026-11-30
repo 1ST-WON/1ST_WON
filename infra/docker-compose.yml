@@ -5,6 +5,7 @@ services:
       POSTGRES_DB: ${DB_NAME:-woncoin}
       POSTGRES_USER: ${DB_USER:-woncoin}
       POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+      TZ: UTC
 
       ISSUER_DB_USER: ${ISSUER_DB_USER:-issuer_user}
       ISSUER_DB_PASSWORD: ${ISSUER_DB_PASSWORD:?ISSUER_DB_PASSWORD is required}
@@ -45,7 +46,7 @@ services:
       FLYWAY_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-woncoin}
       FLYWAY_USER: ${MIGRATION_DB_USER:-migration_user}
       FLYWAY_PASSWORD: ${MIGRATION_DB_PASSWORD:?MIGRATION_DB_PASSWORD is required}
-      FLYWAY_OUT_OF_ORDER: "true"
+      TZ: UTC
 
     volumes:
       - ./flyway/conf/flyway.conf:/flyway/conf/flyway.conf:ro

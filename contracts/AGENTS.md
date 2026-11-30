@@ -1,4 +1,4 @@
-# contracts/AGENTS.md (Solidity · Hardhat · Besu)
+# contracts/AGENTS.md (Solidity · Hardhat · Sepolia)
 
 루트 AGENTS.md를 먼저 따른다. 배포된 컨트랙트는 고칠 수 없다.
 
@@ -21,10 +21,12 @@
 
 ## 컴파일러
 - 모든 Solidity 파일: pragma solidity 0.8.17; (정확한 버전, ^ 금지. 공식 라이브러리와 같은 버전)
-- evmVersion은 infra/besu 제네시스와 맞춘다. 다른 컴파일러 버전을 추가하지 않는다.
+- evmVersion은 hardhat.config.ts의 london을 그대로 둔다. 다른 컴파일러 버전을 추가하지 않는다.
 
 ## 배포
-- 로컬(Hardhat·로컬 Besu) 외 네트워크에 배포하는 명령을 실행하지 않는다. 운영 배포는 CI만.
+- Hardhat 로컬 네트워크 외(Sepolia 포함)에 배포하는 명령을 실행하지 않는다. 운영 배포는 CI만.
+- .secrets/ 의 키스토어를 읽거나 출력하지 않는다. ct:account·ct:sign은 사람이 한다.
+- BLOCKCHAIN_RPC_URL에는 API 키가 들어 있다. 코드·로그에 쓰지 않는다.
 - deployments/{network}.json 은 CI가 쓴다. 손으로 고치지 않는다.
 - ABI는 contracts/abi/ 로 추출해 커밋한다. artifacts/ 는 커밋하지 않는다.
 
