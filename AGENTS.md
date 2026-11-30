@@ -49,10 +49,10 @@
 
 ## 저장소 지도
 
-- frontend/   Next.js 16, TypeScript strict, pnpm
-- backend/    Spring Boot 4.1, Java 21, Gradle Kotlin DSL, PostgreSQL 18, Flyway
-- contracts/  Solidity, Hardhat, ERC-3643(T-REX) 공식 라이브러리, Besu
-- infra/      docker-compose, Besu 제네시스
+- frontend/   Next.js 16 앱 3개(issuer 3001, broker 3002, mts 3003), TypeScript strict, pnpm
+- backend/    Spring Boot 4.1 서비스 3개(issuer 8081, broker 8082, mts 8083), Java 21, Gradle Kotlin DSL, PostgreSQL 18
+- contracts/  Solidity 0.8.17, Hardhat, ERC-3643(T-REX) 공식 라이브러리, Ethereum Sepolia(외부 RPC)
+- infra/      docker-compose(PostgreSQL·Flyway), flyway/sql(마이그레이션 전부)
 
 ## 명령어
 
@@ -60,12 +60,13 @@
 - 아래 pnpm 명령만 쓴다. gradlew, docker compose, npx를 직접 부르지 않는다.
 - git 명령(switch, commit, push)은 사람이 일반 터미널에서 한다.
 - 설치: pnpm install (저장소 루트, 커밋 검사 도구 포함)
-- 로컬 DB·Besu: pnpm infra:up / pnpm infra:down (루트 .env 필요)
+- 로컬 DB: pnpm infra:up / pnpm infra:down, 스키마 적용 pnpm db:migrate (루트 .env 필요)
 - 프런트: pnpm fe:dev / pnpm fe:lint / pnpm fe:typecheck / pnpm fe:build
-- 백엔드: pnpm be:run / pnpm be:build (포맷 검사·테스트 포함)
-- 컨트랙트: pnpm ct:compile
+- 백엔드: pnpm be:issuer:run / be:broker:run / be:mts:run, pnpm be:build / be:test / be:lint
+- 컨트랙트: pnpm ct:compile / ct:test / ct:lint. Sepolia 연결 확인 pnpm ct:rpc
+- pnpm ct:account / ct:sign 은 키스토어 비밀번호가 필요해 사람이 한다.
 - 포맷: pnpm format / pnpm format:check
-- 마이그레이션 파일 생성: pnpm db:new (TODO: 아직 없음. 첫 마이그레이션 때 만든다, 이슈 #29)
+- 마이그레이션 파일 생성: pnpm db:new (infra/flyway/sql/ 에 만든다)
 
 ## 커밋·PR
 
@@ -73,6 +74,7 @@
   예) feat(be): 토큰 발행 API 추가
 - 브랜치는 최신 dev에서 따고, PR 대상도 dev다. main으로는 PR을 올리지 않는다(dev → main은 진행자).
 - PR 하나에 이슈 하나, 400줄 이하 권장. 본문의 "AI 사용" 칸을 채운다.
+- 규칙과 다르게 만든 것이 있으면 PR의 "규칙과 다르게 한 것" 칸에 적는다. 몰래 다르게 하지 않는다.
 - 컨벤션 규칙을 바꿨다면 이 파일도 같은 PR에서 고친다.
 
 ## 규칙의 원본

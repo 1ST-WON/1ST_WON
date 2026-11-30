@@ -31,6 +31,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm ct:compile
+      - run: pnpm ct:lint
       - run: pnpm ct:test
       - run: node --test scripts/blockchain/operator.test.mjs
 
@@ -46,3 +47,13 @@ jobs:
           cache: gradle
       - run: ./gradlew build --no-daemon
         working-directory: backend
+
+  dockerfile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: Dockerfile
+          recursive: true
+          failure-threshold: warning

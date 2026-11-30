@@ -3,9 +3,10 @@
 루트 AGENTS.md를 먼저 따른다. 아래는 백엔드에만 해당한다.
 
 ## 구조
-- 기능별 패키지: com.woncoin.{기능}/controller, service, repository, domain(Entity), dto
-- Web3j 호출·서명·키는 com.woncoin.blockchain 에서만. 다른 패키지에서 Web3j를 import하지 않는다.
-- 공통(전역 예외, 설정, 금액 유틸)은 com.woncoin.common
+- 서비스 3개: backend/issuer(com.woncoin.issuer), backend/broker(com.woncoin.broker), backend/mts(com.woncoin.mts).
+- 기능별 패키지: com.woncoin.{서비스}.{기능}/controller, service, repository, entity, dto
+- Web3j 호출·서명·키는 com.woncoin.broker.blockchain 에서만. 다른 패키지·서비스에서 Web3j를 import하지 않는다.
+- 공통(전역 예외, 설정, 응답, 보안, 유틸)은 com.woncoin.{서비스}.global
 - 호출은 controller → service → repository 한 방향. controller는 Entity를 반환하지 않고 DTO로 바꾼다.
 - DTO는 Java record.
 
@@ -53,12 +54,12 @@
 - 컨트롤러·DTO를 바꾸면 openapi.json을 다시 생성해 같은 PR에 넣는다.
 
 ## DB 마이그레이션 (Flyway)
-- 새 파일은 pnpm db:new 로만 만든다. 적용된 파일은 절대 수정하지 않는다.
+- 새 파일은 pnpm db:new 로만 만든다(위치 infra/flyway/sql/, 서비스 안에 두지 않는다). 적용된 파일은 절대 수정하지 않는다.
 - 한 번의 배포에는 옛 버전 앱과 호환되는 변경만. 삭제·이름 변경·NOT NULL 추가는 늘리기 → 옮기기 → 줄이기.
 
 ## 테스트
 - Service 단위: BDDMockito(given/then) + AssertJ. 메서드 이름은 한국어(발행_한도를_넘으면_예외가_난다).
-- Repository·마이그레이션·중복 요청·동시 요청·롤백: Testcontainers(PostgreSQL, Besu).
+- Repository·마이그레이션·중복 요청·동시 요청·롤백: Testcontainers(PostgreSQL). 블록체인 통합 테스트 방식은 아직 정하지 않았다. 임의로 만들지 말고 묻는다.
 - assert 없는 테스트 금지. 버그 수정은 재현 테스트부터.
 
 ## 의존성
