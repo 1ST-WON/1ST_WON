@@ -7,7 +7,7 @@
 - 토큰·Identity Registry·Compliance를 직접 구현하지 않는다.
 - 새 종목은 공식 TREX Factory로만 만든다. decimals는 0.
 - `TREXImplementationAuthority` 최초 구축 시 공식 구현체 등록 및 활성화를 위해 `addAndUseTREXVersion()`을 한 번만 호출할 수 있다.
-- 최초 초기화 이후에는 새 버전 등록, 활성 버전 변경, Implementation Authority 교체를 포함한 업그레이드를 금지한다.
+- 최초 초기화 이후에는 새 버전 등록, 활성 버전 변경, Implementation Authority 교체 및 ONCHAINID 구현체 변경을 포함한 업그레이드를 금지한다.
 - 우리 코드에 프록시(UUPS 등)를 만들지 않는다.
 
 ## 권한 (ADR-88)
