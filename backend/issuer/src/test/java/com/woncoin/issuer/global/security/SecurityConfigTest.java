@@ -112,7 +112,10 @@ class SecurityConfigTest {
         TestTokens.hs256(TestTokens.validClaims().audience("mts").build(), TestTokens.SECRET),
         TestTokens.hs256(
             TestTokens.validClaims().audience((String) null).build(), TestTokens.SECRET),
-        TestTokens.hs256(TestTokens.validClaims().expirationTime(null).build(), TestTokens.SECRET));
+        TestTokens.hs256(TestTokens.validClaims().expirationTime(null).build(), TestTokens.SECRET),
+        TestTokens.hs256(TestTokens.validClaims().subject("abc").build(), TestTokens.SECRET),
+        TestTokens.hs256(
+            TestTokens.validClaims().claim("role", "ADMIN").build(), TestTokens.SECRET));
   }
 
   @Test

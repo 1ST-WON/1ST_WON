@@ -7,8 +7,13 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
 import javax.crypto.SecretKey;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -192,6 +197,118 @@ class JwtTokenTest {
 
     // then
     assertNotExpiredValidationFailure(thrown);
+  }
+
+  @ParameterizedTest
+  @MethodSource("invalidSubjects")
+  void sub가_1_이상의_정수_문자열이_아니면_거절된다(Object subject) {
+    // given
+    String token =
+        TestTokens.hs256(TestTokens.validClaims().claim("sub", subject).build(), TestTokens.SECRET);
+
+    // when
+    Throwable thrown = catchThrowable(() -> decoder.decode(token));
+
+    // then
+    assertRejectedAsInvalid(thrown);
+  }
+
+  static Stream<Object> invalidSubjects() {
+    return Stream.of(" ", "abc", "1a", "0", "-1", "1.5", "99999999999999999999", 1, true);
+  }
+
+  @ParameterizedTest
+  @MethodSource("invalidRoles")
+  void role이_UserRole에_있는_문자열이_아니면_거절된다(Object role) {
+    // given
+    String token =
+        TestTokens.hs256(TestTokens.validClaims().claim("role", role).build(), TestTokens.SECRET);
+
+    // when
+    Throwable thrown = catchThrowable(() -> decoder.decode(token));
+
+    // then
+    assertNotExpiredValidationFailure(thrown);
+  }
+
+  static Stream<Object> invalidRoles() {
+    return Stream.of("", "ADMIN", "user", 1, List.of("USER"), Map.of("name", "USER"));
+  }
+
+  @Test
+  void role이_없으면_거절된다() {
+    // given
+    String token =
+        TestTokens.hs256(TestTokens.validClaims().claim("role", null).build(), TestTokens.SECRET);
+
+    // when
+    Throwable thrown = catchThrowable(() -> decoder.decode(token));
+
+    // then
+    assertNotExpiredValidationFailure(thrown);
+  }
+
+  @Test
+  void nbf가_1초_뒤면_거절된다() {
+    // given
+    String token = tokenWithNotBefore(TestTokens.NOW.plusSeconds(1));
+
+    // when
+    Throwable thrown = catchThrowable(() -> decoder.decode(token));
+
+    // then
+    assertNotExpiredValidationFailure(thrown);
+  }
+
+  @Test
+  void nbf가_현재_시각이면_통과한다() {
+    // given
+    String token = tokenWithNotBefore(TestTokens.NOW);
+
+    // when
+    Jwt jwt = decoder.decode(token);
+
+    // then
+    assertThat(jwt.getNotBefore()).isEqualTo(TestTokens.NOW);
+  }
+
+  @Test
+  void nbf가_과거면_통과한다() {
+    // given
+    String token = tokenWithNotBefore(TestTokens.NOW.minusSeconds(1));
+
+    // when
+    Jwt jwt = decoder.decode(token);
+
+    // then
+    assertThat(jwt.getSubject()).isEqualTo("1");
+  }
+
+  @Test
+  void nbf가_없으면_통과한다() {
+    // given
+    String token = TestTokens.valid();
+
+    // when
+    Jwt jwt = decoder.decode(token);
+
+    // then
+    assertThat(jwt.getNotBefore()).isNull();
+  }
+
+  private static String tokenWithNotBefore(Instant notBefore) {
+    return TestTokens.hs256(
+        TestTokens.validClaims().notBeforeTime(Date.from(notBefore)).build(), TestTokens.SECRET);
+  }
+
+  // 타입이 틀린 등록 클레임은 Nimbus가 파싱 단계에서 먼저 막는다. 어느 쪽이든 만료가 아닌 토큰 오류(AUTH-004)다.
+  private void assertRejectedAsInvalid(Throwable thrown) {
+    assertThat(thrown).isInstanceOf(BadJwtException.class);
+    if (thrown instanceof JwtValidationException validation) {
+      assertThat(validation.getErrors())
+          .extracting(OAuth2Error::getErrorCode)
+          .doesNotContain(JwtExpiryValidator.EXPIRED_ERROR_CODE);
+    }
   }
 
   private void assertNotExpiredValidationFailure(Throwable thrown) {

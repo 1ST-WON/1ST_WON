@@ -1,9 +1,10 @@
 package com.woncoin.issuer.global.security;
 
+import com.woncoin.issuer.auth.entity.UserRole;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.util.Arrays;
 import java.util.List;
-import java.util.Objects;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Value;
@@ -52,10 +53,16 @@ public class JwtConfig {
     decoder.setJwtValidator(
         new DelegatingOAuth2TokenValidator<>(
             new JwtExpiryValidator(clock),
+            new JwtNotBeforeValidator(clock),
             new JwtClaimValidator<List<String>>(
                 JwtClaimNames.AUD, aud -> aud != null && aud.contains(AUDIENCE)),
-            new JwtClaimValidator<String>(JwtClaimNames.SUB, sub -> sub != null && !sub.isBlank()),
-            new JwtClaimValidator<Object>(ROLE_CLAIM, Objects::nonNull)));
+            new JwtSubjectValidator(),
+            new JwtClaimValidator<Object>(ROLE_CLAIM, JwtConfig::isValidRole)));
     return decoder;
+  }
+
+  private static boolean isValidRole(Object role) {
+    return role instanceof String value
+        && Arrays.stream(UserRole.values()).anyMatch(userRole -> userRole.name().equals(value));
   }
 }

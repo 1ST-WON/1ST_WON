@@ -139,6 +139,37 @@ class AuthServiceTest {
   }
 
   @Test
+  void 없는_loginId면_가짜_해시_비교가_true여도_AUTH_001이고_토큰을_발급하지_않는다() {
+    // given
+    given(userRepository.findByLoginId(LOGIN_ID)).willReturn(Optional.empty());
+    given(passwordEncoder.matches(PASSWORD, AuthService.DUMMY_PASSWORD_HASH)).willReturn(true);
+
+    // when
+    Throwable thrown =
+        catchThrowable(() -> authService.login(new LoginRequest(LOGIN_ID, PASSWORD)));
+
+    // then
+    assertErrorCode(thrown, AuthErrorCode.LOGIN_FAILED);
+    then(jwtTokenProvider).should(never()).issue(anyLong(), anyString());
+  }
+
+  @Test
+  void password_hash가_NULL이면_가짜_해시_비교가_true여도_AUTH_001이고_토큰을_발급하지_않는다() {
+    // given
+    given(userRepository.findByLoginId(LOGIN_ID))
+        .willReturn(Optional.of(user(UserStatus.ACTIVE, null)));
+    given(passwordEncoder.matches(PASSWORD, AuthService.DUMMY_PASSWORD_HASH)).willReturn(true);
+
+    // when
+    Throwable thrown =
+        catchThrowable(() -> authService.login(new LoginRequest(LOGIN_ID, PASSWORD)));
+
+    // then
+    assertErrorCode(thrown, AuthErrorCode.LOGIN_FAILED);
+    then(jwtTokenProvider).should(never()).issue(anyLong(), anyString());
+  }
+
+  @Test
   void 비밀번호가_64자_이하지만_72바이트를_넘으면_500이_아니라_AUTH_001이다() {
     // given
     String longPassword = "가".repeat(25);
