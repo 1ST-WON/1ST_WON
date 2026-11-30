@@ -26,20 +26,28 @@ async function main() {
     process.env.BLOCKCHAIN_CHAIN_ID !== "11155111"
   )
     throw new SafeError("Configured chain ID must be 11155111");
+  const [mode, token, ...extra] = process.argv.slice(2);
+  if (
+    mode !== undefined &&
+    (mode !== "--owner" ||
+      !/^0x[0-9a-fA-F]{40}$/.test(token ?? "") ||
+      extra.length)
+  )
+    throw new SafeError("Usage: ct:owner <token contract address>");
   const v3 = new URL(".secrets/sepolia-operator.v3.json", root);
   const accountFile = existsSync(v3)
     ? v3
     : new URL(".secrets/sepolia-operator.dpapi.json", root);
   const address =
     process.env.BLOCKCHAIN_OPERATOR_ADDRESS ||
-    (existsSync(accountFile)
+    (!mode && existsSync(accountFile)
       ? "0x" +
         JSON.parse(readFileSync(accountFile, "utf8")).address.replace(
           /^0x/i,
           "",
         )
       : undefined);
-  if (!/^0x[0-9a-fA-F]{40}$/.test(address ?? ""))
+  if (!mode && !/^0x[0-9a-fA-F]{40}$/.test(address ?? ""))
     throw new SafeError("A valid operator address is required");
   let id = 0;
   async function rpc(method, params = []) {
@@ -82,6 +90,35 @@ async function main() {
     !/^0x[0-9a-fA-F]{64}$/.test(block.hash)
   )
     throw new SafeError("Block validation failed");
+  if (mode === "--owner") {
+    const expected = process.env.BLOCKCHAIN_OWNER_ADDRESS;
+    if (
+      !/^0x[0-9a-fA-F]{40}$/.test(expected ?? "") ||
+      /^0x0{40}$/i.test(expected)
+    )
+      throw new SafeError("Configure BLOCKCHAIN_OWNER_ADDRESS.");
+    const result = await rpc("eth_call", [
+      { to: token, data: "0x8da5cb5b" },
+      blockNumber,
+    ]);
+    if (!/^0x0{24}[0-9a-fA-F]{40}$/.test(result))
+      throw new SafeError("Contract returned invalid owner() data.");
+    const actual = "0x" + result.slice(-40);
+    if (actual.toLowerCase() !== expected.toLowerCase())
+      throw new SafeError(
+        "On-chain owner differs from BLOCKCHAIN_OWNER_ADDRESS: " + actual,
+      );
+    console.log(
+      JSON.stringify({
+        chainId: "11155111",
+        token,
+        owner: actual,
+        block: blockNumber,
+        status: "owner-verified",
+      }),
+    );
+    return;
+  }
   const wei = BigInt(await rpc("eth_getBalance", [address, blockNumber]));
   console.log(
     JSON.stringify(
