@@ -10,9 +10,12 @@ import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { resolve, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 import password from "@inquirer/password";
 import {
   Wallet,
+  Interface,
+  ZeroAddress,
   Transaction,
   getAddress,
   isAddress,
@@ -28,14 +31,14 @@ function fail(message) {
 }
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const dir = join(root, ".secrets");
-const target = join(dir, "sepolia-operator.v3.json");
+
 const legacy = join(dir, "sepolia-operator.dpapi.json");
 function json(file) {
   return JSON.parse(readFileSync(file, "utf8"));
 }
 function checkAddress(wallet, expected) {
   if (expected && wallet.address !== getAddress(expected))
-    fail("Operator address mismatch.");
+    fail("Configured signer address mismatch.");
 }
 export function fromLegacy(source) {
   if (process.platform !== "win32")
@@ -109,7 +112,11 @@ export async function unlock(encoded, pass) {
   if (JSON.parse(encoded).version !== 3) fail("Expected Ethereum V3 keystore.");
   return new Wallet((await decryptKeystoreJson(encoded, pass)).privateKey);
 }
-export async function sign(wallet, input, { deploy = false } = {}) {
+export async function sign(
+  wallet,
+  input,
+  { deploy = false, role = "operator", owner } = {},
+) {
   if (
     String(input.chainId) !== "11155111" ||
     input.type !== 2 ||
@@ -136,31 +143,82 @@ export async function sign(wallet, input, { deploy = false } = {}) {
     "data",
   ])
     if (input[field] == null) fail("Incomplete transaction.");
+  if (role === "owner") {
+    if (!owner) fail("Configure BLOCKCHAIN_OWNER_ADDRESS.");
+    checkAddress(wallet, owner);
+  }
+  if (input.to && typeof input.data === "string" && input.data.length >= 10)
+    verifySuiteOwner(input.data, role, owner);
   const tx = Transaction.from(input);
   const raw = await wallet.signTransaction(tx);
   if (Transaction.from(raw).from !== wallet.address)
     fail("Signer recovery failed.");
   return raw;
 }
+function verifySuiteOwner(data, role, owner) {
+  const artifact = json(
+    join(
+      root,
+      "contracts/node_modules/@erc3643org/erc-3643/artifacts/contracts/factory/ITREXFactory.sol/ITREXFactory.json",
+    ),
+  );
+  const iface = new Interface(artifact.abi);
+  const method = iface.getFunction("deployTREXSuite");
+  if (data.slice(0, 10).toLowerCase() !== method.selector) return;
+  const [, details] = iface.decodeFunctionData(method, data);
+  if (
+    role !== "owner" ||
+    !owner ||
+    getAddress(owner) === ZeroAddress ||
+    details.owner !== getAddress(owner)
+  )
+    fail(
+      "deployTREXSuite requires Owner signing and matching tokenDetails.owner.",
+    );
+}
 export async function run() {
   const env = join(root, ".env");
   if (existsSync(env)) process.loadEnvFile(env);
   const [action = "account", ...args] = process.argv.slice(2);
-  const deploy = action === "sign" && args[0] === "--deploy";
-  const [file, ...extra] = deploy ? args.slice(1) : args;
+  const { values, positionals } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: {
+      role: { type: "string", default: "operator" },
+      deploy: { type: "boolean" },
+    },
+  });
+  const role = values.role;
   if (
-    extra.length ||
-    !(
-      (action === "account" && !file) ||
-      (action === "sign" && file && !file.startsWith("-"))
-    )
+    !["owner", "operator"].includes(role) ||
+    !["sign", "account"].includes(action) ||
+    (action === "account" && values.deploy) ||
+    positionals.length !== (action === "sign" ? 1 : 0)
   )
-    fail("Usage: pnpm ct:account or pnpm ct:sign [--deploy] <unsigned.json>");
+    fail(
+      "Usage: ct:account [--role owner|operator] or ct:sign [--role owner|operator] [--deploy] <unsigned.json>",
+    );
+  const [file] = positionals;
+  const deploy = values.deploy === true;
+  const target = join(dir, "sepolia-" + role + ".v3.json");
+  const owner = process.env.BLOCKCHAIN_OWNER_ADDRESS;
+  const operator = process.env.BLOCKCHAIN_OPERATOR_ADDRESS;
+  const expected = role === "owner" ? owner : operator;
+  const other = role === "owner" ? operator : owner;
+  if (action === "sign" && (role === "owner" || owner) && !expected)
+    fail("Configure the selected role address first.");
+  if (expected && other && getAddress(expected) === getAddress(other))
+    fail("Owner and Operator must use separate keys.");
+  function verifyRole(wallet) {
+    checkAddress(wallet, expected);
+    if (other && wallet.address === getAddress(other))
+      fail("Signer also matches the other role.");
+  }
   if (!process.stdin.isTTY || !process.stdout.isTTY)
     fail("Run in an interactive terminal for hidden password input.");
   const existing = existsSync(target);
   if (action === "sign" && !existing)
-    fail("Prepare the V3 operator keystore first.");
+    fail("Prepare the selected role keystore first.");
   const pass = await password({
     message: existing ? "Keystore password" : "New V3 keystore password",
   });
@@ -173,8 +231,11 @@ export async function run() {
         (await password({ message: "Confirm password (12+ characters)" }))
     )
       fail("Password too short or confirmation mismatch.");
-    wallet = existsSync(legacy) ? fromLegacy(legacy) : Wallet.createRandom();
-    checkAddress(wallet, process.env.BLOCKCHAIN_OPERATOR_ADDRESS);
+    wallet =
+      role === "operator" && existsSync(legacy)
+        ? fromLegacy(legacy)
+        : Wallet.createRandom();
+    verifyRole(wallet);
     const encoded = await seal(wallet, pass);
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     const temp = join(dir, randomUUID() + ".tmp");
@@ -185,8 +246,8 @@ export async function run() {
       unlinkSync(temp);
     }
   }
-  checkAddress(wallet, process.env.BLOCKCHAIN_OPERATOR_ADDRESS);
-  console.log("Verified V3 operator:", wallet.address);
+  verifyRole(wallet);
+  console.log("Verified V3 " + role + ":", wallet.address);
   if (action === "sign") {
     const tx = json(resolve(file));
     console.log(
@@ -201,7 +262,7 @@ export async function run() {
       })) !== "SIGN"
     )
       fail("Cancelled.");
-    const raw = await sign(wallet, tx, { deploy });
+    const raw = await sign(wallet, tx, { deploy, role, owner });
     const output = join(dir, "signed-" + Transaction.from(raw).hash + ".txt");
     writeFileSync(output, raw, { flag: "wx", mode: 0o600 });
     console.log("Signed offline:", output);
