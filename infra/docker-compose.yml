@@ -34,6 +34,7 @@ services:
 
   flyway:
     image: redgate/flyway:12.4.0
+    platform: linux/amd64
 
     profiles:
       - migration

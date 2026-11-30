@@ -1,10 +1,3 @@
-#!/usr/bin/env bash
-
-set -e
-
-psql -X -v ON_ERROR_STOP=1 \
-    --username "$POSTGRES_USER" \
-    --dbname "$POSTGRES_DB" <<'EOSQL'
 
 BEGIN;
 
@@ -64,6 +57,9 @@ CREATE SCHEMA IF NOT EXISTS investment
 CREATE SCHEMA IF NOT EXISTS ledger
     AUTHORIZATION :"migration_user";
 
+CREATE SCHEMA IF NOT EXISTS common
+    AUTHORIZATION :"migration_user";
+
 -- 7. 서비스 전용 Schema 접근 권한
 GRANT USAGE ON SCHEMA issuer TO :"issuer_user";
 GRANT USAGE ON SCHEMA broker TO :"broker_user";
@@ -81,7 +77,11 @@ GRANT USAGE ON SCHEMA investment
 GRANT USAGE ON SCHEMA ledger
     TO :"broker_user";
 
--- 11. Flyway 마이그레이션 이력 전용 Schema 생성
+-- 11. 공통(파일·양식·알림·상태 이력) Schema 접근 권한
+GRANT USAGE ON SCHEMA common
+    TO :"issuer_user", :"broker_user", :"mts_user";
+
+-- 12. Flyway 마이그레이션 이력 전용 Schema 생성
 CREATE SCHEMA IF NOT EXISTS flyway_history
     AUTHORIZATION :"migration_user";
 
@@ -89,6 +89,4 @@ REVOKE ALL ON SCHEMA flyway_history FROM PUBLIC;
 
 COMMIT;
 
-EOSQL
-
-echo "WONCOIN database initialization completed."
+\echo 'WONCOIN database initialization completed.'
