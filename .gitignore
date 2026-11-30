@@ -30,3 +30,4 @@ contracts/cache/
 
 # Sepolia local encrypted account store
 .secrets/
+frontend/*/src/shared/api/schema.d.ts
