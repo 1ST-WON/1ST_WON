@@ -6,7 +6,8 @@
 - 서비스 3개: backend/issuer(com.woncoin.issuer), backend/broker(com.woncoin.broker), backend/mts(com.woncoin.mts).
 - 기능별 패키지: com.woncoin.{서비스}.{기능}/controller, service, repository, entity, dto
 - Web3j 호출·서명·키는 com.woncoin.broker.blockchain 에서만. 다른 패키지·서비스에서 Web3j를 import하지 않는다.
-- 공통(전역 예외, 설정, 응답, 보안, 유틸)은 com.woncoin.{서비스}.global
+- 여러 서비스 공통(JWT 인증·보안 설정, 전역 예외, Clock)은 backend/common(com.woncoin.common). 서비스 이름을 넣지 않고, 서비스마다 다른 값(aud, role, 공개 경로)은 각 서비스의 SecurityPolicy Bean으로 넘긴다.
+- 한 서비스 안의 공통(설정, 응답, 유틸 등)은 com.woncoin.{서비스}.global
 - 호출은 controller → service → repository 한 방향. controller는 Entity를 반환하지 않고 DTO로 바꾼다.
 - DTO는 Java record.
 

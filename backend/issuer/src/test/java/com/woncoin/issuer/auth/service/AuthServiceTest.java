@@ -10,6 +10,11 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.never;
 
+import com.woncoin.common.exception.BusinessException;
+import com.woncoin.common.exception.ErrorCode;
+import com.woncoin.common.security.AuthErrorCode;
+import com.woncoin.common.security.IssuedToken;
+import com.woncoin.common.security.JwtTokenProvider;
 import com.woncoin.issuer.auth.dto.LoginRequest;
 import com.woncoin.issuer.auth.dto.LoginResponse;
 import com.woncoin.issuer.auth.dto.RegisterRequest;
@@ -17,11 +22,8 @@ import com.woncoin.issuer.auth.dto.RegisterResponse;
 import com.woncoin.issuer.auth.entity.User;
 import com.woncoin.issuer.auth.entity.UserRole;
 import com.woncoin.issuer.auth.entity.UserStatus;
-import com.woncoin.issuer.auth.exception.AuthErrorCode;
+import com.woncoin.issuer.auth.exception.IssuerAuthErrorCode;
 import com.woncoin.issuer.auth.repository.UserRepository;
-import com.woncoin.issuer.global.exception.BusinessException;
-import com.woncoin.issuer.global.security.IssuedToken;
-import com.woncoin.issuer.global.security.JwtTokenProvider;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.Optional;
@@ -223,7 +225,7 @@ class AuthServiceTest {
         catchThrowable(() -> authService.register(new RegisterRequest(LOGIN_ID, PASSWORD)));
 
     // then
-    assertErrorCode(thrown, AuthErrorCode.DUPLICATE_LOGIN_ID);
+    assertErrorCode(thrown, IssuerAuthErrorCode.DUPLICATE_LOGIN_ID);
     then(passwordEncoder).should(never()).encode(any());
     then(userRepository).should(never()).saveAndFlush(any());
   }
@@ -241,7 +243,7 @@ class AuthServiceTest {
         catchThrowable(() -> authService.register(new RegisterRequest(LOGIN_ID, PASSWORD)));
 
     // then
-    assertErrorCode(thrown, AuthErrorCode.DUPLICATE_LOGIN_ID);
+    assertErrorCode(thrown, IssuerAuthErrorCode.DUPLICATE_LOGIN_ID);
     assertThat(thrown).hasCause(violation);
   }
 
@@ -278,7 +280,7 @@ class AuthServiceTest {
         .build();
   }
 
-  private static void assertErrorCode(Throwable thrown, AuthErrorCode expected) {
+  private static void assertErrorCode(Throwable thrown, ErrorCode expected) {
     assertThat(thrown)
         .isInstanceOfSatisfying(
             BusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(expected));

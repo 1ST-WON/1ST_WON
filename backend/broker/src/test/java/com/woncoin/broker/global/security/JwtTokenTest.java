@@ -4,6 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
 import com.nimbusds.jwt.JWTClaimsSet;
+import com.woncoin.common.security.IssuedToken;
+import com.woncoin.common.security.JwtConfig;
+import com.woncoin.common.security.JwtExpiryValidator;
+import com.woncoin.common.security.JwtTokenProvider;
+import com.woncoin.common.security.SecurityPolicy;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
@@ -23,10 +28,12 @@ import org.springframework.security.oauth2.jwt.JwtValidationException;
 class JwtTokenTest {
 
   private final JwtConfig jwtConfig = new JwtConfig();
+  private final SecurityPolicy policy = new BrokerSecurityPolicyConfig().securityPolicy();
   private final SecretKey secretKey = JwtConfig.createSecretKey(TestTokens.SECRET);
-  private final JwtDecoder decoder = jwtConfig.jwtDecoder(secretKey, TestTokens.FIXED_CLOCK);
+  private final JwtDecoder decoder =
+      jwtConfig.jwtDecoder(secretKey, TestTokens.FIXED_CLOCK, policy);
   private final JwtTokenProvider provider =
-      new JwtTokenProvider(jwtConfig.jwtEncoder(secretKey), TestTokens.FIXED_CLOCK);
+      new JwtTokenProvider(jwtConfig.jwtEncoder(secretKey), TestTokens.FIXED_CLOCK, policy);
 
   @Test
   void 발급한_토큰에는_sub_aud_role_iat_exp가_들어가고_만료는_1시간_뒤다() {
