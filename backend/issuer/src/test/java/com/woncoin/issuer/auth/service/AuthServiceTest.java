@@ -22,7 +22,6 @@ import com.woncoin.issuer.auth.dto.RegisterResponse;
 import com.woncoin.issuer.auth.entity.User;
 import com.woncoin.issuer.auth.entity.UserRole;
 import com.woncoin.issuer.auth.entity.UserStatus;
-import com.woncoin.issuer.auth.exception.IssuerAuthErrorCode;
 import com.woncoin.issuer.auth.repository.UserRepository;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -225,7 +224,7 @@ class AuthServiceTest {
         catchThrowable(() -> authService.register(new RegisterRequest(LOGIN_ID, PASSWORD)));
 
     // then
-    assertErrorCode(thrown, IssuerAuthErrorCode.DUPLICATE_LOGIN_ID);
+    assertErrorCode(thrown, AuthErrorCode.DUPLICATE_LOGIN_ID);
     then(passwordEncoder).should(never()).encode(any());
     then(userRepository).should(never()).saveAndFlush(any());
   }
@@ -243,7 +242,7 @@ class AuthServiceTest {
         catchThrowable(() -> authService.register(new RegisterRequest(LOGIN_ID, PASSWORD)));
 
     // then
-    assertErrorCode(thrown, IssuerAuthErrorCode.DUPLICATE_LOGIN_ID);
+    assertErrorCode(thrown, AuthErrorCode.DUPLICATE_LOGIN_ID);
     assertThat(thrown).hasCause(violation);
   }
 
