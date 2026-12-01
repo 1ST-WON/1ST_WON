@@ -9,7 +9,8 @@ import org.springframework.http.HttpStatus;
 public enum CommonErrorCode implements ErrorCode {
   INVALID_INPUT(HttpStatus.BAD_REQUEST, "COMMON-001", "입력값을 확인하세요."),
   UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "COMMON-002", "지원하지 않는 요청 형식입니다."),
-  ACCESS_DENIED(HttpStatus.FORBIDDEN, "COMMON-003", "접근 권한이 없습니다.");
+  ACCESS_DENIED(HttpStatus.FORBIDDEN, "COMMON-003", "접근 권한이 없습니다."),
+  INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "COMMON-999", "일시적인 오류가 발생했습니다. 잠시 후 다시 시도하세요.");
 
   private final HttpStatus status;
   private final String code;

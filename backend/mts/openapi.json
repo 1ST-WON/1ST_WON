@@ -2364,9 +2364,9 @@
         "x-api-id": "API-115",
         "x-priority": "하",
         "x-requirements": "MTS002",
-        "description": "검증·처리: 서비스별 계정만 인증; 비밀번호 해시 검증; 토큰 서비스 구분; 세션 정책 후속 확정\n인증·접근: 인증 전: mts.users의 login_id 및 password_hash 검증; 활성 계정만\n참조 테이블: mts.users",
+        "description": "검증·처리: mts.users의 login_id와 password_hash(BCrypt)를 검증하고 status=ACTIVE 계정만 토큰을 발급한다 (ADR-89). mts.investors.status는 검사하지 않는다\n토큰: JWT(HS256) access token만 발급한다. 만료 1시간, refresh 없음. 클레임 sub=userId, aud=mts, role=INVESTOR\n실패: 없는 아이디·비밀번호 불일치·비밀번호 미설정 계정은 모두 AUTH-001. 비활성 계정은 비밀번호가 맞을 때만 AUTH-002\n인증·접근: 공개 API(인증 없음). Authorization 헤더가 있어도 검증하지 않는다. Idempotency-Key 대상 아님\n참조 테이블: mts.users",
         "responses": {
-          "201": {
+          "200": {
             "description": "OK",
             "content": {
               "application/json": {
@@ -2374,11 +2374,13 @@
                   "type": "object",
                   "properties": {
                     "accessToken": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "JWT access token (HS256)"
                     },
                     "expiresAt": {
                       "type": "string",
-                      "format": "date-time"
+                      "format": "date-time",
+                      "description": "만료 시각. ISO 8601 UTC, 발급 1시간 뒤"
                     }
                   },
                   "required": [
@@ -2389,17 +2391,45 @@
               }
             }
           },
+          "400": {
+            "description": "COMMON-001 입력값 검증 실패 (필드 누락·빈 값·길이 초과·JSON 형식 오류)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
           "401": {
-            "$ref": "#/components/responses/Unauthorized"
+            "description": "AUTH-001 아이디 또는 비밀번호 불일치 (없는 아이디, 비밀번호 미설정 계정 포함). WWW-Authenticate: Bearer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           },
           "403": {
-            "$ref": "#/components/responses/Forbidden"
+            "description": "AUTH-002 비활성 계정 (비밀번호가 맞을 때만)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
+          "415": {
+            "description": "COMMON-002 Content-Type이 application/json이 아님",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -2410,11 +2440,16 @@
                 "type": "object",
                 "properties": {
                   "loginId": {
-                    "type": "integer",
-                    "format": "int64"
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 20,
+                    "description": "공백만 있는 값은 허용하지 않는다"
                   },
                   "password": {
-                    "type": "string"
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "description": "공백만 있는 값은 허용하지 않는다"
                   }
                 },
                 "required": [
@@ -2425,11 +2460,7 @@
             }
           }
         },
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/IdempotencyKey"
-          }
-        ]
+        "security": []
       }
     },
     "/api/v1/mts/auth/logout": {
@@ -2442,29 +2473,22 @@
         "x-api-id": "API-116",
         "x-priority": "하",
         "x-requirements": "MTS002",
-        "description": "검증·처리: 해당 서비스의 토큰/세션 무효화; 저장·폐기 방식 후속 확정\n인증·접근: mts.users에 연결된 인증 세션\n참조 테이블: mts.users; 세션 저장 방식 미확정\n응답 메모: 204",
+        "description": "검증·처리: 서버에 토큰 상태가 없어 무효화하지 않는다 (ADR-89). 클라이언트가 토큰을 버린다. 발급된 토큰은 만료 전까지 유효하다\n인증·접근: aud=mts 토큰 필요(issuer·broker 토큰은 AUTH-004). Idempotency-Key 대상 아님\n참조 테이블: 없음",
         "responses": {
           "204": {
             "description": "No Content"
           },
           "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
+            "description": "AUTH-003 토큰 없음, AUTH-004 서명·형식·aud·클레임 오류, AUTH-005 토큰 만료. WWW-Authenticate: Bearer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           }
-        },
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/IdempotencyKey"
-          }
-        ]
+        }
       }
     },
     "/api/v1/mts/auth/register": {
@@ -2477,10 +2501,10 @@
         "x-api-id": "API-117",
         "x-priority": "하",
         "x-requirements": "MTS001",
-        "description": "검증·처리: mts.users와 mts.investors를 한 DB 트랜잭션으로 생성; login_id 및 customer_code 중복 방지; 고객 식별 정 책 미확정; 평문 비밀번호 저장 금지\n인증·접근: 인증 전: MTS 신규 가입 요청; 투자자 중복 검증\n참조 테이블: mts.users; mts.investors",
+        "description": "검증·처리: mts.users(role=INVESTOR, status=ACTIVE)와 mts.investors(status=ACTIVE)를 한 DB 트랜잭션으로 생성한다. 한쪽만 저장되지 않는다. customer_code는 서버가 전용 시퀀스로 만든다(C + 9자리, 예 C000000001). 비밀번호는 로그인과 같은 BCrypt로 해시해 password_hash에 저장한다. 토큰은 발급하지 않는다. 모르는 필드(customerIdentification, role 등)는 무시한다. 고객 식별 정책은 미확정이라 이번에는 받지 않는다\n중복: login_id 중복은 AUTH-006. 최종 판정은 DB UNIQUE 제약(uk_users_login_id)이며 동시 요청도 하나만 성공한다. 같은 요청을 반복하면 409\n인증·접근: 공개 API(인증 없음). Authorization 헤더가 있어도 검증하지 않는다. Idempotency-Key 대상 아님\n참조 테이블: mts.users; mts.investors",
         "responses": {
           "201": {
-            "description": "OK",
+            "description": "Created",
             "content": {
               "application/json": {
                 "schema": {
@@ -2495,7 +2519,8 @@
                       "format": "int64"
                     },
                     "status": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "투자자(mts.investors) 상태. 가입 직후 ACTIVE"
                     }
                   },
                   "required": [
@@ -2507,17 +2532,35 @@
               }
             }
           },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
           "400": {
-            "$ref": "#/components/responses/BadRequest"
+            "description": "COMMON-001 입력값 검증 실패 (필드 누락·형식 위반·JSON 형식 오류)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           },
           "409": {
-            "$ref": "#/components/responses/Conflict"
+            "description": "AUTH-006 이미 사용 중인 아이디",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "COMMON-002 Content-Type이 application/json이 아님",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -2528,34 +2571,36 @@
                 "type": "object",
                 "properties": {
                   "loginId": {
-                    "type": "integer",
-                    "format": "int64"
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9]{3,19}$",
+                    "minLength": 4,
+                    "maxLength": 20,
+                    "description": "영문 소문자로 시작하고 영문 소문자·숫자만 쓴다. 4~20자"
                   },
                   "password": {
-                    "type": "string"
+                    "type": "string",
+                    "pattern": "^(?=.*[A-Za-z])(?=.*[0-9])[!-~]+$",
+                    "minLength": 8,
+                    "maxLength": 64,
+                    "description": "공백을 뺀 ASCII 출력 가능 문자(영문 A-Za-z·숫자·특수문자)만 쓰고 영문과 숫자를 각각 1자 이상 포함한다. 8~64자. UTF-8 72바이트를 넘으면 거절한다(BCrypt 한도)"
                   },
                   "name": {
-                    "type": "string"
-                  },
-                  "customerIdentification": {
-                    "type": "string"
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 50,
+                    "description": "투자자 이름. 1~50자(UTF-16 단위). 공백만 있는 값과 제어 문자(줄바꿈·탭 등)는 허용하지 않는다. 앞뒤 공백은 자르지 않고 그대로 저장한다"
                   }
                 },
                 "required": [
                   "loginId",
                   "password",
-                  "name",
-                  "customerIdentification"
+                  "name"
                 ]
               }
             }
           }
         },
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/IdempotencyKey"
-          }
-        ]
+        "security": []
       }
     },
     "/api/v1/mts/me/accounts/{accountId}/cash-requests": {

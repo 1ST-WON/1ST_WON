@@ -1,6 +1,8 @@
 package com.woncoin.broker.auth.controller;
 
 import static com.woncoin.common.exception.ProblemExpectations.expectProblem;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
@@ -193,6 +195,24 @@ class AuthControllerTest {
     first.andExpect(status().isOk());
     second.andExpect(status().isOk());
     then(authService).should(times(2)).login(any());
+  }
+
+  @Test
+  void 처리기가_없는_예외가_나면_500_COMMON_999_공통_형식이고_예외_내용은_응답에_없다() throws Exception {
+    // given
+    given(authService.login(any()))
+        .willThrow(new IllegalStateException("SELECT password_hash FROM broker.users"));
+
+    // when
+    ResultActions result = login(VALID_BODY);
+
+    // then
+    expectProblem(result, 500, "COMMON-999")
+        .andExpect(jsonPath("$.detail").value("일시적인 오류가 발생했습니다. 잠시 후 다시 시도하세요."))
+        .andExpect(jsonPath("$.instance").value(LOGIN_URL))
+        .andExpect(header().doesNotExist(HttpHeaders.WWW_AUTHENTICATE))
+        .andExpect(content().string(not(containsString("SELECT"))))
+        .andExpect(content().string(not(containsString("password_hash"))));
   }
 
   @Test

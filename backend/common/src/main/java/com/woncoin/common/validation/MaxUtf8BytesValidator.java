@@ -1,4 +1,4 @@
-package com.woncoin.issuer.global.validation;
+package com.woncoin.common.validation;
 
 import jakarta.validation.ConstraintValidator;
 import jakarta.validation.ConstraintValidatorContext;
