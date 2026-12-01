@@ -1,0 +1,366 @@
+# 팀원 1 · 종목 생성과 자격 관리
+
+첨부 v2의 API 및 업무 분담에 #92 전송 정책을 반영했다. 인증 부분의 세션 API는 설계안이다. 기존 Issuer·Broker JWT 구현은 이번 Flyway 적용 이후에도 유지된다.
+
+로컬 테스트 시 [현재 구현된 인증 경로와 JWT 응답](02_API_SPEC.md#현재-구현된-인증-api)을 사용한다. 아래 인증 목록은 v2 설계 경로다.
+
+## 서명과 재처리
+
+Owner 1명당 Operator 1명이며 Broker 업무 서명에는 단일 Operator 계정을 사용한다. Owner 승인은 사람이 서명하고 매도 위임 승인에는 해당 투자자의 데모 계정을 사용한다.
+
+팀원 2의 공통 전송 모듈은 업무 요청을 먼저 저장한다. 같은 서명 주소의 이전 제출 상태와 nonce 반영 여부를 확인하고 거래 초안을 만들 때 RPC의 `pending` nonce를 조회한다. 서명 완료 후 계산한 tx hash를 시도에 저장하고 커밋한 뒤 RPC에 전송한다. 다른 종목이나 업무도 같은 서명 주소를 사용하면 동일한 순서를 따른다.
+
+팀원 3은 제출 결과가 불명확하면 기존 tx hash·nonce·업무 작업 키로 같은 시도를 조회한다. 영수증·예상 이벤트·확정 블록을 검증한 뒤 대사한다. 체인 성공 뒤 DB 반영이 실패하면 DB 반영만 재처리한다. 이 동작은 후속 백엔드 구현의 검수 기준이다.
+
+팀원 1 백엔드 연동 개발 명세 v2
+
+## 구현 순서 및 입력/출력
+
+1. 공통 network-status, RPC, Operator/데모 signer 설정. Chain ID 11155111 확인; Owner 키 서버 금지.
+2. Broker 업무 종목 생성 → Owner 수동 TREX 배포/초기설정 → chain-registrations 검증. factory salt, token 및 관련 주소, setup hash로 코드·ABI·0 decimals·역할·확정 블록 검증. 실제 배포 함수는 ABI 확인.
+3. 계좌/검증 기록/데모 주소 조회 → Identity 및 Claim 등록 → isVerified 및 제한 상태 조회. 신원 등록 성공과 자격 충족을 분리.
+4. 거래 제한 및 재개는 실제 진입점/권한 확인 전 쓰기 차단. 종료용 pause는 팀원2가 호출.
+5. 팀원2·3에 securityId→컨트랙트, accountId→주소/자격 조회 인터페이스 제공. DB 쓰기: CONTRACT_REGISTRATION, CONTRACT_ROLE_BINDING, IDENTITY_REGISTRATION, CLAIM_REGISTRATION, TOKEN_RESTRICTION_ACTION, TRADING_CONTROL_ACTION, 공통 작업. Broker의 업무 상태는 도메인 서비스로 변경. 검수: 정상/잘못된 chainId·역할·코드·미등록 투자자·동결·정지·중복 등록. 키 로그 노출 금지.
+
+## v2 설계 공통 계약
+
+- 모든 경로는 /api/v1 포함, 서비스별 호스트 구분. Blockchain은 broker 내부 Java 인터페이스이며 분리 배포 시에만 내부 HTTP로 노출. JSON camelCase, UUID/ID·좌수·원 화·주소·해시는 문자열(Issuer 사용자 및 Broker 직원 ID는 bigint의 문자열 표현), 시각 ISO 8601 UTC, boolean/페이지 정수는 JSON 원시 타입. ?는 선택/미산출 nullable, []는 배열. 목록 GET은 page(0 이상), size(1~100)와 items,page,size,totalCount. 단건 GET은 path ID만 사용하며 원본의 status? 등은 목록 필터로 제한.
+- 인증 설계 제안: 서비스별 서버 세션, Secure/HttpOnly/SameSite=Lax 쿠키, 세션 만료 30분 유휴(정책 확정 필요), 상태 변경 CSRF 검증, 로그인 요청 rate limit. 로그인/가입/ 로그아웃은 일반 업무 멱등 키 예외(가입 ID UNIQUE, 로그아웃 반복 안전). Broker 직원 사전 생성; 공개 가입 없음. 로그인 시 세션 회전. 로컬 HTTP 개발 환경만 Secure 예외 허용. 내부 호출은 서비스 인증+호출자 권한 전달.
+- 업무 상태 변경 POST는 Idempotency-Key 필요. 동일 주체·route·key·본문은 기존 결과 반환; 변경 본문 409. 업무 고유 제약 별도. 202는 작업 영속화 완료, Location으로 조회. 신규 리소스 201, GET/동기 명령 200, logout 204. 공통 실패 400/401/403/404/409/422/429/500/503(상세는 [오류 코드](04_ERROR_CODE.md)). 비동기 실패는 failureCode. 업무 상태는 03_STATUS_CODE.md.
+- 서버는 수량·가격·상태·계좌 소유권을 재검증; 본문에서 임의 주소/키/역할을 받지 않는다. 원화는 PostgreSQL, 좌수 권리는 Sepolia(11155111), Owner 수동 배포·승인, Operator 업무 실행. Owner 개인키 서버 전달 금지. 투자자 데모 키는 서버 보안 설정으로 제한하고 고객 지갑 UI 없음. OCR/실제 거래소 매칭 엔진 제외.
+- 개별 API 성공 코드는 제안이며 비동기 처리 여부가 실제 구현과 다르면 문서와 함께 변경. 공통 오류 외 업무 오류는 도메인 코드 적용. 목록 필드는 items 요소 기준. 배열 객체 세부 DTO 및 실제 ABI 검증은 착수 전 확인.
+
+공통 의존 인터페이스
+
+| ID | Method | 경로 | 기능 | 개발 담당 | 우선순위 |
+|---|---|---|---|---|---|
+| BC-001 | GET | /api/v1/internal/blockchain/network-status | Sepolia 체인 ID와 확정 블록, 운영 계정의 가스 상태를 검사합니다. | 공통 | P0 |
+| BC-010 | GET | /api/v1/internal/blockchain/operations/{id} | 작업 단계와 서명·제출·영수증 확인의 시도별 결과를 조회합니다. | 공통 | P0 |
+| BC-011 | GET | /api/v1/internal/blockchain/transaction-attempts/{txHash} | 트랜잭션 해시로 내부 업무 작업과 연결된 제출 시도를 찾습니다. | 공통 | P0 |
+| BC-012 | GET | /api/v1/internal/blockchain/securities/{id}/ledger-snapshots | 동일 확정 블록의 온체인 수량과 계좌부 비교 자료를 조회합니다. | 공통 | P0 |
+
+담당 및 서비스 연동 API
+
+| ID | Method | 경로 | 기능 | 개발 담당 | 우선순위 |
+|---|---|---|---|---|---|
+| SEC-011 | POST | /api/v1/offerings | 발행 수량·가격·청약 한도·일정을 포함한 공모 조건을 확정합니다. | Broker | P1 |
+| SEC-013 | POST | /api/v1/offerings/{id}/publications | 공모 개시 요건을 확인해 투자자에게 상품을 공개합니다. | Broker | P1 |
+| SEC-014 | GET | /api/v1/offerings/{id}/subscriptions | 공모에 접수된 청약과 유효 여부를 확인합니다. | Broker | P1 |
+| SEC-023 | POST | /api/v1/securities/{id}/trading-activations | 모의 거래 지원을 확인하고 종목의 주문 접수를 개시합니다. | Broker + 팀원 1 | P1 |
+| MTS-001 | GET | /api/v1/accounts | 로그인한 투자자에게 연결된 모의 증권계좌를 조회합니다. | MTS | P1 |
+| MTS-005 | POST | /api/v1/offerings/{id}/disclosure-acknowledgments | 투자설명서 확인을 기록하고 청약 자격을 점검합니다. | MTS | P1 |
+| MTS-013 | POST | /api/v1/order-validations | 주문 전에 가용 잔고·주문 가능 좌수·예상 수수료를 확인합니다. | MTS | P1 |
+| BC-002 | POST | /api/v1/internal/blockchain/chain-registrations | Owner가 생성·설정한 종목을 검증하고 업무 종목에 연결합니다. | 팀원 1 | P1 |
+| BC-003 | POST | /api/v1/internal/blockchain/identity-registrations | 검증된 투자자의 데모 주소를 Identity Registry에 등록합니다. | 팀원 1 | P1 |
+| BC-004 | GET | /api/v1/internal/blockchain/eligibilities/{securityId}/{accountId} | 기준 블록에서 투자자 자격과 토큰 제한 상태를 조회합니다. | 팀원 1 | P1 |
+| MTS-027 | POST | /api/v1/accounts | 모의 증권계좌 개설 | MTS | P1 |
+| SEC-042 | POST | /api/v1/securities | 업무 종목 생성 | Broker + 팀원 1 | P1 |
+| SEC-043 | POST | /api/v1/securities/{id}/chain-registrations | Owner 배포 결과 등록 | Broker + 팀원 1 | P1 |
+
+| ID | Method | 경로 | 기능 | 개발 담당 | 우선순위 |
+|---|---|---|---|---|---|
+| SEC-044 | POST | /api/v1/securities/{id}/identity-registrations | 투자자 신원 등록 | Broker + 팀원 1 | P1 |
+| SEC-045 | POST | /api/v1/securities/{id}/transfer-restrictions | 동결 또는 해제 | Broker + 팀원 1 | P1 |
+| SEC-046 | POST | /api/v1/securities/{id}/trading-suspensions | 거래 정지 | Broker + 팀원 1 | P1 |
+| SEC-047 | POST | /api/v1/securities/{id}/trading-resumptions | 거래 재개 | Broker + 팀원 1 | P1 |
+| SEC-048 | POST | /api/v1/investors/{id}/verifications | 모의 투자자 검증 | Broker + 팀원 1 | P1 |
+| SEC-049 | POST | /api/v1/accounts/{id}/wallet-bindings | 데모 주소 매핑 | Broker + 팀원 1 | P1 |
+| SEC-050 | GET | /api/v1/securities | 종목 목록 | Broker + 팀원 1 | P1 |
+| SEC-051 | GET | /api/v1/securities/{id} | 종목 상세 | Broker + 팀원 1 | P1 |
+| SEC-052 | GET | /api/v1/securities/{id}/chain-registration | 컨트랙트 등록 조회 | Broker + 팀원 1 | P1 |
+| SEC-053 | GET | /api/v1/securities/{id}/identity-registrations | 투자자 등록 목록 | Broker + 팀원 1 | P1 |
+| BC-013 | POST | /api/v1/internal/blockchain/restriction-operations | 동결/해제 실행 | 팀원 1 | P1 |
+| BC-014 | POST | /api/v1/internal/blockchain/trading-control-operations | 거래 정지/재개 실행 | 팀원 1 | P1 |
+
+### SEC-011 · POST /api/v1/offerings
+
+- 서비스/담당: Broker / Broker · P1 · v1
+- 목적: 발행 수량·가격·청약 한도·일정을 포함한 공모 조건을 확정합니다.
+- 요청: applicationId, targetQuantity, unitPrice, subscriptionLimit, marginRateBps, opensAt, closesAt
+- 응답: offeringId, status, version
+- 성공 HTTP: 201
+- 처리/요구사항 근거: 공모 조건 확정, 시연 100% 증거금 · SEC-011
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### SEC-013 · POST /api/v1/offerings/{id}/publications
+
+- 서비스/담당: Broker / Broker · P1 · v1
+
+- 목적: 공모 개시 요건을 확인해 투자자에게 상품을 공개합니다.
+- 요청: expectedVersion
+- 응답: offeringId, status, publicAt?
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 신고·효력 확인 후 공개 · SEC-012·013
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### SEC-014 · GET /api/v1/offerings/{id}/subscriptions
+
+- 서비스/담당: Broker / Broker · P1 · v1
+- 목적: 공모에 접수된 청약과 유효 여부를 확인합니다.
+- 요청: status?
+- 응답: subscriptionId, quantity, status
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 마감·성립 판정·균등 배정 · SEC-014
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### SEC-023 · POST /api/v1/securities/{id}/trading-activations
+
+- 서비스/담당: Broker / Broker + 팀원 1 · P1 · v1
+- 목적: 모의 거래 지원을 확인하고 종목의 주문 접수를 개시합니다.
+- 요청: supportReference, expectedVersion
+- 응답: securityId, status, openedAt?
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 모의 거래 지원과 거래 개시 · SEC-021
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### MTS-001 · GET /api/v1/accounts
+
+- 서비스/담당: MTS / MTS · P1 · v1
+- 목적: 로그인한 투자자에게 연결된 모의 증권계좌를 조회합니다.
+- 요청: —
+
+- 응답: accountId, status, subscriptionEnabled, tradingEnabled
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 본인 계좌 상태·예수금 · MTS-003·004
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### MTS-005 · POST /api/v1/offerings/{id}/disclosure-acknowledgments
+
+- 서비스/담당: MTS / MTS · P1 · v1
+- 목적: 투자설명서 확인을 기록하고 청약 자격을 점검합니다.
+- 요청: accountId, disclosureVersion
+- 응답: acknowledgmentId, eligible, reasonCodes[], checkedAt
+- 성공 HTTP: 201
+- 처리/요구사항 근거: 설명서 확인과 청약 자격 점검 · MTS-007
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### MTS-013 · POST /api/v1/order-validations
+
+- 서비스/담당: MTS / MTS · P1 · v1
+- 목적: 주문 전에 가용 잔고·주문 가능 좌수·예상 수수료를 확인합니다.
+- 요청: accountId, securityId, side, quantity, limitPrice
+- 응답: eligible, estimatedFee, requiredCash?, availableQuantity?, reasonCodes[]
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 주문 전 검토, 실제 주문에서 재검증 · MTS-013
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### BC-002 · POST /api/v1/internal/blockchain/chain-registrations
+
+- 서비스/담당: Blockchain / 팀원 1 · P1 · v1
+- 목적: Owner가 생성·설정한 종목을 검증하고 업무 종목에 연결합니다.
+- 요청: securityId, factorySalt, tokenAddress, contractAddresses, creationTxHash, setupTxHashes[]
+- 응답: registrationId, phase, verifiedBlockHash?
+- 성공 HTTP: 202
+
+- 처리/요구사항 근거: TREX Factory와 코드·ABI·버전·0 decimals·역할 대조. Owner 수동 배포 결과 수용 · BC-00-04·05
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### BC-003 · POST /api/v1/internal/blockchain/identity-registrations
+
+- 서비스/담당: Blockchain / 팀원 1 · P1 · v1
+- 목적: 검증된 투자자의 데모 주소를 Identity Registry에 등록합니다.
+- 요청: securityId, accountId, verificationRecordId
+- 응답: operationId, status, txHash?
+- 성공 HTTP: 202
+- 처리/요구사항 근거: Operator Registry Agent, 클레임 확인 및 국가 코드 0. 개인정보는 업무 DB에 유지 · BC-01-04·35
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### BC-004 · GET /api/v1/internal/blockchain/eligibilities/{securityId}/{accountId}
+
+- 서비스/담당: Blockchain / 팀원 1 · P1 · v1
+- 목적: 기준 블록에서 투자자 자격과 토큰 제한 상태를 조회합니다.
+- 요청: 기준 blockHash?
+- 응답: verified, addressFrozen, frozenQuantity, paused, blockHash
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 지정 블록 기준 자격·잔고 제한 · BC-02-20
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### MTS-027 · POST /api/v1/accounts
+
+- 서비스/담당: MTS / MTS · P1 · v2 추가
+- 목적: 모의 증권계좌 개설
+- 요청: —
+- 응답: accountId, status, subscriptionEnabled, tradingEnabled
+- 성공 HTTP: 202
+- 처리/요구사항 근거: Broker 위임; 투자자 검증 전 거래 비활성; 데모 주소는 별도 운영 준비
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### SEC-042 · POST /api/v1/securities
+
+- 서비스/담당: Broker / Broker + 팀원 1 · P1 · v2 추가
+- 목적: 업무 종목 생성
+- 요청: offeringId, securityCode, name
+- 응답: securityId, lifecycleStatus, version
+- 성공 HTTP: 201
+- 처리/요구사항 근거: 승인 공모; 공급량 0; 종목당 1회
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### SEC-043 · POST /api/v1/securities/{id}/chain-registrations
+
+- 서비스/담당: Broker / Broker + 팀원 1 · P1 · v2 추가
+- 목적: Owner 배포 결과 등록
+- 요청: factorySalt, tokenAddress, contractAddresses, creationTxHash, setupTxHashes[]
+- 응답: registrationId, operationId, status
+- 성공 HTTP: 202
+- 처리/요구사항 근거: 팀원1; Owner 키 서버 금지
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### SEC-044 · POST /api/v1/securities/{id}/identity-registrations
+
+- 서비스/담당: Broker / Broker + 팀원 1 · P1 · v2 추가
+- 목적: 투자자 신원 등록
+- 요청: accountId, verificationRecordId
+- 응답: operationId, status
+- 성공 HTTP: 202
+- 처리/요구사항 근거: 팀원1; 검증 근거 및 데모 매핑 필요
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### SEC-045 · POST /api/v1/securities/{id}/transfer-restrictions
+
+- 서비스/담당: Broker / Broker + 팀원 1 · P1 · v2 추가
+- 목적: 동결 또는 해제
+- 요청: accountId, restrictionType, quantity?, reason, expectedVersion
+- 응답: operationId, status
+- 성공 HTTP: 202
+- 처리/요구사항 근거: 팀원1; 실제 ABI 확인 전 쓰기 비활성
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### SEC-046 · POST /api/v1/securities/{id}/trading-suspensions
+
+- 서비스/담당: Broker / Broker + 팀원 1 · P1 · v2 추가
+- 목적: 거래 정지
+- 요청: reason, expectedVersion
+- 응답: operationId, status
+- 성공 HTTP: 202
+- 처리/요구사항 근거: 팀원1; 신규 주문 즉시 차단; 온체인 함수 권한 확인
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### SEC-047 · POST /api/v1/securities/{id}/trading-resumptions
+
+- 서비스/담당: Broker / Broker + 팀원 1 · P1 · v2 추가
+- 목적: 거래 재개
+- 요청: reason, expectedVersion
+- 응답: operationId, status
+- 성공 HTTP: 202
+- 처리/요구사항 근거: 팀원1; 종료 중 불가; 온체인 확인 후 개시
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### SEC-048 · POST /api/v1/investors/{id}/verifications
+
+- 서비스/담당: Broker / Broker + 팀원 1 · P1 · v2 추가
+- 목적: 모의 투자자 검증
+- 요청: verificationType, outcome, expiresAt?
+- 응답: verificationRecordId, status
+- 성공 HTTP: 201
+- 처리/요구사항 근거: 직원; 실제 KYC 아님
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### SEC-049 · POST /api/v1/accounts/{id}/wallet-bindings
+
+- 서비스/담당: Broker / Broker + 팀원 1 · P1 · v2 추가
+- 목적: 데모 주소 매핑
+- 요청: chainId, walletAddress
+- 응답: bindingId, status
+- 성공 HTTP: 202
+- 처리/요구사항 근거: 운영자; 키 소재 DB 금지; 주소 소유 검증
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### SEC-050 · GET /api/v1/securities
+
+- 서비스/담당: Broker / Broker + 팀원 1 · P1 · v2 추가
+- 목적: 종목 목록
+- 요청: lifecycleStatus?
+- 응답: securityId, securityCode, name, lifecycleStatus, tradingStatus, version
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 직원
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### SEC-051 · GET /api/v1/securities/{id}
+
+- 서비스/담당: Broker / Broker + 팀원 1 · P1 · v2 추가
+- 목적: 종목 상세
+- 요청: —
+- 응답: securityId, securityCode, name, lifecycleStatus, tradingStatus, version
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 직원
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### SEC-052 · GET /api/v1/securities/{id}/chain-registration
+
+- 서비스/담당: Broker / Broker + 팀원 1 · P1 · v2 추가
+- 목적: 컨트랙트 등록 조회
+- 요청: —
+- 응답: registrations[], status
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 팀원1
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### SEC-053 · GET /api/v1/securities/{id}/identity-registrations
+
+- 서비스/담당: Broker / Broker + 팀원 1 · P1 · v2 추가
+- 목적: 투자자 등록 목록
+- 요청: status?
+- 응답: accountId, status, verifiedAt?
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 팀원1
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### BC-013 · POST /api/v1/internal/blockchain/restriction-operations
+
+- 서비스/담당: Blockchain / 팀원 1 · P1 · v2 추가
+- 목적: 동결/해제 실행
+- 요청: restrictionActionId
+- 응답: operationId, status
+- 성공 HTTP: 202
+- 처리/요구사항 근거: 팀원1; ABI 확인 후 활성
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### BC-014 · POST /api/v1/internal/blockchain/trading-control-operations
+
+- 서비스/담당: Blockchain / 팀원 1 · P1 · v2 추가
+- 목적: 거래 정지/재개 실행
+- 요청: controlActionId
+- 응답: operationId, status
+- 성공 HTTP: 202
+- 처리/요구사항 근거: 팀원1; 종료용 pause와 구분
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### BC-001 · GET /api/v1/internal/blockchain/network-status
+
+- 서비스/담당: Blockchain / 공통 · P0 · v1
+- 목적: Sepolia 체인 ID와 확정 블록, 운영 계정의 가스 상태를 검사합니다.
+- 요청: —
+- 응답: chainId, latestBlock, finalizedBlock, writeEnabled, operatorFeeStatus
+- 성공 HTTP: 200
+- 처리/요구사항 근거: Sepolia 11155111 검증, 불일치 시 쓰기 차단 · BC-00-01~03·06·10
+- 오류: 공통 + BC 해당 코드 (04 참조)
+
+### BC-010 · GET /api/v1/internal/blockchain/operations/{id}
+
+- 서비스/담당: Blockchain / 공통 · P0 · v1
+- 목적: 작업 단계와 서명·제출·영수증 확인의 시도별 결과를 조회합니다.
+- 요청: —
+- 응답: operationId, phase, chainStatus, attempts[], evidence?, failureCode?
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 거래별 hash·receipt·블록·이벤트. 제출 전 거절·status=0·결과 불명 구분 · BC-00-07~09·03-04·11·28·10
+- 오류: 공통 + BC 해당 코드 (04 참조)
+
+### BC-011 · GET /api/v1/internal/blockchain/transaction-attempts/{txHash}
+
+- 서비스/담당: Blockchain / 공통 · P0 · v1
+- 목적: 트랜잭션 해시로 내부 업무 작업과 연결된 제출 시도를 찾습니다.
+- 요청: —
+- 응답: operationId, attemptId, nonce, signerAddress, submittedAt?, receiptStatus?, blockHash?
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 관리 범위의 거래 역조회와 재처리 이력 · BC-03-48·54
+- 오류: 공통 + BC 해당 코드 (04 참조)
+
+### BC-012 · GET /api/v1/internal/blockchain/securities/{id}/ledger-snapshots
+
+- 서비스/담당: Blockchain / 공통 · P0 · v1
+- 목적: 동일 확정 블록의 온체인 수량과 계좌부 비교 자료를 조회합니다.
+- 요청: blockHash, accountId?
+- 응답: blockHash, balances[], totalSupply, cumulativeBurned, pendingDbDelta
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 동일 정규 확정 블록·기관 범위로 대사 증빙 생성 · BC-03-24·15
+- 오류: 공통 + BC 해당 코드 (04 참조)

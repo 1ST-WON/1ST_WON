@@ -1,0 +1,1552 @@
+# 전체 API 명세
+
+첨부 v2의 API 및 업무 분담에 #92 전송 정책을 반영했다. 인증 부분의 세션 API는 설계안이다. 기존 Issuer·Broker JWT 구현은 이번 Flyway 적용 이후에도 유지된다.
+
+## 현재 구현된 인증 API
+
+아래 표는 현재 로컬 서버에서 호출할 수 있는 경로다. 뒤의 CEO·SEC·MTS 인증 항목은 v2 세션 설계다.
+
+| 서비스 (기본 포트) | 실제 경로 | 성공 응답 |
+|---|---|---|
+| Issuer (8081) | `POST /api/v1/issuer/auth/register` | 201 · `userId`, `loginId` |
+| Issuer (8081) | `POST /api/v1/issuer/auth/login` | 200 · `accessToken`, `expiresAt` |
+| Broker (8082) | `POST /api/v1/broker/auth/login` | 200 · `accessToken`, `expiresAt` |
+| Issuer / Broker | `POST /api/v1/issuer/auth/logout` / `POST /api/v1/broker/auth/logout` | 204 · 클라이언트가 JWT를 폐기 |
+| MTS (8083) | 인증 컨트롤러는 후속 구현 | 데모 가입 정보는 DB에서 조회 |
+
+로그인 본문은 `loginId`, `password`다. 보호 API에는 `Authorization: Bearer <accessToken>`을 사용한다. Issuer·Broker의 `/auth/me`도 후속 설계에 해당한다. [Issuer 컨트롤러](../../backend/issuer/src/main/java/com/woncoin/issuer/auth/controller/AuthController.java) · [Broker 컨트롤러](../../backend/broker/src/main/java/com/woncoin/broker/auth/controller/AuthController.java) · [현재 인증 오류와 v2 오류 코드](04_ERROR_CODE.md)
+
+## 서명과 재처리
+
+Owner 1명당 Operator 1명이며 Broker 업무 서명에는 단일 Operator 계정을 사용한다. Owner 승인은 사람이 서명하고 매도 위임 승인에는 해당 투자자의 데모 계정을 사용한다.
+
+팀원 2의 공통 전송 모듈은 업무 요청을 먼저 저장한다. 같은 서명 주소의 이전 제출 상태와 nonce 반영 여부를 확인하고 거래 초안을 만들 때 RPC의 `pending` nonce를 조회한다. 서명 완료 후 계산한 tx hash를 시도에 저장하고 커밋한 뒤 RPC에 전송한다. 다른 종목이나 업무도 같은 서명 주소를 사용하면 동일한 순서를 따른다.
+
+팀원 3은 제출 결과가 불명확하면 기존 tx hash·nonce·업무 작업 키로 같은 시도를 조회한다. 영수증·예상 이벤트·확정 블록을 검증한 뒤 대사한다. 체인 성공 뒤 DB 반영이 실패하면 DB 반영만 재처리한다. 이 동작은 후속 백엔드 구현의 검수 기준이다.
+
+CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자의 소속 기업을 Issuer에서 확인한다.
+
+1ST_WON 전체 API 명세 v2 기존 97개 유지 + 신규 36개. 추가 경로 및 인증 방식은 설계 제안. Issuer 32개, Broker 60개, MTS 27개, Blockchain 14개 (총 133개).
+
+## v2 설계 공통 계약
+
+- 모든 경로는 /api/v1 포함, 서비스별 호스트 구분. Blockchain은 broker 내부 Java 인터페이스이며 분리 배포 시에만 내부 HTTP로 노출. JSON camelCase, UUID/ID·좌수·원 화·주소·해시는 문자열(Issuer 사용자 및 Broker 직원 ID는 bigint의 문자열 표현), 시각 ISO 8601 UTC, boolean/페이지 정수는 JSON 원시 타입. ?는 선택/미산출 nullable, []는 배열. 목록 GET은 page(0 이상), size(1~100)와 items,page,size,totalCount. 단건 GET은 path ID만 사용하며 원본의 status? 등은 목록 필터로 제한.
+- 인증 설계 제안: 서비스별 서버 세션, Secure/HttpOnly/SameSite=Lax 쿠키, 세션 만료 30분 유휴(정책 확정 필요), 상태 변경 CSRF 검증, 로그인 요청 rate limit. 로그인/가입/ 로그아웃은 일반 업무 멱등 키 예외(가입 ID UNIQUE, 로그아웃 반복 안전). Broker 직원 사전 생성; 공개 가입 없음. 로그인 시 세션 회전. 로컬 HTTP 개발 환경만 Secure 예외 허용. 내부 호출은 서비스 인증+호출자 권한 전달.
+- 업무 상태 변경 POST는 Idempotency-Key 필요. 동일 주체·route·key·본문은 기존 결과 반환; 변경 본문 409. 업무 고유 제약 별도. 202는 작업 영속화 완료, Location으로 조회. 신규 리소스 201, GET/동기 명령 200, logout 204. 공통 실패 400/401/403/404/409/422/429/500/503(상세는 [오류 코드](04_ERROR_CODE.md)). 비동기 실패는 failureCode. 업무 상태는 03_STATUS_CODE.md.
+- 서버는 수량·가격·상태·계좌 소유권을 재검증; 본문에서 임의 주소/키/역할을 받지 않는다. 원화는 PostgreSQL, 좌수 권리는 Sepolia(11155111), Owner 수동 배포·승인, Operator 업무 실행. Owner 개인키 서버 전달 금지. 투자자 데모 키는 서버 보안 설정으로 제한하고 고객 지갑 UI 없음. OCR/실제 거래소 매칭 엔진 제외.
+- 개별 API 성공 코드는 제안이며 비동기 처리 여부가 실제 구현과 다르면 문서와 함께 변경. 공통 오류 외 업무 오류는 도메인 코드 적용. 목록 필드는 items 요소 기준. 배열 객체 세부 DTO 및 실제 ABI 검증은 착수 전 확인.
+
+## Issuer (32개)
+
+| ID | Method | 경로 | 기능 | 개발 담당 | 우선순위 |
+|---|---|---|---|---|---|
+| CEO-001 | GET | /api/v1/companies/{companyId}/registration | 소속 기업의 승인·반려 상태와 사유를 확인합니다. | Issuer | P2 |
+| CEO-002 | POST | /api/v1/projects | 승인된 기업의 신규 사업과 자금 사용 목적을 등록합니다. | Issuer | P2 |
+| CEO-003 | POST | /api/v1/projects/{id}/documents | 사업 심사에 사용할 증빙 파일을 올리고 버전을 부여합니다. | Issuer | P2 |
+| CEO-004 | GET | /api/v1/projects | 소속 기업이 제출한 사업을 목록으로 확인합니다. | Issuer | P2 |
+
+| ID | Method | 경로 | 기능 | 개발 담당 | 우선순위 |
+|---|---|---|---|---|---|
+| CEO-005 | GET | /api/v1/projects/{id} | 특정 사업의 진행 상태와 연결된 공모·증권을 확인합니다. | Issuer | P2 |
+| CEO-006 | POST | /api/v1/projects/{id}/review-requests | 제출된 증빙을 기준으로 증권사에 사업 심사를 | Issuer | P2 |
+| CEO-007 | GET | /api/v1/projects/{id}/reviews | 사업 심사 결과와 승인·반려·보완 사유를 확인합니다. | Issuer | P2 |
+| CEO-008 | GET | /api/v1/projects/{id}/valuations | 증권사가 기록한 모의 가치평가 결과를 확인합니다. | Issuer | P2 |
+| CEO-009 | POST | /api/v1/projects/{id}/issuance-applications | 심사를 통과한 사업의 증권 발행을 신청합니다. | Issuer | P2 |
+| CEO-010 | GET | /api/v1/projects/{id}/contracts | 증권사가 제시한 투자계약 조건과 현재 버전을 확인합니다. | Issuer | P2 |
+| CEO-011 | POST | /api/v1/contracts/{id}/acceptances | 확인한 버전의 투자계약에 발행인이 동의합니다. | Issuer | P2 |
+| CEO-012 | GET | /api/v1/offerings/{id} | 공모 일정·가격·목표 좌수와 청약 진행 상황을 확인합니다. | Issuer | P2 |
+| CEO-013 | GET | /api/v1/offerings/{id}/subscription-trends | 시간대별 누적 청약 좌수와 금액을 확인합니다. | Issuer | P2 |
+| CEO-014 | GET | /api/v1/offerings/{id}/allocation-results | 모집 성립 여부와 최종 배정·유효 납입 집계를 확인합니다. | Issuer | P1 |
+| CEO-015 | GET | /api/v1/securities/{id}/issuance-results | 온체인 발행과 고객계좌부 대사 완료 여부를 확인합니다. | Issuer | P1 |
+| CEO-016 | GET | /api/v1/securities/{id}/funding-settlements | 기업에 지급될 조달금과 수수료·지급 상태를 확인합니다. | Issuer | P1 |
+| CEO-017 | GET | /api/v1/securities/{id}/overview | 발행한 종목의 유통 중인 좌수와 생애주기 상태를 한눈에 확인합니다. | Issuer | P1 |
+| CEO-018 | GET | /api/v1/securities/{id}/rights-summary | 종목의 확정 권리자 수와 권리 보유량을 집계로 확인합니다. | Issuer | P1 |
+| CEO-019 | GET | /api/v1/securities/{id}/rights-events | 발행·이전·소멸에 따른 권리 수량 변경 이력을 집계로 확인합니다. | Issuer | P1 |
+| CEO-020 | GET | /api/v1/securities/{id}/trading-summary | 매매 체결 수량과 실제 권리 이전이 확정된 수량을 비교합니다. | Issuer | P1 |
+| CEO-021 | POST | /api/v1/projects/{id}/performance-reports | 사업 실적과 관련 증빙을 증권사에 제출합니다. | Issuer | P2 |
+| CEO-022 | GET | /api/v1/projects/{id}/performance-reports | 제출한 실적 보고서의 검토 상태와 결과를 확인합니다. | Issuer | P2 |
+| CEO-023 | GET | /api/v1/securities/{id}/distributions | 회차별 분배 기준일과 지급 예정·완료 금액을 확인합니다. | Issuer | P2 |
+| CEO-024 | POST | /api/v1/distributions/{id}/payout-requests | 확정된 분배 회차에 대해 모의 지급 처리를 | Issuer | P2 |
+| CEO-025 | GET | /api/v1/securities/{id}/closeout | 사업 최종 정산과 토큰증권 전량 소각 결과를 확인합니다. | Issuer | P1 |
+
+| ID | Method | 경로 | 기능 | 개발 담당 | 우선순위 |
+|---|---|---|---|---|---|
+| CEO-026 | POST | /api/v1/auth/signup | 회원가입 | Issuer | P0 |
+| CEO-027 | POST | /api/v1/auth/login | 로그인 | Issuer | P0 |
+| CEO-028 | POST | /api/v1/auth/logout | 로그아웃 | Issuer | P0 |
+| CEO-029 | GET | /api/v1/auth/me | 현재 사용자 조회 | Issuer | P0 |
+| CEO-030 | POST | /api/v1/companies | 기업 등록 | Issuer | P2 |
+| CEO-031 | POST | /api/v1/companies/{companyId}/documents | 기업 증빙 등록 | Issuer | P2 |
+| CEO-032 | POST | /api/v1/projects/{id}/review-supplements | 보완 자료 제출 | Issuer | P2 |
+
+### CEO-001 · GET /api/v1/companies/{companyId}/registration
+
+- 서비스/담당: Issuer / Issuer · P2 · v1
+- 목적: 소속 기업의 승인·반려 상태와 사유를 확인합니다.
+- 요청: 경로 ID
+- 응답: companyId, status, reason?, updatedAt
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 소속 기업만 · CEO-004
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### CEO-002 · POST /api/v1/projects
+
+- 서비스/담당: Issuer / Issuer · P2 · v1
+- 목적: 승인된 기업의 신규 사업과 자금 사용 목적을 등록합니다.
+- 요청: companyId, name, summary, fundingPurpose, businessCost
+- 응답: projectId, status
+- 성공 HTTP: 201
+- 처리/요구사항 근거: 승인 기업의 사업 등록 · CEO-006
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### CEO-003 · POST /api/v1/projects/{id}/documents
+
+- 서비스/담당: Issuer / Issuer · P2 · v1
+- 목적: 사업 심사에 사용할 증빙 파일을 올리고 버전을 부여합니다.
+- 요청: file, documentType
+- 응답: documentId, version, uploadedAt
+- 성공 HTTP: 201
+- 처리/요구사항 근거: 증빙 버전과 저장소 참조 · CEO-007
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### CEO-004 · GET /api/v1/projects
+
+- 서비스/담당: Issuer / Issuer · P2 · v1
+- 목적: 소속 기업이 제출한 사업을 목록으로 확인합니다.
+- 요청: status?
+- 응답: projectId, name, status, offeringId?, securityId?
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 자기 사업 목록·상세 · CEO-010
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### CEO-005 · GET /api/v1/projects/{id}
+
+- 서비스/담당: Issuer / Issuer · P2 · v1
+- 목적: 특정 사업의 진행 상태와 연결된 공모·증권을 확인합니다.
+- 요청: —
+- 응답: projectId, name, status, offeringId?, securityId?
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 자기 사업 목록·상세 · CEO-010
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### CEO-006 · POST /api/v1/projects/{id}/review-requests
+
+- 서비스/담당: Issuer / Issuer · P2 · v1
+- 목적: 제출된 증빙을 기준으로 증권사에 사업 심사를
+- 요청: 합니다. 요청 documentIds[]
+- 응답: reviewId, status
+- 성공 HTTP: 202
+- 처리/요구사항 근거: 필수 증빙과 상태 확인, 증권사 심사 접수 · CEO-011
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### CEO-007 · GET /api/v1/projects/{id}/reviews
+
+- 서비스/담당: Issuer / Issuer · P2 · v1
+- 목적: 사업 심사 결과와 승인·반려·보완 사유를 확인합니다.
+- 요청: —
+- 응답: reviewId, status, reason?, decidedAt?
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 승인·반려·보완 결과 · CEO-012
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### CEO-008 · GET /api/v1/projects/{id}/valuations
+
+- 서비스/담당: Issuer / Issuer · P2 · v1
+- 목적: 증권사가 기록한 모의 가치평가 결과를 확인합니다.
+- 요청: —
+- 응답: valuationId, estimatedValue?, status, summary?
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 모의 가치평가 결과 · CEO-014
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### CEO-009 · POST /api/v1/projects/{id}/issuance-applications
+
+- 서비스/담당: Issuer / Issuer · P2 · v1
+- 목적: 심사를 통과한 사업의 증권 발행을 신청합니다.
+- 요청: reviewId, desiredQuantity, desiredUnitPrice
+- 응답: applicationId, status
+- 성공 HTTP: 201
+- 처리/요구사항 근거: 승인 사업만 발행 신청 · CEO-015
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### CEO-010 · GET /api/v1/projects/{id}/contracts
+
+- 서비스/담당: Issuer / Issuer · P2 · v1
+- 목적: 증권사가 제시한 투자계약 조건과 현재 버전을 확인합니다.
+- 요청: —
+- 응답: contractId, version, terms, status, acceptedAt?
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 모의 계약 동의, 승인 버전 고정 · CEO-016
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### CEO-011 · POST /api/v1/contracts/{id}/acceptances
+
+- 서비스/담당: Issuer / Issuer · P2 · v1
+- 목적: 확인한 버전의 투자계약에 발행인이 동의합니다.
+- 요청: version
+- 응답: contractId, version, terms, status, acceptedAt?
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 모의 계약 동의, 승인 버전 고정 · CEO-016
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### CEO-012 · GET /api/v1/offerings/{id}
+
+- 서비스/담당: Issuer / Issuer · P2 · v1
+- 목적: 공모 일정·가격·목표 좌수와 청약 진행 상황을 확인합니다.
+- 요청: —
+- 응답: offeringId, status, unitPrice, targetQuantity, opensAt, closesAt, subscribedQuantity?, enrollmentCount?
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 공모 조건·진행·청약 집계 · CEO-018~020
+- 오류: 공통 + OFFER 해당 코드 (04 참조)
+
+### CEO-013 · GET /api/v1/offerings/{id}/subscription-trends
+
+- 서비스/담당: Issuer / Issuer · P2 · v1
+- 목적: 시간대별 누적 청약 좌수와 금액을 확인합니다.
+- 요청: from?, to?, granularity?
+- 응답: bucketAt, cumulativeQuantity, cumulativeAmount
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 개인별 데이터 없이 누적 청약 추이 조회 · CEO-021 · 후속
+- 오류: 공통 + OFFER 해당 코드 (04 참조)
+
+### CEO-014 · GET /api/v1/offerings/{id}/allocation-results
+
+- 서비스/담당: Issuer / Issuer · P1 · v1
+- 목적: 모집 성립 여부와 최종 배정·유효 납입 집계를 확인합니다.
+- 요청: —
+- 응답: status, allocatedTotal, validPaidQuantity, failureReason?
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 모집 성립·배정 집계 · CEO-022
+- 오류: 공통 + OFFER 해당 코드 (04 참조)
+
+### CEO-015 · GET /api/v1/securities/{id}/issuance-results
+
+- 서비스/담당: Issuer / Issuer · P1 · v1
+- 목적: 온체인 발행과 고객계좌부 대사 완료 여부를 확인합니다.
+- 요청: —
+- 응답: issuanceStatus, issuedQuantity, reconciledAt?
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 발행·권리 등록 · CEO-024
+- 오류: 공통 + ISSUE/REDEEM 해당 코드 (04 참조)
+
+### CEO-016 · GET /api/v1/securities/{id}/funding-settlements
+
+- 서비스/담당: Issuer / Issuer · P1 · v1
+- 목적: 기업에 지급될 조달금과 수수료·지급 상태를 확인합니다.
+- 요청: —
+- 응답: raisedAmount, feeAmount, payableAmount, paidAmount, status
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 모의 조달금 지급 · CEO-025
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### CEO-017 · GET /api/v1/securities/{id}/overview
+
+- 서비스/담당: Issuer / Issuer · P1 · v1
+- 목적: 발행한 종목의 유통 중인 좌수와 생애주기 상태를 한눈에 확인합니다.
+- 요청: asOf?
+- 응답: securityId, lifecycleStatus, outstandingQuantity, holderCount, confirmedAt
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 발행증권·권리자 집계, 실명·계좌 제외 · CEO-027·028·031
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### CEO-018 · GET /api/v1/securities/{id}/rights-summary
+
+- 서비스/담당: Issuer / Issuer · P1 · v1
+- 목적: 종목의 확정 권리자 수와 권리 보유량을 집계로 확인합니다.
+- 요청: asOf?
+- 응답: securityId, lifecycleStatus, outstandingQuantity, holderCount, confirmedAt
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 발행증권·권리자 집계, 실명·계좌 제외 · CEO-027·028·031
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### CEO-019 · GET /api/v1/securities/{id}/rights-events
+
+- 서비스/담당: Issuer / Issuer · P1 · v1
+- 목적: 발행·이전·소멸에 따른 권리 수량 변경 이력을 집계로 확인합니다.
+- 요청: from?, to?, eventType?
+- 응답: eventType, aggregateQuantity, recordedAt
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 권리변동 이력·체결과 이전 확정 구분 · CEO-029·030
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### CEO-020 · GET /api/v1/securities/{id}/trading-summary
+
+- 서비스/담당: Issuer / Issuer · P1 · v1
+- 목적: 매매 체결 수량과 실제 권리 이전이 확정된 수량을 비교합니다.
+- 요청: from?, to?, eventType?
+- 응답: tradeCount, tradedQuantity, confirmedQuantity
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 권리변동 이력·체결과 이전 확정 구분 · CEO-029·030
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### CEO-021 · POST /api/v1/projects/{id}/performance-reports
+
+- 서비스/담당: Issuer / Issuer · P2 · v1
+- 목적: 사업 실적과 관련 증빙을 증권사에 제출합니다.
+- 요청: periodStart, periodEnd, documentIds[], summary
+- 응답: reportId, reviewStatus, reason?
+- 성공 HTTP: 202
+- 처리/요구사항 근거: 실적 제출·검토 결과 · CEO-032·033
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### CEO-022 · GET /api/v1/projects/{id}/performance-reports
+
+- 서비스/담당: Issuer / Issuer · P2 · v1
+- 목적: 제출한 실적 보고서의 검토 상태와 결과를 확인합니다.
+- 요청: —
+- 응답: reportId, reviewStatus, reason?
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 실적 제출·검토 결과 · CEO-032·033
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### CEO-023 · GET /api/v1/securities/{id}/distributions
+
+- 서비스/담당: Issuer / Issuer · P2 · v1
+- 목적: 회차별 분배 기준일과 지급 예정·완료 금액을 확인합니다.
+- 요청: —
+- 응답: roundId, status, recordAt, totalPayableAmount, paidAmount, payoutRequestId?
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 분배 예정·요청·결과 · CEO-034~036
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### CEO-024 · POST /api/v1/distributions/{id}/payout-requests
+
+- 서비스/담당: Issuer / Issuer · P2 · v1
+- 목적: 확정된 분배 회차에 대해 모의 지급 처리를
+- 요청: 합니다. 요청 expectedVersion
+- 응답: roundId, status, recordAt, totalPayableAmount, paidAmount, payoutRequestId?
+- 성공 HTTP: 202
+- 처리/요구사항 근거: 분배 예정·요청·결과 · CEO-034~036
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### CEO-025 · GET /api/v1/securities/{id}/closeout
+
+- 서비스/담당: Issuer / Issuer · P1 · v1
+- 목적: 사업 최종 정산과 토큰증권 전량 소각 결과를 확인합니다.
+- 요청: —
+- 응답: status, outstandingQuantity, extinguishedQuantity, reconciledAt?
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 최종 정산·권리 소멸 집계 · CEO-037
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### CEO-026 · POST /api/v1/auth/signup
+
+- 서비스/담당: Issuer / Issuer · P0 · v2 추가
+- 목적: 회원가입
+- 요청: loginId, password, name
+- 응답: userId, status
+- 성공 HTTP: 201
+- 처리/요구사항 근거: 공개; 로그인 ID 중복 금지; MTS 투자자 프로비저닝 별도
+- 오류: 공통 + AUTH 해당 코드 (04 참조)
+
+### CEO-027 · POST /api/v1/auth/login
+
+- 서비스/담당: Issuer / Issuer · P0 · v2 추가
+- 목적: 로그인
+- 요청: loginId, password
+- 응답: userId, role, expiresAt
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 공개; HttpOnly 세션 쿠키 발급; 직원 사전 등록
+- 오류: 공통 + AUTH 해당 코드 (04 참조)
+
+### CEO-028 · POST /api/v1/auth/logout
+
+- 서비스/담당: Issuer / Issuer · P0 · v2 추가
+- 목적: 로그아웃
+- 요청: —
+- 응답: —
+- 성공 HTTP: 204
+- 처리/요구사항 근거: 세션 폐기; 204
+- 오류: 공통 + AUTH 해당 코드 (04 참조)
+
+### CEO-029 · GET /api/v1/auth/me
+
+- 서비스/담당: Issuer / Issuer · P0 · v2 추가
+- 목적: 현재 사용자 조회
+- 요청: —
+- 응답: userId, role, status
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 본인 세션
+- 오류: 공통 + AUTH 해당 코드 (04 참조)
+
+### CEO-030 · POST /api/v1/companies
+
+- 서비스/담당: Issuer / Issuer · P2 · v2 추가
+- 목적: 기업 등록
+- 요청: businessNumber, name
+- 응답: companyId, status
+- 성공 HTTP: 201
+- 처리/요구사항 근거: 가입 후 기업 등록; PENDING; 소속 생성
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### CEO-031 · POST /api/v1/companies/{companyId}/documents
+
+- 서비스/담당: Issuer / Issuer · P2 · v2 추가
+- 목적: 기업 증빙 등록
+- 요청: file, documentType
+- 응답: documentId, version
+- 성공 HTTP: 201
+- 처리/요구사항 근거: 소속 확인; multipart
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### CEO-032 · POST /api/v1/projects/{id}/review-supplements
+
+- 서비스/담당: Issuer / Issuer · P2 · v2 추가
+- 목적: 보완 자료 제출
+- 요청: reviewId, documentIds[]
+- 응답: reviewId, status
+- 성공 HTTP: 202
+- 처리/요구사항 근거: 보완 요청 상태에서만; Broker에 전달
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+## Broker (60개)
+
+| ID | Method | 경로 | 기능 | 개발 담당 | 우선순위 |
+|---|---|---|---|---|---|
+| SEC-001 | GET | /api/v1/companies | 관리 범위 내 기업과 등록 승인 상태를 조회합니다. | Broker | P2 |
+| SEC-002 | POST | /api/v1/companies/{id}/registration-decisions | 기업 등록을 승인하거나 반려하고 판단 사유를 기록합니다. | Broker | P2 |
+| SEC-003 | GET | /api/v1/project-reviews | 증권사에 접수된 사업 심사 작업을 목록으로 확인합니다. | Broker | P2 |
+| SEC-004 | GET | /api/v1/project-reviews/{id} | 개별 심사의 증빙과 처리 상태를 상세 조회합니다. | Broker | P2 |
+| SEC-005 | POST | /api/v1/project-reviews/{id}/decisions | 사업 심사 결과를 확정하고 사유를 남깁니다. | Broker | P2 |
+| SEC-006 | POST | /api/v1/project-reviews/{id}/supplement-requests | 누락된 증빙이나 정정할 항목을 발행인에게 | Broker | P2 |
+| SEC-007 | POST | /api/v1/project-reviews/{id}/valuations | 모의 외부 심사와 가치평가 결과를 기록합니다. | Broker | P2 |
+| SEC-008 | GET | /api/v1/issuance-applications | 승인된 사업이 제출한 발행 신청을 확인합니다. | Broker | P2 |
+| SEC-009 | POST | /api/v1/issuance-applications/{id}/decisions | 증권 발행 신청의 승인·반려 여부를 확정합니다. | Broker | P2 |
+| SEC-010 | POST | /api/v1/issuance-applications/{id}/contracts | 발행인에게 제시할 투자계약의 조건과 버전을 등록합니다. | Broker | P2 |
+| SEC-011 | POST | /api/v1/offerings | 발행 수량·가격·청약 한도·일정을 포함한 공모 조건을 확정합니다. | Broker | P1 |
+| SEC-012 | POST | /api/v1/offerings/{id}/filing-results | 모의 증권 신고 결과와 효력 발생 시각을 기록합니다. | Broker | P2 |
+| SEC-013 | POST | /api/v1/offerings/{id}/publications | 공모 개시 요건을 확인해 투자자에게 상품을 공개합니다. | Broker | P1 |
+| SEC-014 | GET | /api/v1/offerings/{id}/subscriptions | 공모에 접수된 청약과 유효 여부를 확인합니다. | Broker | P1 |
+| SEC-015 | POST | /api/v1/offerings/{id}/allocation-runs | 청약 마감 후 모집 성립을 판정하고 배정을 확정합니다. | Broker | P1 |
+| SEC-016 | POST | /api/v1/offerings/{id}/payment-reconciliations | 증거금을 납입에 충당하고 잔액 환불과 최종 유효 납입량을 확정합니다. | Broker | P1 |
+| SEC-017 | POST | /api/v1/offerings/{id}/electronic-registrations | 확정 납입 명세를 사용해 모의 전자등록을 | Broker | P1 |
+| SEC-018 | POST | /api/v1/electronic-registrations/{id}/decisions | 모의 전자등록의 승인 여부와 승인 좌수를 기록합니다. | Broker | P1 |
+| SEC-019 | POST | /api/v1/securities/{id}/issuances | 전자등록 승인과 배정 명세를 대조해 최초 발행 작업을 만듭니다. | Broker + 팀원 2 | P1 |
+| SEC-020 | GET | /api/v1/issuances/{id} | Owner 승인, 온체인 발행, 고객계좌부 대사 진행 상태를 조회합니다. | Broker + 팀원 2 | P1 |
+
+| ID | Method | 경로 | 기능 | 개발 담당 | 우선순위 |
+|---|---|---|---|---|---|
+| SEC-021 | POST | /api/v1/issuances/{id}/owner-approvals | Owner가 제출한 발행 명세 승인 거래 해시를 등록합니다. | Broker + 팀원 2 | P1 |
+| SEC-022 | POST | /api/v1/securities/{id}/funding-payouts | 발행과 대사가 끝난 뒤 발행인에게 모의 조달금 지급을 | Broker | P1 |
+| SEC-023 | POST | /api/v1/securities/{id}/trading-activations | 모의 거래 지원을 확인하고 종목의 주문 접수를 개시합니다. | Broker + 팀원 1 | P1 |
+| SEC-024 | GET | /api/v1/orders | 관리 범위의 매수·매도 주문을 상태별로 조회합니다. | Broker | P1 |
+| SEC-025 | GET | /api/v1/orders/{id} | 개별 주문의 체결량, 예약량, 현재 상태를 확인합니다. | Broker | P1 |
+| SEC-026 | POST | /api/v1/executions | 모의 거래소 체결을 접수해 주문 검증과 결제를 시작합니다. | Broker + 팀원 3 | P1 |
+| SEC-027 | GET | /api/v1/executions/{tradeId} | 개별 체결의 온체인 이전·원화 결제·계좌부 반영 상태를 확인합니다. | Broker + 팀원 3 | P1 |
+| SEC-028 | GET | /api/v1/securities/{id}/positions | 종목별 계좌의 확정 보유 좌수와 예약 좌수를 조회합니다. | Broker + 팀원 3 | P1 |
+| SEC-029 | GET | /api/v1/securities/{id}/rights-events | 종목의 발행·이전·소멸에 따른 계좌별 권리 변경 이력을 조회합니다. | Broker + 팀원 3 | P1 |
+| SEC-030 | POST | /api/v1/performance-reports/{id}/decisions | 발행인이 제출한 실적을 검토하고 결과를 확정합니다. | Broker | P2 |
+| SEC-031 | POST | /api/v1/securities/{id}/distribution-rounds | 기준 시각의 확정 잔고를 고정해 회차별 분배금을 계산합니다. | Broker | P1 |
+| SEC-032 | POST | /api/v1/distributions/{id}/payments | 승인된 지급 | Broker | P2 |
+| SEC-033 | GET | /api/v1/distributions/{id}/payments | 회차별 지급 결과와 지급 대기·실패 건을 조회합니다. | Broker | P2 |
+| SEC-034 | POST | /api/v1/securities/{id}/closeouts | 신규 주문을 제한하고 미결 건을 정리해 종료 작업을 시작합니다. | Broker + 팀원 2 | P1 |
+| SEC-035 | GET | /api/v1/closeouts/{id} | 이전 정지, 소각 명세, 미결 사유와 종료 진행을 확인합니다. | Broker + 팀원 2 | P1 |
+| SEC-036 | POST | /api/v1/closeouts/{id}/owner-approvals | Owner가 제출한 최종 소각 명세 승인 거래 해시를 등록합니다. | Broker + 팀원 2 | P1 |
+| SEC-037 | GET | /api/v1/reconciliation-cases | 원장 실패, 장부 불일치와 복구 대기 사례를 조회합니다. | Broker + 팀원 3 | P1 |
+| SEC-038 | POST | /api/v1/reconciliation-cases/{id}/retries | 장부 불일치나 미확정 처리에 대해 수동 재처리를 | Broker + 팀원 3 | P1 |
+| SEC-039 | POST | /api/v1/auth/login | 로그인 | Broker | P0 |
+| SEC-040 | POST | /api/v1/auth/logout | 로그아웃 | Broker | P0 |
+| SEC-041 | GET | /api/v1/auth/me | 현재 사용자 조회 | Broker | P0 |
+
+| ID | Method | 경로 | 기능 | 개발 담당 | 우선순위 |
+|---|---|---|---|---|---|
+| SEC-042 | POST | /api/v1/securities | 업무 종목 생성 | Broker + 팀원 1 | P1 |
+| SEC-043 | POST | /api/v1/securities/{id}/chain-registrations | Owner 배포 결과 등록 | Broker + 팀원 1 | P1 |
+| SEC-044 | POST | /api/v1/securities/{id}/identity-registrations | 투자자 신원 등록 | Broker + 팀원 1 | P1 |
+| SEC-045 | POST | /api/v1/securities/{id}/transfer-restrictions | 동결 또는 해제 | Broker + 팀원 1 | P1 |
+| SEC-046 | POST | /api/v1/securities/{id}/trading-suspensions | 거래 정지 | Broker + 팀원 1 | P1 |
+| SEC-047 | POST | /api/v1/securities/{id}/trading-resumptions | 거래 재개 | Broker + 팀원 1 | P1 |
+| SEC-048 | POST | /api/v1/investors/{id}/verifications | 모의 투자자 검증 | Broker + 팀원 1 | P1 |
+| SEC-049 | POST | /api/v1/accounts/{id}/wallet-bindings | 데모 주소 매핑 | Broker + 팀원 1 | P1 |
+| SEC-050 | GET | /api/v1/securities | 종목 목록 | Broker + 팀원 1 | P1 |
+| SEC-051 | GET | /api/v1/securities/{id} | 종목 상세 | Broker + 팀원 1 | P1 |
+| SEC-052 | GET | /api/v1/securities/{id}/chain-registration | 컨트랙트 등록 조회 | Broker + 팀원 1 | P1 |
+| SEC-053 | GET | /api/v1/securities/{id}/identity-registrations | 투자자 등록 목록 | Broker + 팀원 1 | P1 |
+| SEC-054 | GET | /api/v1/issuances/{id}/manifest | 발행 승인 명세 조회 | Broker + 팀원 2 | P1 |
+| SEC-055 | GET | /api/v1/closeouts/{id}/manifest | 소각 승인 명세 조회 | Broker + 팀원 2 | P1 |
+| SEC-056 | GET | /api/v1/offerings/{id}/allocation-runs | 배정 결과 | Broker | P1 |
+| SEC-057 | GET | /api/v1/offerings/{id}/payment-reconciliations | 납입 결과 | Broker | P1 |
+| SEC-058 | GET | /api/v1/electronic-registrations/{id} | 전자등록 결과 | Broker | P1 |
+| SEC-059 | GET | /api/v1/performance-reports | 실적 목록 | Broker | P2 |
+| SEC-060 | GET | /api/v1/performance-reports/{id} | 실적 상세 | Broker | P2 |
+
+### SEC-001 · GET /api/v1/companies
+
+- 서비스/담당: Broker / Broker · P2 · v1
+
+- 목적: 관리 범위 내 기업과 등록 승인 상태를 조회합니다.
+- 요청: status?
+- 응답: companyId, status, decidedAt?
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 반려 사유 필수 · SEC-003
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### SEC-002 · POST /api/v1/companies/{id}/registration-decisions
+
+- 서비스/담당: Broker / Broker · P2 · v1
+- 목적: 기업 등록을 승인하거나 반려하고 판단 사유를 기록합니다.
+- 요청: decision, reason?
+- 응답: companyId, status, decidedAt?
+- 성공 HTTP: 201
+- 처리/요구사항 근거: 반려 사유 필수 · SEC-003
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### SEC-003 · GET /api/v1/project-reviews
+
+- 서비스/담당: Broker / Broker · P2 · v1
+- 목적: 증권사에 접수된 사업 심사 작업을 목록으로 확인합니다.
+- 요청: status?
+- 응답: reviewId, projectId, documentRefs[], status
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 접수 조회 · SEC-006
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### SEC-004 · GET /api/v1/project-reviews/{id}
+
+- 서비스/담당: Broker / Broker · P2 · v1
+- 목적: 개별 심사의 증빙과 처리 상태를 상세 조회합니다.
+- 요청: —
+
+- 응답: reviewId, projectId, documentRefs[], status
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 접수 조회 · SEC-006
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### SEC-005 · POST /api/v1/project-reviews/{id}/decisions
+
+- 서비스/담당: Broker / Broker · P2 · v1
+- 목적: 사업 심사 결과를 확정하고 사유를 남깁니다.
+- 요청: decision, reason?
+- 응답: reviewId, status, decidedAt?
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 심사 확정·보완 처리 · SEC-006·007
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### SEC-006 · POST /api/v1/project-reviews/{id}/supplement-requests
+
+- 서비스/담당: Broker / Broker · P2 · v1
+- 목적: 누락된 증빙이나 정정할 항목을 발행인에게
+- 요청: 합니다. 요청 missingDocumentTypes[], reason
+- 응답: reviewId, status, decidedAt?
+- 성공 HTTP: 201
+- 처리/요구사항 근거: 심사 확정·보완 처리 · SEC-006·007
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### SEC-007 · POST /api/v1/project-reviews/{id}/valuations
+
+- 서비스/담당: Broker / Broker · P2 · v1
+- 목적: 모의 외부 심사와 가치평가 결과를 기록합니다.
+- 요청: outcome, estimatedValue, summary
+- 응답: valuationId, status
+- 성공 HTTP: 201
+
+- 처리/요구사항 근거: 모의 외부 평가 · SEC-008
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### SEC-008 · GET /api/v1/issuance-applications
+
+- 서비스/담당: Broker / Broker · P2 · v1
+- 목적: 승인된 사업이 제출한 발행 신청을 확인합니다.
+- 요청: status?
+- 응답: applicationId, projectId, status
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 승인 사업의 발행 신청 심사 · SEC-009
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### SEC-009 · POST /api/v1/issuance-applications/{id}/decisions
+
+- 서비스/담당: Broker / Broker · P2 · v1
+- 목적: 증권 발행 신청의 승인·반려 여부를 확정합니다.
+- 요청: decision, reason?
+- 응답: applicationId, projectId, status
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 승인 사업의 발행 신청 심사 · SEC-009
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### SEC-010 · POST /api/v1/issuance-applications/{id}/contracts
+
+- 서비스/담당: Broker / Broker · P2 · v1
+- 목적: 발행인에게 제시할 투자계약의 조건과 버전을 등록합니다.
+- 요청: termsVersion, contractDocumentId
+- 응답: contractId, status, version
+- 성공 HTTP: 201
+- 처리/요구사항 근거: 계약 제시·동의 결과 연동 · SEC-010
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### SEC-011 · POST /api/v1/offerings
+
+- 서비스/담당: Broker / Broker · P1 · v1
+- 목적: 발행 수량·가격·청약 한도·일정을 포함한 공모 조건을 확정합니다.
+- 요청: applicationId, targetQuantity, unitPrice, subscriptionLimit, marginRateBps, opensAt, closesAt
+- 응답: offeringId, status, version
+- 성공 HTTP: 201
+- 처리/요구사항 근거: 공모 조건 확정, 시연 100% 증거금 · SEC-011
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### SEC-012 · POST /api/v1/offerings/{id}/filing-results
+
+- 서비스/담당: Broker / Broker · P2 · v1
+- 목적: 모의 증권 신고 결과와 효력 발생 시각을 기록합니다.
+- 요청: reference, decision, effectiveAt?
+- 응답: offeringId, status, publicAt?
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 신고·효력 확인 후 공개 · SEC-012·013
+- 오류: 공통 + OFFER 해당 코드 (04 참조)
+
+### SEC-013 · POST /api/v1/offerings/{id}/publications
+
+- 서비스/담당: Broker / Broker · P1 · v1
+- 목적: 공모 개시 요건을 확인해 투자자에게 상품을 공개합니다.
+- 요청: expectedVersion
+- 응답: offeringId, status, publicAt?
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 신고·효력 확인 후 공개 · SEC-012·013
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### SEC-014 · GET /api/v1/offerings/{id}/subscriptions
+
+- 서비스/담당: Broker / Broker · P1 · v1
+- 목적: 공모에 접수된 청약과 유효 여부를 확인합니다.
+- 요청: status?
+- 응답: subscriptionId, quantity, status
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 마감·성립 판정·균등 배정 · SEC-014
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### SEC-015 · POST /api/v1/offerings/{id}/allocation-runs
+
+- 서비스/담당: Broker / Broker · P1 · v1
+- 목적: 청약 마감 후 모집 성립을 판정하고 배정을 확정합니다.
+- 요청: expectedVersion
+- 응답: allocationRunId, validQuantity, allocatedTotal, status
+- 성공 HTTP: 201
+- 처리/요구사항 근거: 마감·성립 판정·균등 배정 · SEC-014
+- 오류: 공통 + OFFER 해당 코드 (04 참조)
+
+### SEC-016 · POST /api/v1/offerings/{id}/payment-reconciliations
+
+- 서비스/담당: Broker / Broker · P1 · v1
+- 목적: 증거금을 납입에 충당하고 잔액 환불과 최종 유효 납입량을 확정합니다.
+- 요청: allocationRunId
+- 응답: settlementId, validPaidQuantity, refundedAmount, status
+- 성공 HTTP: 201
+- 처리/요구사항 근거: 증거금 충당 및 환불. 최종 납입 미달은 취소 · SEC-016
+- 오류: 공통 + OFFER 해당 코드 (04 참조)
+
+### SEC-017 · POST /api/v1/offerings/{id}/electronic-registrations
+
+- 서비스/담당: Broker / Broker · P1 · v1
+- 목적: 확정 납입 명세를 사용해 모의 전자등록을
+- 요청: 합니다. 요청 paymentSettlementId
+- 응답: registrationId, status, approvedQuantity?
+- 성공 HTTP: 201
+- 처리/요구사항 근거: 모의 전자등록 승인 검증 · SEC-017
+- 오류: 공통 + OFFER 해당 코드 (04 참조)
+
+### SEC-018 · POST /api/v1/electronic-registrations/{id}/decisions
+
+- 서비스/담당: Broker / Broker · P1 · v1
+- 목적: 모의 전자등록의 승인 여부와 승인 좌수를 기록합니다.
+- 요청: decision, externalReference, approvedQuantity
+- 응답: registrationId, status, approvedQuantity?
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 모의 전자등록 승인 검증 · SEC-017
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### SEC-019 · POST /api/v1/securities/{id}/issuances
+
+- 서비스/담당: Broker / Broker + 팀원 2 · P1 · v1
+- 목적: 전자등록 승인과 배정 명세를 대조해 최초 발행 작업을 만듭니다.
+- 요청: registrationId, allocationRunId
+- 응답: issuanceId, approvedTotal, allocationHash?, phase, operationIds[], ledgerStatus
+- 성공 HTTP: 202
+- 처리/요구사항 근거: 팀원 2. 최초 발행 작업과 대사 · SEC-018
+- 오류: 공통 + ISSUE/REDEEM 해당 코드 (04 참조)
+
+### SEC-020 · GET /api/v1/issuances/{id}
+
+- 서비스/담당: Broker / Broker + 팀원 2 · P1 · v1
+- 목적: Owner 승인, 온체인 발행, 고객계좌부 대사 진행 상태를 조회합니다.
+- 요청: —
+- 응답: issuanceId, approvedTotal, allocationHash?, phase, operationIds[], ledgerStatus
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 팀원 2. 최초 발행 작업과 대사 · SEC-018
+- 오류: 공통 + ISSUE/REDEEM 해당 코드 (04 참조)
+
+### SEC-021 · POST /api/v1/issuances/{id}/owner-approvals
+
+- 서비스/담당: Broker / Broker + 팀원 2 · P1 · v1
+- 목적: Owner가 제출한 발행 명세 승인 거래 해시를 등록합니다.
+- 요청: txHash
+- 응답: issuanceId, status, ownerApprovalTxHash
+- 성공 HTTP: 202
+- 처리/요구사항 근거: Owner 수동 제출 승인 검증 후 Operator 실행 · SEC-018
+- 오류: 공통 + ISSUE/REDEEM 해당 코드 (04 참조)
+
+### SEC-022 · POST /api/v1/securities/{id}/funding-payouts
+
+- 서비스/담당: Broker / Broker · P1 · v1
+- 목적: 발행과 대사가 끝난 뒤 발행인에게 모의 조달금 지급을
+- 요청: 합니다. 요청 issuanceId
+- 응답: fundingPayoutId, payableAmount, status
+- 성공 HTTP: 202
+- 처리/요구사항 근거: 발행·대사 확정 이후 모의 지급 · SEC-019
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### SEC-023 · POST /api/v1/securities/{id}/trading-activations
+
+- 서비스/담당: Broker / Broker + 팀원 1 · P1 · v1
+- 목적: 모의 거래 지원을 확인하고 종목의 주문 접수를 개시합니다.
+- 요청: supportReference, expectedVersion
+- 응답: securityId, status, openedAt?
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 모의 거래 지원과 거래 개시 · SEC-021
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### SEC-024 · GET /api/v1/orders
+
+- 서비스/담당: Broker / Broker · P1 · v1
+- 목적: 관리 범위의 매수·매도 주문을 상태별로 조회합니다.
+- 요청: securityId?, status?
+- 응답: orderId, side, quantity, filledQuantity, reservedQuantity, status
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 주문 접수·거래소 응답 상태 · SEC-022
+- 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
+
+### SEC-025 · GET /api/v1/orders/{id}
+
+- 서비스/담당: Broker / Broker · P1 · v1
+- 목적: 개별 주문의 체결량, 예약량, 현재 상태를 확인합니다.
+- 요청: securityId?, status?
+- 응답: orderId, side, quantity, filledQuantity, reservedQuantity, status
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 주문 접수·거래소 응답 상태 · SEC-022
+- 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
+
+### SEC-026 · POST /api/v1/executions
+
+- 서비스/담당: Broker / Broker + 팀원 3 · P1 · v1
+- 목적: 모의 거래소 체결을 접수해 주문 검증과 결제를 시작합니다.
+- 요청: tradeId, securityId, buyOrderId, sellOrderId, quantity, price, executedAt
+- 응답: tradeId, status, chainStatus, cashStatus, ledgerStatus, txHash?
+- 성공 HTTP: 202
+- 처리/요구사항 근거: 모의 거래소만 접수. 체결 식별자 중복 차단 · SEC-022~024
+- 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
+
+### SEC-027 · GET /api/v1/executions/{tradeId}
+
+- 서비스/담당: Broker / Broker + 팀원 3 · P1 · v1
+- 목적: 개별 체결의 온체인 이전·원화 결제·계좌부 반영 상태를 확인합니다.
+- 요청: —
+- 응답: tradeId, status, chainStatus, cashStatus, ledgerStatus, txHash?
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 모의 거래소만 접수. 체결 식별자 중복 차단 · SEC-022~024
+- 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
+
+### SEC-028 · GET /api/v1/securities/{id}/positions
+
+- 서비스/담당: Broker / Broker + 팀원 3 · P1 · v1
+- 목적: 종목별 계좌의 확정 보유 좌수와 예약 좌수를 조회합니다.
+- 요청: accountId?, eventType?, from?, to?
+- 응답: accountId, confirmedQuantity, reservedQuantity
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 종목·권리자·권리 변경 상세 · SEC-025
+- 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
+
+### SEC-029 · GET /api/v1/securities/{id}/rights-events
+
+- 서비스/담당: Broker / Broker + 팀원 3 · P1 · v1
+- 목적: 종목의 발행·이전·소멸에 따른 계좌별 권리 변경 이력을 조회합니다.
+- 요청: accountId?, eventType?, from?, to?
+- 응답: eventId, signedQuantityDelta, txHash, recordedAt
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 종목·권리자·권리 변경 상세 · SEC-025
+- 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
+
+### SEC-030 · POST /api/v1/performance-reports/{id}/decisions
+
+- 서비스/담당: Broker / Broker · P2 · v1
+- 목적: 발행인이 제출한 실적을 검토하고 결과를 확정합니다.
+- 요청: decision, reason?
+- 응답: reportId, status
+- 성공 HTTP: 202
+- 처리/요구사항 근거: 실적 확정과 기준일 분배금 산정 · SEC-027
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### SEC-031 · POST /api/v1/securities/{id}/distribution-rounds
+
+- 서비스/담당: Broker / Broker · P1 · v1
+- 목적: 기준 시각의 확정 잔고를 고정해 회차별 분배금을 계산합니다.
+- 요청: reportId, recordAt, timezone, distributableAmount
+- 응답: roundId, snapshotId?, status
+- 성공 HTTP: 201
+- 처리/요구사항 근거: 실적 확정과 기준일 분배금 산정 · SEC-027
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### SEC-032 · POST /api/v1/distributions/{id}/payments
+
+- 서비스/담당: Broker / Broker · P2 · v1
+- 목적: 승인된 지급
+- 요청: 에 따라 모의 분배금 지급을 처리합니다. 요청 payoutRequestId
+- 응답: roundId, status, totalPaidAmount, lines[]
+- 성공 HTTP: 202
+- 처리/요구사항 근거: 요청 확인 및 모의 지급, 0원 회차 포함 · SEC-028·029
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### SEC-033 · GET /api/v1/distributions/{id}/payments
+
+- 서비스/담당: Broker / Broker · P2 · v1
+- 목적: 회차별 지급 결과와 지급 대기·실패 건을 조회합니다.
+- 요청: status?
+- 응답: roundId, status, totalPaidAmount, lines[]
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 요청 확인 및 모의 지급, 0원 회차 포함 · SEC-028·029
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### SEC-034 · POST /api/v1/securities/{id}/closeouts
+
+- 서비스/담당: Broker / Broker + 팀원 2 · P1 · v1
+- 목적: 신규 주문을 제한하고 미결 건을 정리해 종료 작업을 시작합니다.
+- 요청: expectedVersion
+- 응답: closeoutId, status, blockers[], statementHash?, operations[]
+- 성공 HTTP: 202
+- 처리/요구사항 근거: 주문 제한, 미체결 해제, 미확정 체결·지급 정리, 온체인 정지 · SEC-030
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### SEC-035 · GET /api/v1/closeouts/{id}
+
+- 서비스/담당: Broker / Broker + 팀원 2 · P1 · v1
+- 목적: 이전 정지, 소각 명세, 미결 사유와 종료 진행을 확인합니다.
+- 요청: —
+- 응답: closeoutId, status, blockers[], statementHash?, operations[]
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 주문 제한, 미체결 해제, 미확정 체결·지급 정리, 온체인 정지 · SEC-030
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### SEC-036 · POST /api/v1/closeouts/{id}/owner-approvals
+
+- 서비스/담당: Broker / Broker + 팀원 2 · P1 · v1
+- 목적: Owner가 제출한 최종 소각 명세 승인 거래 해시를 등록합니다.
+- 요청: txHash
+- 응답: closeoutId, status, ownerApprovalTxHash
+- 성공 HTTP: 202
+- 처리/요구사항 근거: 소각 승인 검증 후 Operator 소각, 대사 후 종료 · SEC-030
+- 오류: 공통 + ISSUE/REDEEM 해당 코드 (04 참조)
+
+### SEC-037 · GET /api/v1/reconciliation-cases
+
+- 서비스/담당: Broker / Broker + 팀원 3 · P1 · v1
+- 목적: 원장 실패, 장부 불일치와 복구 대기 사례를 조회합니다.
+- 요청: status?, txHash?
+- 응답: caseId, status, mismatchDetails, operationId, action
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 수동 재처리·감사 이력, 원장 성공 시 DB만 복구 · SEC-031
+- 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
+
+### SEC-038 · POST /api/v1/reconciliation-cases/{id}/retries
+
+- 서비스/담당: Broker / Broker + 팀원 3 · P1 · v1
+- 목적: 장부 불일치나 미확정 처리에 대해 수동 재처리를
+- 요청: 합니다. 요청 reason
+- 응답: caseId, status, mismatchDetails, operationId, action
+- 성공 HTTP: 202
+- 처리/요구사항 근거: 수동 재처리·감사 이력, 원장 성공 시 DB만 복구 · SEC-031
+- 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
+
+### SEC-039 · POST /api/v1/auth/login
+
+- 서비스/담당: Broker / Broker · P0 · v2 추가
+- 목적: 로그인
+- 요청: loginId, password
+- 응답: userId, role, expiresAt
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 공개; HttpOnly 세션 쿠키 발급; 직원 사전 등록
+- 오류: 공통 + AUTH 해당 코드 (04 참조)
+
+### SEC-040 · POST /api/v1/auth/logout
+
+- 서비스/담당: Broker / Broker · P0 · v2 추가
+- 목적: 로그아웃
+- 요청: —
+- 응답: —
+- 성공 HTTP: 204
+- 처리/요구사항 근거: 세션 폐기; 204
+- 오류: 공통 + AUTH 해당 코드 (04 참조)
+
+### SEC-041 · GET /api/v1/auth/me
+
+- 서비스/담당: Broker / Broker · P0 · v2 추가
+- 목적: 현재 사용자 조회
+- 요청: —
+- 응답: userId, role, status
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 본인 세션
+- 오류: 공통 + AUTH 해당 코드 (04 참조)
+
+### SEC-042 · POST /api/v1/securities
+
+- 서비스/담당: Broker / Broker + 팀원 1 · P1 · v2 추가
+- 목적: 업무 종목 생성
+- 요청: offeringId, securityCode, name
+- 응답: securityId, lifecycleStatus, version
+- 성공 HTTP: 201
+- 처리/요구사항 근거: 승인 공모; 공급량 0; 종목당 1회
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### SEC-043 · POST /api/v1/securities/{id}/chain-registrations
+
+- 서비스/담당: Broker / Broker + 팀원 1 · P1 · v2 추가
+- 목적: Owner 배포 결과 등록
+- 요청: factorySalt, tokenAddress, contractAddresses, creationTxHash, setupTxHashes[]
+- 응답: registrationId, operationId, status
+- 성공 HTTP: 202
+- 처리/요구사항 근거: 팀원1; Owner 키 서버 금지
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### SEC-044 · POST /api/v1/securities/{id}/identity-registrations
+
+- 서비스/담당: Broker / Broker + 팀원 1 · P1 · v2 추가
+- 목적: 투자자 신원 등록
+- 요청: accountId, verificationRecordId
+- 응답: operationId, status
+- 성공 HTTP: 202
+- 처리/요구사항 근거: 팀원1; 검증 근거 및 데모 매핑 필요
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### SEC-045 · POST /api/v1/securities/{id}/transfer-restrictions
+
+- 서비스/담당: Broker / Broker + 팀원 1 · P1 · v2 추가
+- 목적: 동결 또는 해제
+- 요청: accountId, restrictionType, quantity?, reason, expectedVersion
+- 응답: operationId, status
+- 성공 HTTP: 202
+- 처리/요구사항 근거: 팀원1; 실제 ABI 확인 전 쓰기 비활성
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### SEC-046 · POST /api/v1/securities/{id}/trading-suspensions
+
+- 서비스/담당: Broker / Broker + 팀원 1 · P1 · v2 추가
+- 목적: 거래 정지
+- 요청: reason, expectedVersion
+- 응답: operationId, status
+- 성공 HTTP: 202
+- 처리/요구사항 근거: 팀원1; 신규 주문 즉시 차단; 온체인 함수 권한 확인
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### SEC-047 · POST /api/v1/securities/{id}/trading-resumptions
+
+- 서비스/담당: Broker / Broker + 팀원 1 · P1 · v2 추가
+- 목적: 거래 재개
+- 요청: reason, expectedVersion
+- 응답: operationId, status
+- 성공 HTTP: 202
+- 처리/요구사항 근거: 팀원1; 종료 중 불가; 온체인 확인 후 개시
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### SEC-048 · POST /api/v1/investors/{id}/verifications
+
+- 서비스/담당: Broker / Broker + 팀원 1 · P1 · v2 추가
+- 목적: 모의 투자자 검증
+- 요청: verificationType, outcome, expiresAt?
+- 응답: verificationRecordId, status
+- 성공 HTTP: 201
+- 처리/요구사항 근거: 직원; 실제 KYC 아님
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### SEC-049 · POST /api/v1/accounts/{id}/wallet-bindings
+
+- 서비스/담당: Broker / Broker + 팀원 1 · P1 · v2 추가
+- 목적: 데모 주소 매핑
+- 요청: chainId, walletAddress
+- 응답: bindingId, status
+- 성공 HTTP: 202
+- 처리/요구사항 근거: 운영자; 키 소재 DB 금지; 주소 소유 검증
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### SEC-050 · GET /api/v1/securities
+
+- 서비스/담당: Broker / Broker + 팀원 1 · P1 · v2 추가
+- 목적: 종목 목록
+- 요청: lifecycleStatus?
+- 응답: securityId, securityCode, name, lifecycleStatus, tradingStatus, version
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 직원
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### SEC-051 · GET /api/v1/securities/{id}
+
+- 서비스/담당: Broker / Broker + 팀원 1 · P1 · v2 추가
+- 목적: 종목 상세
+- 요청: —
+- 응답: securityId, securityCode, name, lifecycleStatus, tradingStatus, version
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 직원
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### SEC-052 · GET /api/v1/securities/{id}/chain-registration
+
+- 서비스/담당: Broker / Broker + 팀원 1 · P1 · v2 추가
+- 목적: 컨트랙트 등록 조회
+- 요청: —
+- 응답: registrations[], status
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 팀원1
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### SEC-053 · GET /api/v1/securities/{id}/identity-registrations
+
+- 서비스/담당: Broker / Broker + 팀원 1 · P1 · v2 추가
+- 목적: 투자자 등록 목록
+- 요청: status?
+- 응답: accountId, status, verifiedAt?
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 팀원1
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### SEC-054 · GET /api/v1/issuances/{id}/manifest
+
+- 서비스/담당: Broker / Broker + 팀원 2 · P1 · v2 추가
+- 목적: 발행 승인 명세 조회
+- 요청: —
+- 응답: workKey, tokenAddress, approvedTotal, addresses[], amounts[], allocationHash
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 팀원2; 직원/Owner 운영자 전용
+- 오류: 공통 + ISSUE/REDEEM 해당 코드 (04 참조)
+
+### SEC-055 · GET /api/v1/closeouts/{id}/manifest
+
+- 서비스/담당: Broker / Broker + 팀원 2 · P1 · v2 추가
+- 목적: 소각 승인 명세 조회
+- 요청: —
+- 응답: workKey, tokenAddress, approvedTotal, addresses[], amounts[], statementHash
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 팀원2; 직원/Owner 운영자 전용
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### SEC-056 · GET /api/v1/offerings/{id}/allocation-runs
+
+- 서비스/담당: Broker / Broker · P1 · v2 추가
+- 목적: 배정 결과
+- 요청: —
+- 응답: allocationRunId, allocatedTotal, status
+- 성공 HTTP: 200
+- 처리/요구사항 근거: Broker
+- 오류: 공통 + OFFER 해당 코드 (04 참조)
+
+### SEC-057 · GET /api/v1/offerings/{id}/payment-reconciliations
+
+- 서비스/담당: Broker / Broker · P1 · v2 추가
+- 목적: 납입 결과
+- 요청: —
+- 응답: settlementId, validPaidQuantity, refundedAmount, status
+- 성공 HTTP: 200
+- 처리/요구사항 근거: Broker
+- 오류: 공통 + OFFER 해당 코드 (04 참조)
+
+### SEC-058 · GET /api/v1/electronic-registrations/{id}
+
+- 서비스/담당: Broker / Broker · P1 · v2 추가
+- 목적: 전자등록 결과
+- 요청: —
+- 응답: registrationId, approvedQuantity?, status
+- 성공 HTTP: 200
+- 처리/요구사항 근거: Broker
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### SEC-059 · GET /api/v1/performance-reports
+
+- 서비스/담당: Broker / Broker · P2 · v2 추가
+- 목적: 실적 목록
+- 요청: status?
+- 응답: reportId, reviewStatus
+- 성공 HTTP: 200
+- 처리/요구사항 근거: Broker
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### SEC-060 · GET /api/v1/performance-reports/{id}
+
+- 서비스/담당: Broker / Broker · P2 · v2 추가
+- 목적: 실적 상세
+- 요청: —
+- 응답: reportId, reviewStatus, summary, documentIds[]
+- 성공 HTTP: 200
+- 처리/요구사항 근거: Broker
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+## MTS (27개)
+
+| ID | Method | 경로 | 기능 | 개발 담당 | 우선순위 |
+|---|---|---|---|---|---|
+| MTS-001 | GET | /api/v1/accounts | 로그인한 투자자에게 연결된 모의 증권계좌를 조회합니다. | MTS | P1 |
+| MTS-002 | GET | /api/v1/accounts/{id}/cash-balances | 본인 계좌의 사용 가능·예약·출금 가능 원화를 확인합니다. | MTS | P1 |
+| MTS-003 | GET | /api/v1/offerings | 공개된 공모 상품을 목록에서 탐색합니다. | MTS | P2 |
+| MTS-004 | GET | /api/v1/offerings/{id} | 개별 공모의 조건, 위험 요약, 투자설명서 버전을 확인합니다. | MTS | P2 |
+| MTS-005 | POST | /api/v1/offerings/{id}/disclosure-acknowledgments | 투자설명서 확인을 기록하고 청약 자격을 점검합니다. | MTS | P1 |
+| MTS-006 | POST | /api/v1/offerings/{id}/subscriptions | 본인 계좌로 청약을 신청하고 증거금을 예약합니다. | MTS | P1 |
+
+| ID | Method | 경로 | 기능 | 개발 담당 | 우선순위 |
+|---|---|---|---|---|---|
+| MTS-007 | GET | /api/v1/subscriptions | 본인의 청약 내역을 공모와 상태별로 조회합니다. | MTS | P1 |
+| MTS-008 | GET | /api/v1/subscriptions/{id} | 특정 청약의 배정 좌수, 납입 및 환불 결과를 확인합니다. | MTS | P1 |
+| MTS-009 | GET | /api/v1/positions | 본인의 종목별 확정 보유 좌수와 예약량을 조회합니다. | MTS | P1 |
+| MTS-010 | GET | /api/v1/positions/{securityId} | 특정 종목의 확정 잔고와 매도 가능 좌수를 확인합니다. | MTS | P1 |
+| MTS-011 | GET | /api/v1/tradable-securities | 현재 주문할 수 있는 종목을 조회합니다. | MTS | P1 |
+| MTS-012 | GET | /api/v1/tradable-securities/{id} | 특정 종목의 주문 가능 조건과 수수료율을 조회합니다. | MTS | P1 |
+| MTS-013 | POST | /api/v1/order-validations | 주문 전에 가용 잔고·주문 가능 좌수·예상 수수료를 확인합니다. | MTS | P1 |
+| MTS-014 | POST | /api/v1/orders | 본인 계좌로 매수·매도 주문을 접수합니다. | MTS | P1 |
+| MTS-015 | GET | /api/v1/orders | 본인의 주문 목록을 조회합니다. | MTS | P1 |
+| MTS-016 | GET | /api/v1/orders/{id} | 개별 주문의 체결량, 미체결량과 예약 상태를 확인합니다. | MTS | P1 |
+| MTS-017 | POST | /api/v1/orders/{id}/cancellations | 개별 주문의 미체결 잔량을 취소합니다. | MTS | P1 |
+| MTS-018 | GET | /api/v1/executions | 본인이 참여한 체결을 주문·종목별로 조회합니다. | MTS | P1 |
+| MTS-019 | GET | /api/v1/executions/{tradeId} | 개별 체결의 원화 결제와 권리 이전 확정 여부를 확인합니다. | MTS | P1 |
+| MTS-020 | GET | /api/v1/distributions | 참여한 분배 회차와 지급 상태를 목록으로 조회합니다. | MTS | P2 |
+| MTS-021 | GET | /api/v1/distributions/{id} | 개별 분배 회차의 본인 기준 좌수와 지급액을 확인합니다. | MTS | P2 |
+| MTS-022 | GET | /api/v1/rights-extinguishments | 본인 보유 권리가 최종 소멸한 종목과 좌수를 확인합니다. | MTS | P1 |
+| MTS-023 | POST | /api/v1/auth/signup | 회원가입 | MTS | P0 |
+| MTS-024 | POST | /api/v1/auth/login | 로그인 | MTS | P0 |
+| MTS-025 | POST | /api/v1/auth/logout | 로그아웃 | MTS | P0 |
+| MTS-026 | GET | /api/v1/auth/me | 현재 사용자 조회 | MTS | P0 |
+| MTS-027 | POST | /api/v1/accounts | 모의 증권계좌 개설 | MTS | P1 |
+
+### MTS-001 · GET /api/v1/accounts
+
+- 서비스/담당: MTS / MTS · P1 · v1
+- 목적: 로그인한 투자자에게 연결된 모의 증권계좌를 조회합니다.
+- 요청: —
+- 응답: accountId, status, subscriptionEnabled, tradingEnabled
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 본인 계좌 상태·예수금 · MTS-003·004
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### MTS-002 · GET /api/v1/accounts/{id}/cash-balances
+
+- 서비스/담당: MTS / MTS · P1 · v1
+- 목적: 본인 계좌의 사용 가능·예약·출금 가능 원화를 확인합니다.
+- 요청: —
+- 응답: availableAmount, withdrawableAmount, reservedAmount
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 본인 계좌 상태·예수금 · MTS-003·004
+- 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
+
+### MTS-003 · GET /api/v1/offerings
+
+- 서비스/담당: MTS / MTS · P2 · v1
+- 목적: 공개된 공모 상품을 목록에서 탐색합니다.
+- 요청: status?
+- 응답: offeringId, title, unitPrice, targetQuantity, riskSummary, disclosureVersion, opensAt, closesAt
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 승인된 공개 자료만 노출 · MTS-006
+- 오류: 공통 + OFFER 해당 코드 (04 참조)
+
+### MTS-004 · GET /api/v1/offerings/{id}
+
+- 서비스/담당: MTS / MTS · P2 · v1
+- 목적: 개별 공모의 조건, 위험 요약, 투자설명서 버전을 확인합니다.
+- 요청: —
+- 응답: offeringId, title, unitPrice, targetQuantity, riskSummary, disclosureVersion, opensAt, closesAt
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 승인된 공개 자료만 노출 · MTS-006
+- 오류: 공통 + OFFER 해당 코드 (04 참조)
+
+### MTS-005 · POST /api/v1/offerings/{id}/disclosure-acknowledgments
+
+- 서비스/담당: MTS / MTS · P1 · v1
+- 목적: 투자설명서 확인을 기록하고 청약 자격을 점검합니다.
+- 요청: accountId, disclosureVersion
+- 응답: acknowledgmentId, eligible, reasonCodes[], checkedAt
+- 성공 HTTP: 201
+- 처리/요구사항 근거: 설명서 확인과 청약 자격 점검 · MTS-007
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### MTS-006 · POST /api/v1/offerings/{id}/subscriptions
+
+- 서비스/담당: MTS / MTS · P1 · v1
+- 목적: 본인 계좌로 청약을 신청하고 증거금을 예약합니다.
+- 요청: accountId, quantity, acknowledgmentId
+- 응답: subscriptionId, status, quantity, requiredMargin
+- 성공 HTTP: 201
+- 처리/요구사항 근거: 청약 한도 재검사, 증거금 예약 · MTS-008
+- 오류: 공통 + OFFER 해당 코드 (04 참조)
+
+### MTS-007 · GET /api/v1/subscriptions
+
+- 서비스/담당: MTS / MTS · P1 · v1
+- 목적: 본인의 청약 내역을 공모와 상태별로 조회합니다.
+- 요청: offeringId?, status?
+- 응답: subscriptionId, quantity, allocatedQuantity?, paymentStatus, refundAmount?, status
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 본인 청약·배정·납입·환불 · MTS-009·010
+- 오류: 공통 + OFFER 해당 코드 (04 참조)
+
+### MTS-008 · GET /api/v1/subscriptions/{id}
+
+- 서비스/담당: MTS / MTS · P1 · v1
+- 목적: 특정 청약의 배정 좌수, 납입 및 환불 결과를 확인합니다.
+- 요청: offeringId?, status?
+- 응답: subscriptionId, quantity, allocatedQuantity?, paymentStatus, refundAmount?, status
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 본인 청약·배정·납입·환불 · MTS-009·010
+- 오류: 공통 + OFFER 해당 코드 (04 참조)
+
+### MTS-009 · GET /api/v1/positions
+
+- 서비스/담당: MTS / MTS · P1 · v1
+- 목적: 본인의 종목별 확정 보유 좌수와 예약량을 조회합니다.
+- 요청: accountId?
+- 응답: securityId, confirmedQuantity, reservedQuantity, availableQuantity, asOf
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 최초·거래 후 확정 보유량 · MTS-011·018
+- 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
+
+### MTS-010 · GET /api/v1/positions/{securityId}
+
+- 서비스/담당: MTS / MTS · P1 · v1
+- 목적: 특정 종목의 확정 잔고와 매도 가능 좌수를 확인합니다.
+- 요청: accountId?
+- 응답: securityId, confirmedQuantity, reservedQuantity, availableQuantity, asOf
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 최초·거래 후 확정 보유량 · MTS-011·018
+- 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
+
+### MTS-011 · GET /api/v1/tradable-securities
+
+- 서비스/담당: MTS / MTS · P1 · v1
+- 목적: 현재 주문할 수 있는 종목을 조회합니다.
+- 요청: status?
+- 응답: securityId, tradingStatus, orderConditions, feeRateBps
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 거래 종목·조건 · MTS-012
+- 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
+
+### MTS-012 · GET /api/v1/tradable-securities/{id}
+
+- 서비스/담당: MTS / MTS · P1 · v1
+- 목적: 특정 종목의 주문 가능 조건과 수수료율을 조회합니다.
+- 요청: —
+- 응답: securityId, tradingStatus, orderConditions, feeRateBps
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 거래 종목·조건 · MTS-012
+- 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
+
+### MTS-013 · POST /api/v1/order-validations
+
+- 서비스/담당: MTS / MTS · P1 · v1
+- 목적: 주문 전에 가용 잔고·주문 가능 좌수·예상 수수료를 확인합니다.
+- 요청: accountId, securityId, side, quantity, limitPrice
+- 응답: eligible, estimatedFee, requiredCash?, availableQuantity?, reasonCodes[]
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 주문 전 검토, 실제 주문에서 재검증 · MTS-013
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### MTS-014 · POST /api/v1/orders
+
+- 서비스/담당: MTS / MTS · P1 · v1
+- 목적: 본인 계좌로 매수·매도 주문을 접수합니다.
+- 요청: accountId, securityId, side, quantity, limitPrice
+- 응답: orderId, status, filledQuantity, remainingQuantity, reservedQuantity?, reservedCash?
+- 성공 HTTP: 202
+- 처리/요구사항 근거: 잔고 예약과 모의 거래소 전달 · MTS-014·015
+- 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
+
+### MTS-015 · GET /api/v1/orders
+
+- 서비스/담당: MTS / MTS · P1 · v1
+- 목적: 본인의 주문 목록을 조회합니다.
+- 요청: status?
+- 응답: orderId, status, filledQuantity, remainingQuantity, reservedQuantity?, reservedCash?
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 잔고 예약과 모의 거래소 전달 · MTS-014·015
+- 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
+
+### MTS-016 · GET /api/v1/orders/{id}
+
+- 서비스/담당: MTS / MTS · P1 · v1
+- 목적: 개별 주문의 체결량, 미체결량과 예약 상태를 확인합니다.
+- 요청: —
+- 응답: orderId, status, filledQuantity, remainingQuantity, reservedQuantity?, reservedCash?
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 잔고 예약과 모의 거래소 전달 · MTS-014·015
+- 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
+
+### MTS-017 · POST /api/v1/orders/{id}/cancellations
+
+- 서비스/담당: MTS / MTS · P1 · v1
+- 목적: 개별 주문의 미체결 잔량을 취소합니다.
+- 요청: expectedVersion
+- 응답: cancellationId, status, canceledQuantity, pendingSettlementQuantity
+- 성공 HTTP: 202
+- 처리/요구사항 근거: 미체결 잔량만 해제 · MTS-015
+- 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
+
+### MTS-018 · GET /api/v1/executions
+
+- 서비스/담당: MTS / MTS · P1 · v1
+- 목적: 본인이 참여한 체결을 주문·종목별로 조회합니다.
+- 요청: orderId?, securityId?, status?
+- 응답: tradeId, quantity, price, executedAt, cashStatus, rightsTransferStatus, ledgerStatus
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 본인 체결 및 결제·권리 이전 · MTS-016·017
+- 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
+
+### MTS-019 · GET /api/v1/executions/{tradeId}
+
+- 서비스/담당: MTS / MTS · P1 · v1
+- 목적: 개별 체결의 원화 결제와 권리 이전 확정 여부를 확인합니다.
+- 요청: orderId?, securityId?, status?
+- 응답: tradeId, quantity, price, executedAt, cashStatus, rightsTransferStatus, ledgerStatus
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 본인 체결 및 결제·권리 이전 · MTS-016·017
+- 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
+
+### MTS-020 · GET /api/v1/distributions
+
+- 서비스/담당: MTS / MTS · P2 · v1
+- 목적: 참여한 분배 회차와 지급 상태를 목록으로 조회합니다.
+- 요청: securityId?
+- 응답: roundId, recordAt, eligibleQuantity, payableAmount, paymentStatus
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 기준일 권리 및 본인 분배 결과 · MTS-020
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### MTS-021 · GET /api/v1/distributions/{id}
+
+- 서비스/담당: MTS / MTS · P2 · v1
+- 목적: 개별 분배 회차의 본인 기준 좌수와 지급액을 확인합니다.
+- 요청: securityId?
+- 응답: roundId, recordAt, eligibleQuantity, payableAmount, paymentStatus
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 기준일 권리 및 본인 분배 결과 · MTS-020
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### MTS-022 · GET /api/v1/rights-extinguishments
+
+- 서비스/담당: MTS / MTS · P1 · v1
+- 목적: 본인 보유 권리가 최종 소멸한 종목과 좌수를 확인합니다.
+- 요청: securityId?
+- 응답: securityId, extinguishedQuantity, extinguishedAt, status
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 본인 소멸 이력 · MTS-021
+- 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### MTS-023 · POST /api/v1/auth/signup
+
+- 서비스/담당: MTS / MTS · P0 · v2 추가
+- 목적: 회원가입
+- 요청: loginId, password, name
+- 응답: userId, status
+- 성공 HTTP: 201
+- 처리/요구사항 근거: 공개; 로그인 ID 중복 금지; MTS 투자자 프로비저닝 별도
+- 오류: 공통 + AUTH 해당 코드 (04 참조)
+
+### MTS-024 · POST /api/v1/auth/login
+
+- 서비스/담당: MTS / MTS · P0 · v2 추가
+- 목적: 로그인
+- 요청: loginId, password
+- 응답: userId, role, expiresAt
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 공개; HttpOnly 세션 쿠키 발급; 직원 사전 등록
+- 오류: 공통 + AUTH 해당 코드 (04 참조)
+
+### MTS-025 · POST /api/v1/auth/logout
+
+- 서비스/담당: MTS / MTS · P0 · v2 추가
+- 목적: 로그아웃
+- 요청: —
+- 응답: —
+- 성공 HTTP: 204
+- 처리/요구사항 근거: 세션 폐기; 204
+- 오류: 공통 + AUTH 해당 코드 (04 참조)
+
+### MTS-026 · GET /api/v1/auth/me
+
+- 서비스/담당: MTS / MTS · P0 · v2 추가
+- 목적: 현재 사용자 조회
+- 요청: —
+- 응답: userId, role, status
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 본인 세션
+- 오류: 공통 + AUTH 해당 코드 (04 참조)
+
+### MTS-027 · POST /api/v1/accounts
+
+- 서비스/담당: MTS / MTS · P1 · v2 추가
+- 목적: 모의 증권계좌 개설
+- 요청: —
+- 응답: accountId, status, subscriptionEnabled, tradingEnabled
+- 성공 HTTP: 202
+- 처리/요구사항 근거: Broker 위임; 투자자 검증 전 거래 비활성; 데모 주소는 별도 운영 준비
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+## Blockchain (14개)
+
+| ID | Method | 경로 | 기능 | 개발 담당 | 우선순위 |
+|---|---|---|---|---|---|
+| BC-001 | GET | /api/v1/internal/blockchain/network-status | Sepolia 체인 ID와 확정 블록, 운영 계정의 가스 상태를 검사합니다. | 공통 | P0 |
+| BC-002 | POST | /api/v1/internal/blockchain/chain-registrations | Owner가 생성·설정한 종목을 검증하고 업무 종목에 연결합니다. | 팀원 1 | P1 |
+| BC-003 | POST | /api/v1/internal/blockchain/identity-registrations | 검증된 투자자의 데모 주소를 Identity Registry에 등록합니다. | 팀원 1 | P1 |
+| BC-004 | GET | /api/v1/internal/blockchain/eligibilities/{securityId}/{accountId} | 기준 블록에서 투자자 자격과 토큰 제한 상태를 조회합니다. | 팀원 1 | P1 |
+| BC-005 | POST | /api/v1/internal/blockchain/issuance-operations | Owner 명세 승인 확인 후 정지 해제와 최초 발행을 실행합니다. | 팀원 2 | P1 |
+| BC-006 | POST | /api/v1/internal/blockchain/transfer-approvals | 매도자 데모 키로 업무 컨트랙트에 필요한 한도를 위임합니다. | 팀원 3 | P1 |
+| BC-007 | POST | /api/v1/internal/blockchain/transfer-operations | 검증된 체결 수량을 Operator가 업무 컨트랙트를 통해 이전합니다. | 팀원 3 | P1 |
+| BC-008 | POST | /api/v1/internal/blockchain/pause-operations | 최종 잔고를 고정할 수 있도록 종목의 일반 이전을 정지합니다. | 팀원 2 | P1 |
+| BC-009 | POST | /api/v1/internal/blockchain/redemption-operations | 승인된 종료 명세에 따라 종목의 남은 좌수를 전량 소각합니다. | 팀원 2 | P1 |
+| BC-010 | GET | /api/v1/internal/blockchain/operations/{id} | 작업 단계와 서명·제출·영수증 확인의 시도별 결과를 조회합니다. | 공통 | P0 |
+| BC-011 | GET | /api/v1/internal/blockchain/transaction-attempts/{txHash} | 트랜잭션 해시로 내부 업무 작업과 연결된 제출 시도를 찾습니다. | 공통 | P0 |
+| BC-012 | GET | /api/v1/internal/blockchain/securities/{id}/ledger-snapshots | 동일 확정 블록의 온체인 수량과 계좌부 비교 자료를 조회합니다. | 공통 | P0 |
+| BC-013 | POST | /api/v1/internal/blockchain/restriction-operations | 동결/해제 실행 | 팀원 1 | P1 |
+| BC-014 | POST | /api/v1/internal/blockchain/trading-control-operations | 거래 정지/재개 실행 | 팀원 1 | P1 |
+
+### BC-001 · GET /api/v1/internal/blockchain/network-status
+
+- 서비스/담당: Blockchain / 공통 · P0 · v1
+- 목적: Sepolia 체인 ID와 확정 블록, 운영 계정의 가스 상태를 검사합니다.
+- 요청: —
+- 응답: chainId, latestBlock, finalizedBlock, writeEnabled, operatorFeeStatus
+- 성공 HTTP: 200
+- 처리/요구사항 근거: Sepolia 11155111 검증, 불일치 시 쓰기 차단 · BC-00-01~03·06·10
+
+- 오류: 공통 + BC 해당 코드 (04 참조)
+
+### BC-002 · POST /api/v1/internal/blockchain/chain-registrations
+
+- 서비스/담당: Blockchain / 팀원 1 · P1 · v1
+- 목적: Owner가 생성·설정한 종목을 검증하고 업무 종목에 연결합니다.
+- 요청: securityId, factorySalt, tokenAddress, contractAddresses, creationTxHash, setupTxHashes[]
+- 응답: registrationId, phase, verifiedBlockHash?
+- 성공 HTTP: 202
+- 처리/요구사항 근거: TREX Factory와 코드·ABI·버전·0 decimals·역할 대조. Owner 수동 배포 결과 수용 · BC-00-04·05
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### BC-003 · POST /api/v1/internal/blockchain/identity-registrations
+
+- 서비스/담당: Blockchain / 팀원 1 · P1 · v1
+- 목적: 검증된 투자자의 데모 주소를 Identity Registry에 등록합니다.
+- 요청: securityId, accountId, verificationRecordId
+- 응답: operationId, status, txHash?
+- 성공 HTTP: 202
+- 처리/요구사항 근거: Operator Registry Agent, 클레임 확인 및 국가 코드 0. 개인정보는 업무 DB에 유지 · BC-01-04·35
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### BC-004 · GET /api/v1/internal/blockchain/eligibilities/{securityId}/{accountId}
+
+- 서비스/담당: Blockchain / 팀원 1 · P1 · v1
+- 목적: 기준 블록에서 투자자 자격과 토큰 제한 상태를 조회합니다.
+- 요청: 기준 blockHash?
+- 응답: verified, addressFrozen, frozenQuantity, paused, blockHash
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 지정 블록 기준 자격·잔고 제한 · BC-02-20
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### BC-005 · POST /api/v1/internal/blockchain/issuance-operations
+
+- 서비스/담당: Blockchain / 팀원 2 · P1 · v1
+- 목적: Owner 명세 승인 확인 후 정지 해제와 최초 발행을 실행합니다.
+- 요청: issuanceId, ownerApprovalTxHash
+- 응답: operationId, status, phase
+- 성공 HTTP: 202
+- 처리/요구사항 근거: 저장된 정렬 명세 및 Owner 승인 대조 → unpauseForIssuance → issue → mint/batchMint · BC-01-12·16
+- 오류: 공통 + ISSUE/REDEEM 해당 코드 (04 참조)
+
+### BC-006 · POST /api/v1/internal/blockchain/transfer-approvals
+
+- 서비스/담당: Blockchain / 팀원 3 · P1 · v1
+- 목적: 매도자 데모 키로 업무 컨트랙트에 필요한 한도를 위임합니다.
+- 요청: sellOrderId, requiredAllowance
+- 응답: operationId, status, txHash?
+- 성공 HTTP: 202
+- 처리/요구사항 근거: 해당 투자자 데모 키로 approve. 충분하면 제출 생략 · BC-00-02·02-16
+- 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
+
+### BC-007 · POST /api/v1/internal/blockchain/transfer-operations
+
+- 서비스/담당: Blockchain / 팀원 3 · P1 · v1
+- 목적: 검증된 체결 수량을 Operator가 업무 컨트랙트를 통해 이전합니다.
+- 요청: tradeId
+- 응답: operationId, status, workKey
+- 성공 HTTP: 202
+- 처리/요구사항 근거: 검증·예약된 체결에서 주소와 수량 도출 → Operator settle → transferFrom · BC-02-16·20·24
+- 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
+
+### BC-008 · POST /api/v1/internal/blockchain/pause-operations
+
+- 서비스/담당: Blockchain / 팀원 2 · P1 · v1
+- 목적: 최종 잔고를 고정할 수 있도록 종목의 일반 이전을 정지합니다.
+- 요청: closeoutId
+- 응답: operationId, status
+- 성공 HTTP: 202
+- 처리/요구사항 근거: 종료 준비 검증, Operator pauseTransfers · BC-04-01
+- 오류: 공통 + BC 해당 코드 (04 참조)
+
+### BC-009 · POST /api/v1/internal/blockchain/redemption-operations
+
+- 서비스/담당: Blockchain / 팀원 2 · P1 · v1
+- 목적: 승인된 종료 명세에 따라 종목의 남은 좌수를 전량 소각합니다.
+- 요청: closeoutId, ownerApprovalTxHash
+- 응답: operationId, status, workKey
+- 성공 HTTP: 202
+- 처리/요구사항 근거: 기준 잔고·소각 명세·승인 대조 → redeem → burn/batchBurn · BC-04-02
+- 오류: 공통 + BC 해당 코드 (04 참조)
+
+### BC-010 · GET /api/v1/internal/blockchain/operations/{id}
+
+- 서비스/담당: Blockchain / 공통 · P0 · v1
+- 목적: 작업 단계와 서명·제출·영수증 확인의 시도별 결과를 조회합니다.
+- 요청: —
+- 응답: operationId, phase, chainStatus, attempts[], evidence?, failureCode?
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 거래별 hash·receipt·블록·이벤트. 제출 전 거절·status=0·결과 불명 구분 · BC-00-07~09·03-04·11·28·10
+- 오류: 공통 + BC 해당 코드 (04 참조)
+
+### BC-011 · GET /api/v1/internal/blockchain/transaction-attempts/{txHash}
+
+- 서비스/담당: Blockchain / 공통 · P0 · v1
+- 목적: 트랜잭션 해시로 내부 업무 작업과 연결된 제출 시도를 찾습니다.
+- 요청: —
+- 응답: operationId, attemptId, nonce, signerAddress, submittedAt?, receiptStatus?, blockHash?
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 관리 범위의 거래 역조회와 재처리 이력 · BC-03-48·54
+- 오류: 공통 + BC 해당 코드 (04 참조)
+
+### BC-012 · GET /api/v1/internal/blockchain/securities/{id}/ledger-snapshots
+
+- 서비스/담당: Blockchain / 공통 · P0 · v1
+- 목적: 동일 확정 블록의 온체인 수량과 계좌부 비교 자료를 조회합니다.
+- 요청: blockHash, accountId?
+- 응답: blockHash, balances[], totalSupply, cumulativeBurned, pendingDbDelta
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 동일 정규 확정 블록·기관 범위로 대사 증빙 생성 · BC-03-24·15
+- 오류: 공통 + BC 해당 코드 (04 참조)
+
+### BC-013 · POST /api/v1/internal/blockchain/restriction-operations
+
+- 서비스/담당: Blockchain / 팀원 1 · P1 · v2 추가
+- 목적: 동결/해제 실행
+- 요청: restrictionActionId
+- 응답: operationId, status
+- 성공 HTTP: 202
+- 처리/요구사항 근거: 팀원1; ABI 확인 후 활성
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### BC-014 · POST /api/v1/internal/blockchain/trading-control-operations
+
+- 서비스/담당: Blockchain / 팀원 1 · P1 · v2 추가
+- 목적: 거래 정지/재개 실행
+- 요청: controlActionId
+- 응답: operationId, status
+- 성공 HTTP: 202
+- 처리/요구사항 근거: 팀원1; 종료용 pause와 구분
+- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+## 서비스 간 전달 계약 (HTTP 수량 집계 외 내부 업무 명령)
+
+| 원천 → 수신 | 전달 필드 | 반영 조건 |
+|---|---|---|
+| MTS → Broker 투자자 프로비저닝 | eventId, mtsUserId | investor 1회 생성; 중복 event 무시 |
+| Issuer → Broker 기업/심사/발행 신청 | eventId, companyId/projectId, documentIds 및 버전·checksum, 신청 ID, 희망 수량/가격 | 원본은 issuer; Broker 접수 후 ID 응답 |
+| Broker → Issuer 심사/계약/공모 상태 | eventId, sourceId, status, reason, version | 이전 버전 무시, 원본 상태 유지 |
+| Issuer → Broker 계약 동의·실적·지급 요청 | eventId, contractId/version 또는 reportId/documentRefs/period/ summary 또는 roundId/expectedVersion/발행 기업 ID | 동의 버전 및 소속 검증 |
+| MTS → Broker 청약·주문·취소 | actorId, accountId, 업무 요청 DTO, idempotencyKey | Broker에서 잔고/권한/상태 재검증 |
+| Broker → MTS/Issuer 조회 | actorId, resourceId, query | 본인/소속 범위 필터; 공개 주소 매핑 제거 |
+| Blockchain → Broker | operationId, workKey, txHash, blockHash, decoded evidence | finalized 및 이벤트 확인 후 원장 반영 |
+| 이 표는 논리 명령/이벤트 계약이며 HTTP 경로·브로커 기술 선택은 미확정. 서비스 분리 시 내부 API 및 인증을 구체화한다. |  |  |

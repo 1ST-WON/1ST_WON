@@ -20,6 +20,7 @@
     "db:info": "docker compose --env-file .env -f infra/docker-compose.yml run --rm flyway info",
     "db:validate": "docker compose --env-file .env -f infra/docker-compose.yml run --rm flyway validate",
     "db:seed:local": "docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.seed.yml run --rm seed-local",
+    "db:demo:local": "docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.seed.yml run --rm demo-local",
     "deploy:build": "pnpm be:build && docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.deploy.yml build",
     "deploy:up": "pnpm db:migrate && docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.deploy.yml up -d",
     "deploy:down": "docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.deploy.yml stop issuer broker mts",

@@ -30,7 +30,7 @@ public abstract class IntegrationTestSupport extends PostgresIntegrationSupport 
   // broker_user에는 DELETE 권한이 없어서 정리는 컨테이너 관리자 계정으로 한다.
   @BeforeEach
   void truncateUsers() {
-    ADMIN_JDBC.execute("TRUNCATE broker.users RESTART IDENTITY");
+    ADMIN_JDBC.execute("TRUNCATE broker.users RESTART IDENTITY CASCADE");
   }
 
   protected static Path localSeedDir() {
