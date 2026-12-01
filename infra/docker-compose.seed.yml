@@ -1,0 +1,22 @@
+# 로컬 전용 개발 계정 시드. 배포 명령이 읽지 않도록 별도 파일로 두고 pnpm db:seed:local에서만 함께 읽는다.
+services:
+  seed-local:
+    image: postgres:18.7
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+    environment:
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGDATABASE: ${DB_NAME:-woncoin}
+      PGUSER: ${BROKER_DB_USER:-broker_user}
+      PGPASSWORD: ${BROKER_DB_PASSWORD:?BROKER_DB_PASSWORD is required}
+      TZ: UTC
+
+    volumes:
+      - ./seed/local:/seed:ro
+
+    command: ["psql", "-v", "ON_ERROR_STOP=1", "-f", "/seed/broker_users.sql"]
+    restart: "no"
