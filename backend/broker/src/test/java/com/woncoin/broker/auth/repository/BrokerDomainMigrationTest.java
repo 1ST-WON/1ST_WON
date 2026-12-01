@@ -1,0 +1,210 @@
+package com.woncoin.broker.auth.repository;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import com.woncoin.common.support.PostgresIntegrationSupport;
+import java.nio.file.Files;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.sql.Savepoint;
+import java.sql.Statement;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class BrokerDomainMigrationTest extends PostgresIntegrationSupport {
+
+  private static final String ACCOUNT = "'92000000-0000-4000-8000-000000000006'";
+  private static final String SECURITY = "'92000000-0000-4000-8000-000000000010'";
+  private static final String MAX_UINT256 =
+      "115792089237316195423570985008687907853269984665640564039457584007913129639935";
+  private Connection connection;
+  private Statement sql;
+
+  @BeforeEach
+  void openTransaction() throws Exception {
+    connection = DriverManager.getConnection(jdbcUrl(), BROKER_USER, BROKER_PASSWORD);
+    connection.setAutoCommit(false);
+    sql = connection.createStatement();
+    sql.execute(Files.readString(INFRA_DIR.resolve("seed/local/broker_demo.sql")));
+  }
+
+  @AfterEach
+  void rollBack() throws SQLException {
+    try (Connection activeConnection = connection;
+        Statement activeStatement = sql) {
+      activeConnection.rollback();
+    }
+  }
+
+  @Test
+  void 확정_잔고_범위와_uint256_최댓값을_검증한다() throws SQLException {
+    // given
+    String insert =
+        "INSERT INTO broker.positions (account_id, security_id, confirmed_quantity, reserved_quantity) VALUES ("
+            + ACCOUNT
+            + ", "
+            + SECURITY
+            + ", ";
+    // when
+    rejects(insert + "-1, 0)", "23514");
+    rejects(insert + MAX_UINT256 + " + 1, 0)", "23514");
+    rejects(insert + "1, 2)", "23514");
+    // then
+    assertThat(sql.executeUpdate(insert + MAX_UINT256 + ", " + MAX_UINT256 + ")")).isEqualTo(1);
+  }
+
+  @Test
+  void 부분체결을_허용하고_같은_체결의_중복_접수를_차단한다() throws SQLException {
+    // given
+    String order =
+        "INSERT INTO broker.trade_orders (account_id, security_id, side, quantity, limit_price) VALUES ("
+            + ACCOUNT
+            + ", "
+            + SECURITY
+            + ", ";
+    String buy = scalar(order + "'BUY', 3, 10000) RETURNING id");
+    String sell = scalar(order + "'SELL', 3, 10000) RETURNING id");
+    String execution =
+        "INSERT INTO broker.executions (buy_order_id, sell_order_id, security_id, quantity, price, executed_at, trade_id) VALUES ('"
+            + buy
+            + "', '"
+            + sell
+            + "', "
+            + SECURITY
+            + ", 1, 10000, now(), ";
+    // when
+    sql.executeUpdate(execution + "'partial-1')");
+    sql.executeUpdate(execution + "'partial-2')");
+    // then
+    rejects(execution + "'partial-1')", "23505");
+    assertThat(scalar("SELECT count(*) FROM broker.executions WHERE buy_order_id='" + buy + "'"))
+        .isEqualTo("2");
+  }
+
+  @Test
+  void 서명_해시와_이벤트는_유일하고_같은_nonce의_교체_시도는_보존한다() throws SQLException {
+    // given
+    String operation =
+        scalar(
+            "INSERT INTO broker.chain_operations (security_id,operation_type,business_id,work_key,payload_hash,chain_id,updated_at) VALUES ("
+                + SECURITY
+                + ", 'EXECUTION', gen_random_uuid(), '0x'||repeat('1',64), '0x'||repeat('2',64), 11155111, now()) RETURNING id");
+    String step =
+        scalar(
+            "INSERT INTO broker.chain_operation_steps (operation_id,step_type,sequence) VALUES ('"
+                + operation
+                + "', 'TRANSFER', 1) RETURNING id");
+    String attempt =
+        "INSERT INTO broker.chain_attempts (operation_id,step_id,chain_id,signer_address,nonce,submission_status,signed_at,tx_hash) VALUES ('"
+            + operation
+            + "','"
+            + step
+            + "',11155111,'0x'||repeat('a',40),7,'SIGNED',now(),";
+    String firstHash = "'0x'||repeat('3',64)";
+    // when
+    rejects(attempt + "NULL)", "23514");
+    String first = scalar(attempt + firstHash + ") RETURNING id");
+    rejects(attempt + firstHash + ")", "23505");
+    sql.executeUpdate(attempt + "'0x'||repeat('4',64))");
+    String event =
+        "INSERT INTO broker.chain_events (attempt_id,chain_id,tx_hash,log_index,emitter_address,event_signature,block_hash,block_number,decoded_payload) VALUES ('"
+            + first
+            + "',11155111,"
+            + firstHash
+            + ",0,'0x'||repeat('b',40),'TradeSettled','0x'||repeat('c',64),1,'{}')";
+    sql.executeUpdate(event);
+    // then
+    rejects(event, "23505");
+    assertThat(scalar("SELECT count(*) FROM broker.chain_attempts WHERE step_id='" + step + "'"))
+        .isEqualTo("2");
+  }
+
+  @Test
+  void 증권사_실행_계정의_타서비스_접근과_원장_변조를_거부한다() throws SQLException {
+    // given
+    String select = "SELECT id FROM issuer.users";
+    // when
+    rejects(select, "42501");
+    rejects("SELECT id FROM mts.users", "42501");
+    rejects("CREATE TABLE broker.forbidden (id int)", "42501");
+    // then
+    rejects("UPDATE broker.rights_ledger_entries SET signed_quantity=1", "42501");
+    rejects("DELETE FROM broker.cash_ledger_entries", "42501");
+  }
+
+  @Test
+  void 한_종목의_최초_발행과_최종_소각은_각각_한_건이다() throws SQLException {
+    // given
+    String run =
+        scalar(
+            """
+            INSERT INTO broker.allocation_runs (offering_id)
+            VALUES ('92000000-0000-4000-8000-000000000009') RETURNING id
+            """);
+    String reconciliation =
+        scalar(
+            "INSERT INTO broker.payment_reconciliation_runs (allocation_run_id) VALUES ('"
+                + run
+                + "') RETURNING id");
+    String registration =
+        "INSERT INTO broker.electronic_registrations (allocation_run_id,payment_reconciliation_id) VALUES ('"
+            + run
+            + "','"
+            + reconciliation
+            + "') RETURNING id";
+    String first = scalar(registration);
+    String second = scalar(registration);
+    String issue =
+        "INSERT INTO broker.initial_issuances (security_id,allocation_run_id,approved_total,registration_id) VALUES ("
+            + SECURITY
+            + ",'"
+            + run
+            + "',10000,";
+    String closeout = "INSERT INTO broker.closeouts (security_id) VALUES (" + SECURITY + ")";
+    // when
+    sql.executeUpdate(issue + "'" + first + "')");
+    sql.executeUpdate(closeout);
+    // then
+    rejects(issue + "'" + second + "')", "23505");
+    rejects(closeout, "23505");
+  }
+
+  @Test
+  void 같은_서비스_주체와_경로의_멱등_키는_한_번만_저장한다() throws SQLException {
+    // given
+    String request =
+        "INSERT INTO broker.idempotency_records (actor_id,route,key,request_hash) VALUES ('staff-test','/orders','repeat','0x'||repeat('1',64))";
+    String event =
+        "INSERT INTO broker.integration_outboxes (event_type,aggregate_id,payload) VALUES ('ReviewReceived','review-test','{}') RETURNING id";
+    // when
+    sql.executeUpdate(request);
+    String id = scalar(event);
+    // then
+    rejects(request, "23505");
+    rejects(
+        "UPDATE broker.integration_outboxes SET status='DELIVERED' WHERE id='" + id + "'", "23514");
+    assertThat(
+            sql.executeUpdate(
+                "UPDATE broker.integration_outboxes SET status='DELIVERED', delivered_at=now() WHERE id='"
+                    + id
+                    + "'"))
+        .isEqualTo(1);
+  }
+
+  private String scalar(String query) throws SQLException {
+    try (var rows = sql.executeQuery(query)) {
+      assertThat(rows.next()).isTrue();
+      return rows.getString(1);
+    }
+  }
+
+  private void rejects(String query, String sqlState) throws SQLException {
+    Savepoint checkpoint = connection.setSavepoint();
+    SQLException failure = assertThrows(SQLException.class, () -> sql.execute(query));
+    connection.rollback(checkpoint);
+    assertThat(failure.getSQLState()).isEqualTo(sqlState);
+  }
+}

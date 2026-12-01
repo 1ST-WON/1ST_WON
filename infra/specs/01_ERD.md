@@ -1,0 +1,183 @@
+# ERD 및 서비스 소유권
+
+첨부 v2의 78개 논리 엔터티에서 nonce 예약·할당 엔터티 2개를 제외했다. 서비스별 통합 메시지와 멱등성 기록을 각 소유 스키마에 배치하여 76개 논리 엔터티를 82개 업무 테이블로 구현했다.
+
+## 서비스 간 논리 참조
+
+| 원천 | 수신 측 기록 | 연결 기준 |
+|---|---|---|
+| MTS 회원 | Broker 투자자 | `investors.mts_user_id → mts.users.id` |
+| Issuer 기업 | Broker 기업 판정·분배 지급 요청 | `company_decisions.company_id`와 `payout_requests.requested_by → issuer.companies.id` |
+| Issuer 사업 | Broker 심사·실적 접수 | `external_project_id → issuer.projects.id` |
+| Issuer 문서·계약 동의 | Broker 문서 참조·투자계약 | 원본 문서 ID·버전·체크섬, `accepted_by → issuer.users.id` |
+
+## 전송과 장부
+
+Owner 1명당 Operator 1명이며 Broker 업무 서명에는 단일 Operator 계정을 사용한다. Owner 승인은 사람이 서명하고 매도 위임 승인에는 해당 투자자의 데모 계정을 사용한다.
+
+팀원 2의 공통 전송 모듈은 업무 요청을 먼저 저장한다. 같은 서명 주소의 이전 제출 상태와 nonce 반영 여부를 확인하고 거래 초안을 만들 때 RPC의 `pending` nonce를 조회한다. 서명 완료 후 계산한 tx hash를 시도에 저장하고 커밋한 뒤 RPC에 전송한다. 다른 종목이나 업무도 같은 서명 주소를 사용하면 동일한 순서를 따른다.
+
+팀원 3은 제출 결과가 불명확하면 기존 tx hash·nonce·업무 작업 키로 같은 시도를 조회한다. 영수증·예상 이벤트·확정 블록을 검증한 뒤 대사한다. 체인 성공 뒤 DB 반영이 실패하면 DB 반영만 재처리한다. 이 동작은 후속 백엔드 구현의 검수 기준이다.
+
+작업 → 단계 → 시도 → 이벤트 순으로 기록한다. (체인, 거래 해시), (체인, 거래 해시, 로그 순번)별 중복을 차단한다. 같은 업무의 교체 시도에는 같은 nonce와 다른 tx hash를 기록할 수 있다. 발행과 소각은 종목당 각각 한 번이다. 현금·권리 원장은 추가 기록만 허용하고 확정 잔고에서 예약량을 초과할 수 없다. 기준일 스냅샷은 확정 블록과 장부 버전을 함께 고정한다.
+
+## 물리 관계
+
+아래 FK는 PostgreSQL 카탈로그에서 확인한 관계다. 복합 FK는 한 행에 표시한다.
+
+### create_issuer_users
+
+| 자식 테이블 | FK → 부모 |
+|---|---|
+| `issuer.users` | 독립 테이블 또는 외부 논리 참조 |
+
+### create_broker_users
+
+| 자식 테이블 | FK → 부모 |
+|---|---|
+| `broker.users` | 독립 테이블 또는 외부 논리 참조 |
+
+### create_mts_users_investors
+
+| 자식 테이블 | FK → 부모 |
+|---|---|
+| `mts.users` | 독립 테이블 |
+| `mts.investors` | `(user_id) → mts.users(id)` |
+
+### extend_service_accounts
+
+| 자식 테이블 | FK → 부모 |
+|---|---|
+| `broker.sessions` | `(user_id) → broker.users(id)` |
+| `issuer.sessions` | `(user_id) → issuer.users(id)` |
+| `mts.sessions` | `(user_id) → mts.users(id)` |
+
+### create_service_integration_tables
+
+| 자식 테이블 | FK → 부모 |
+|---|---|
+| `broker.idempotency_records` | 독립 테이블 또는 외부 논리 참조 |
+| `broker.integration_inboxes` | 독립 테이블 또는 외부 논리 참조 |
+| `broker.integration_outboxes` | 독립 테이블 또는 외부 논리 참조 |
+| `issuer.idempotency_records` | 독립 테이블 또는 외부 논리 참조 |
+| `issuer.integration_inboxes` | 독립 테이블 또는 외부 논리 참조 |
+| `issuer.integration_outboxes` | 독립 테이블 또는 외부 논리 참조 |
+| `mts.idempotency_records` | 독립 테이블 또는 외부 논리 참조 |
+| `mts.integration_outboxes` | 독립 테이블 또는 외부 논리 참조 |
+
+### create_issuer_companies_and_projects
+
+| 자식 테이블 | FK → 부모 |
+|---|---|
+| `issuer.companies` | 독립 테이블 또는 외부 논리 참조 |
+| `issuer.company_documents` | `(company_id) → issuer.companies(id)`<br>`(uploaded_by) → issuer.users(id)` |
+| `issuer.company_members` | `(company_id) → issuer.companies(id)`<br>`(user_id) → issuer.users(id)` |
+| `issuer.performance_reports` | `(project_id) → issuer.projects(id)` |
+| `issuer.project_documents` | `(project_id) → issuer.projects(id)`<br>`(uploaded_by) → issuer.users(id)` |
+| `issuer.projects` | `(company_id) → issuer.companies(id)` |
+| `issuer.report_documents` | `(document_id) → issuer.project_documents(id)`<br>`(report_id) → issuer.performance_reports(id)` |
+
+### create_broker_reviews_and_offerings
+
+| 자식 테이블 | FK → 부모 |
+|---|---|
+| `broker.company_decisions` | `(staff_id) → broker.users(id)` |
+| `broker.investment_contracts` | `(application_id) → broker.issuance_applications(id)` |
+| `broker.issuance_applications` | `(review_id) → broker.project_reviews(id)` |
+| `broker.offering_filings` | `(offering_id) → broker.offerings(id)` |
+| `broker.offerings` | `(application_id) → broker.issuance_applications(id)` |
+| `broker.project_reviews` | 독립 테이블 또는 외부 논리 참조 |
+| `broker.review_actions` | `(review_id) → broker.project_reviews(id)`<br>`(staff_id) → broker.users(id)` |
+| `broker.review_document_refs` | `(review_id) → broker.project_reviews(id)` |
+| `broker.securities` | `(offering_id) → broker.offerings(id)` |
+| `broker.valuations` | `(review_id) → broker.project_reviews(id)` |
+
+### create_broker_investors_and_accounts
+
+| 자식 테이블 | FK → 부모 |
+|---|---|
+| `broker.institutions` | 독립 테이블 또는 외부 논리 참조 |
+| `broker.investor_verifications` | `(investor_id) → broker.investors(id)`<br>`(verified_by) → broker.users(id)` |
+| `broker.investors` | 독립 테이블 또는 외부 논리 참조 |
+| `broker.securities_accounts` | `(institution_id) → broker.institutions(id)`<br>`(investor_id) → broker.investors(id)` |
+| `broker.wallet_bindings` | `(account_id) → broker.securities_accounts(id)` |
+
+### create_broker_chain_operations
+
+| 자식 테이블 | FK → 부모 |
+|---|---|
+| `broker.chain_attempts` | `(operation_id, chain_id) → broker.chain_operations(id, chain_id)`<br>`(step_id, operation_id) → broker.chain_operation_steps(id, operation_id)` |
+| `broker.chain_events` | `(attempt_id, chain_id, tx_hash) → broker.chain_attempts(id, chain_id, tx_hash)` |
+| `broker.chain_operation_steps` | `(operation_id) → broker.chain_operations(id)` |
+| `broker.chain_operations` | `(security_id) → broker.securities(id)` |
+| `broker.chain_poll_cursors` | 독립 테이블 또는 외부 논리 참조 |
+
+### create_broker_contracts_and_identity
+
+| 자식 테이블 | FK → 부모 |
+|---|---|
+| `broker.claim_registrations` | `(identity_registration_id) → broker.identity_registrations(id)` |
+| `broker.contract_registrations` | `(security_id) → broker.securities(id)` |
+| `broker.contract_role_bindings` | `(contract_id) → broker.contract_registrations(id)` |
+| `broker.identity_registrations` | `(security_id) → broker.securities(id)`<br>`(verification_record_id) → broker.investor_verifications(id)`<br>`(wallet_binding_id) → broker.wallet_bindings(id)` |
+| `broker.token_restriction_actions` | `(account_id) → broker.securities_accounts(id)`<br>`(operation_id) → broker.chain_operations(id)`<br>`(requested_by) → broker.users(id)`<br>`(security_id) → broker.securities(id)` |
+| `broker.trading_control_actions` | `(operation_id) → broker.chain_operations(id)`<br>`(requested_by) → broker.users(id)`<br>`(security_id) → broker.securities(id)` |
+
+### create_broker_subscriptions_and_issuance
+
+| 자식 테이블 | FK → 부모 |
+|---|---|
+| `broker.allocation_lines` | `(allocation_run_id) → broker.allocation_runs(id)`<br>`(subscription_id) → broker.subscriptions(id)` |
+| `broker.allocation_runs` | `(offering_id) → broker.offerings(id)` |
+| `broker.disclosure_acks` | `(account_id) → broker.securities_accounts(id)`<br>`(offering_id) → broker.offerings(id)` |
+| `broker.electronic_registrations` | `(allocation_run_id) → broker.allocation_runs(id)`<br>`(payment_reconciliation_id, allocation_run_id) → broker.payment_reconciliation_runs(id, allocation_run_id)` |
+| `broker.funding_payouts` | `(issuance_id) → broker.initial_issuances(id)` |
+| `broker.initial_issuances` | `(allocation_run_id) → broker.allocation_runs(id)`<br>`(registration_id, allocation_run_id) → broker.electronic_registrations(id, allocation_run_id)`<br>`(security_id) → broker.securities(id)` |
+| `broker.issuance_manifest_lines` | `(account_id) → broker.securities_accounts(id)`<br>`(issuance_id) → broker.initial_issuances(id)` |
+| `broker.owner_approvals` | `(operation_id) → broker.chain_operations(id)` |
+| `broker.payment_reconciliation_runs` | `(allocation_run_id) → broker.allocation_runs(id)` |
+| `broker.subscription_payments` | `(allocation_line_id, allocation_run_id) → broker.allocation_lines(id, allocation_run_id)`<br>`(allocation_run_id) → broker.allocation_runs(id)` |
+| `broker.subscriptions` | `(account_id) → broker.securities_accounts(id)`<br>`(acknowledgment_id, account_id, offering_id) → broker.disclosure_acks(id, account_id, offering_id)`<br>`(offering_id) → broker.offerings(id)` |
+
+### create_broker_orders_and_executions
+
+| 자식 테이블 | FK → 부모 |
+|---|---|
+| `broker.exchange_order_attempts` | `(order_id) → broker.trade_orders(id)` |
+| `broker.execution_reservations` | `(execution_id) → broker.executions(id)`<br>`(reservation_id) → broker.order_reservations(id)` |
+| `broker.executions` | `(buy_order_id, security_id) → broker.trade_orders(id, security_id)`<br>`(security_id) → broker.securities(id)`<br>`(sell_order_id, security_id) → broker.trade_orders(id, security_id)` |
+| `broker.order_cancellations` | `(order_id) → broker.trade_orders(id)` |
+| `broker.order_reservations` | `(order_id) → broker.trade_orders(id)` |
+| `broker.trade_orders` | `(account_id) → broker.securities_accounts(id)`<br>`(security_id) → broker.securities(id)` |
+
+### create_broker_settlements_and_ledgers
+
+| 자식 테이블 | FK → 부모 |
+|---|---|
+| `broker.cash_balances` | `(account_id) → broker.securities_accounts(id)` |
+| `broker.cash_ledger_entries` | `(account_id) → broker.securities_accounts(id)`<br>`(cash_settlement_id) → broker.cash_settlements(id)` |
+| `broker.cash_settlements` | `(execution_id) → broker.executions(id)` |
+| `broker.positions` | `(account_id) → broker.securities_accounts(id)`<br>`(security_id) → broker.securities(id)` |
+| `broker.rights_ledger_entries` | `(account_id) → broker.securities_accounts(id)`<br>`(operation_id) → broker.chain_operations(id)`<br>`(security_id) → broker.securities(id)` |
+
+### create_broker_snapshots_and_reconciliation
+
+| 자식 테이블 | FK → 부모 |
+|---|---|
+| `broker.ledger_snapshots` | `(security_id) → broker.securities(id)` |
+| `broker.reconciliation_actions` | `(actor_id) → broker.users(id)`<br>`(case_id) → broker.reconciliation_cases(id)` |
+| `broker.reconciliation_cases` | `(operation_id) → broker.chain_operations(id)`<br>`(snapshot_id) → broker.ledger_snapshots(id)` |
+| `broker.snapshot_balances` | `(account_id) → broker.securities_accounts(id)`<br>`(snapshot_id) → broker.ledger_snapshots(id)` |
+
+### create_broker_distributions_and_closeouts
+
+| 자식 테이블 | FK → 부모 |
+|---|---|
+| `broker.closeouts` | `(security_id) → broker.securities(id)`<br>`(snapshot_id, security_id) → broker.ledger_snapshots(id, security_id)` |
+| `broker.distribution_lines` | `(account_id) → broker.securities_accounts(id)`<br>`(round_id) → broker.distribution_rounds(id)` |
+| `broker.distribution_payments` | `(line_id) → broker.distribution_lines(id)` |
+| `broker.distribution_rounds` | `(report_id) → broker.performance_reports(id)`<br>`(security_id) → broker.securities(id)`<br>`(snapshot_id, security_id) → broker.ledger_snapshots(id, security_id)` |
+| `broker.payout_requests` | `(round_id) → broker.distribution_rounds(id)` |
+| `broker.performance_reports` | 독립 테이블 또는 외부 논리 참조 |
+| `broker.redemption_manifest_lines` | `(account_id) → broker.securities_accounts(id)`<br>`(closeout_id) → broker.closeouts(id)` |
+| `broker.report_document_refs` | `(report_id) → broker.performance_reports(id)` |

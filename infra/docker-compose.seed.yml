@@ -1,4 +1,4 @@
-# 로컬 전용 개발 계정 시드. 배포 명령이 읽지 않도록 별도 파일로 두고 pnpm db:seed:local에서만 함께 읽는다.
+# 로컬 전용 개발 계정 시드. 배포 명령이 읽지 않도록 별도 파일로 두고 직원·업무 데모 명령에서만 함께 읽는다.
 services:
   seed-local:
     image: postgres:18.7
@@ -20,3 +20,12 @@ services:
 
     command: ["psql", "-v", "ON_ERROR_STOP=1", "-f", "/seed/broker_users.sql"]
     restart: "no"
+
+  demo-local:
+    extends: seed-local
+    environment:
+      ISSUER_DB_USER: ${ISSUER_DB_USER:-issuer_user}
+      ISSUER_DB_PASSWORD: ${ISSUER_DB_PASSWORD:?ISSUER_DB_PASSWORD is required}
+      MTS_DB_USER: ${MTS_DB_USER:-mts_user}
+      MTS_DB_PASSWORD: ${MTS_DB_PASSWORD:?MTS_DB_PASSWORD is required}
+    command: ["psql", "-X", "-v", "ON_ERROR_STOP=1", "-f", "/seed/demo.sql"]
