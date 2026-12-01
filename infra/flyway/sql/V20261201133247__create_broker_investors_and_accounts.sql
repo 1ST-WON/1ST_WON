@@ -4,7 +4,7 @@ CREATE TABLE broker.investors (
     id UUID DEFAULT gen_random_uuid(),
     status TEXT NOT NULL DEFAULT 'PENDING',
     identity_record_ref TEXT,
-    mts_user_id UUID,
+    mts_user_id BIGINT,
     PRIMARY KEY (id),
     UNIQUE (mts_user_id),
     CHECK (status IN ('PENDING', 'ACTIVE', 'SUSPENDED'))

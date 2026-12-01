@@ -2,8 +2,8 @@ INSERT INTO broker.institutions (id, institution_code)
 VALUES ('92000000-0000-4000-8000-000000000004', 'LOCAL-DEMO-92')
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO broker.investors (id, mts_user_id)
-VALUES ('92000000-0000-4000-8000-000000000005', '92000000-0000-4000-8000-000000000003')
+INSERT INTO broker.investors (id)
+VALUES ('92000000-0000-4000-8000-000000000005')
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO broker.securities_accounts (id, investor_id, institution_id)

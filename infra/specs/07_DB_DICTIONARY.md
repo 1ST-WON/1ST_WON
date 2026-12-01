@@ -1,6 +1,6 @@
 # DB 데이터 사전
 
-첨부 v2 데이터 사전을 기반으로 #92가 실제 적용한 컬럼 정의다. 세 서비스의 인증·업무 테이블 81개를 포함한다. 시간대가 있는 시각은 UTC로 교환하며 금액과 좌수는 API에서 정수 문자열을 사용한다.
+첨부 v2 데이터 사전을 기반으로 #92가 실제 적용한 컬럼 정의다. 세 서비스의 인증·업무 테이블 82개를 포함한다. 시간대가 있는 시각은 UTC로 교환하며 금액과 좌수는 API에서 정수 문자열을 사용한다.
 
 서비스 사이에는 논리 참조를 사용한다. `broker.payout_requests.requested_by`는 요청한 발행 기업의 UUID이며, `broker.sessions.user_id`와 실제 직원 참조는 bigint다. `broker.users.created_at`은 기존 행에서 NULL을 허용한다.
 
@@ -18,7 +18,7 @@
 
 ## `broker.users`
 
-[프로필 및 생성 시각 확장](../flyway/sql/V20261201133240__extend_service_accounts.sql) · [최초 생성](../flyway/sql/V20261201035127__create_broker_users.sql)
+[프로필 및 생성 시각 확장](../flyway/sql/V20261201133239__extend_service_accounts.sql) · [최초 생성](../flyway/sql/V20261201035127__create_broker_users.sql)
 
 | 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
 |---|---|---|---|---|
@@ -32,7 +32,7 @@
 
 ## `broker.sessions`
 
-[DDL](../flyway/sql/V20261201133240__extend_service_accounts.sql)
+[DDL](../flyway/sql/V20261201133239__extend_service_accounts.sql)
 
 | 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
 |---|---|---|---|---|
@@ -45,7 +45,7 @@
 
 ## `issuer.sessions`
 
-[DDL](../flyway/sql/V20261201133240__extend_service_accounts.sql)
+[DDL](../flyway/sql/V20261201133239__extend_service_accounts.sql)
 
 | 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
 |---|---|---|---|---|
@@ -58,12 +58,12 @@
 
 ## `mts.sessions`
 
-[DDL](../flyway/sql/V20261201133240__extend_service_accounts.sql)
+[DDL](../flyway/sql/V20261201133239__extend_service_accounts.sql)
 
 | 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
 |---|---|---|---|---|
 | `id` | uuid | 아니오 | `gen_random_uuid()` | PK |
-| `user_id` | uuid | 아니오 | — | FK |
+| `user_id` | bigint | 아니오 | — | FK |
 | `token_hash` | text | 아니오 | — | UK |
 | `status` | text | 아니오 | `'ACTIVE'::text` |  |
 | `expires_at` | timestamp with time zone | 아니오 | — |  |
@@ -71,17 +71,27 @@
 
 ## `mts.users`
 
-[DDL](../flyway/sql/V20261201133240__extend_service_accounts.sql)
+[DDL](../flyway/sql/V20261201081756__create_mts_users_investors.sql)
 
 | 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
 |---|---|---|---|---|
-| `id` | uuid | 아니오 | `gen_random_uuid()` | PK |
+| `id` | bigint | 아니오 | `IDENTITY` | PK |
 | `login_id` | text | 아니오 | — | UK |
-| `password_hash` | text | 아니오 | — |  |
+| `role` | text | 아니오 | — |  |
+| `status` | text | 아니오 | — |  |
+| `password_hash` | text | 예 | — |  |
+
+## `mts.investors`
+
+[DDL](../flyway/sql/V20261201081756__create_mts_users_investors.sql)
+
+| 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
+|---|---|---|---|---|
+| `id` | bigint | 아니오 | `IDENTITY` | PK |
+| `user_id` | bigint | 아니오 | — | FK, UK |
+| `customer_code` | text | 아니오 | — | UK |
 | `name` | text | 아니오 | — |  |
-| `role` | text | 아니오 | `'INVESTOR'::text` |  |
-| `status` | text | 아니오 | `'ACTIVE'::text` |  |
-| `created_at` | timestamp with time zone | 아니오 | `now()` |  |
+| `status` | text | 아니오 | — |  |
 
 ## `broker.idempotency_records`
 
@@ -420,7 +430,7 @@
 
 ## `broker.institutions`
 
-[DDL](../flyway/sql/V20261201133246__create_broker_investors_and_accounts.sql)
+[DDL](../flyway/sql/V20261201133247__create_broker_investors_and_accounts.sql)
 
 | 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
 |---|---|---|---|---|
@@ -429,7 +439,7 @@
 
 ## `broker.investor_verifications`
 
-[DDL](../flyway/sql/V20261201133246__create_broker_investors_and_accounts.sql)
+[DDL](../flyway/sql/V20261201133247__create_broker_investors_and_accounts.sql)
 
 | 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
 |---|---|---|---|---|
@@ -443,18 +453,18 @@
 
 ## `broker.investors`
 
-[DDL](../flyway/sql/V20261201133246__create_broker_investors_and_accounts.sql)
+[DDL](../flyway/sql/V20261201133247__create_broker_investors_and_accounts.sql)
 
 | 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
 |---|---|---|---|---|
 | `id` | uuid | 아니오 | `gen_random_uuid()` | PK |
 | `status` | text | 아니오 | `'PENDING'::text` |  |
 | `identity_record_ref` | text | 예 | — |  |
-| `mts_user_id` | uuid | 예 | — | UK |
+| `mts_user_id` | bigint | 예 | — | UK |
 
 ## `broker.securities_accounts`
 
-[DDL](../flyway/sql/V20261201133246__create_broker_investors_and_accounts.sql)
+[DDL](../flyway/sql/V20261201133247__create_broker_investors_and_accounts.sql)
 
 | 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
 |---|---|---|---|---|
@@ -467,7 +477,7 @@
 
 ## `broker.wallet_bindings`
 
-[DDL](../flyway/sql/V20261201133246__create_broker_investors_and_accounts.sql)
+[DDL](../flyway/sql/V20261201133247__create_broker_investors_and_accounts.sql)
 
 | 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
 |---|---|---|---|---|

@@ -1,22 +1,24 @@
 # 로컬 DB 구축 및 사용 가이드
 
-PostgreSQL 18.7과 Flyway 12.4.0을 사용한다. 이슈 #92 적용 후 업무 테이블은 Issuer 12개, Broker 65개, MTS 4개이며 Flyway 이력은 별도 1개다.
+PostgreSQL 18.7과 Flyway 12.4.0을 사용한다. 이슈 #92 적용 후 업무 테이블은 Issuer 12개, Broker 65개, MTS 5개이며 Flyway 이력은 별도 1개다.
 
 ## 최초 구축 및 기존 DB 업그레이드
+
+지원하는 출발점은 빈 DB와 #91까지 적용한 dev DB다. 이전 #93 초안(UUID 회원 키)을 적용한 로컬 볼륨은 보관하고, 수정본은 아래 별도 프로젝트명·포트로 새 볼륨에 구축한다.
 
 팀 저장소에 변경 사항이 병합된 뒤 일반 터미널에서 작업 트리를 확인하고 `git switch dev`, `git pull --ff-only origin dev`로 최신 코드를 받는다. 아래 명령은 저장소 루트에서 실행한다. Windows PowerShell에서 스크립트 실행 정책에 걸리면 `pnpm.cmd`를 사용한다.
 
 1. Node.js 26.13.1, pnpm 12.21.0, Java 21, Gitleaks 8.30.1과 Docker Compose v2 이상을 준비한다. Docker Desktop을 시작하고 `pnpm check-env`, `pnpm install --frozen-lockfile`을 실행한다.
 2. 처음 설정하는 로컬에서는 루트에서 `.env.example`을 `.env`로 복사하고(PowerShell 최초 설정 예시 `if (!(Test-Path .env)) { Copy-Item .env.example .env }`) `DB_PASSWORD`, `ISSUER_DB_PASSWORD`, `BROKER_DB_PASSWORD`, `MTS_DB_PASSWORD`, `MIGRATION_DB_PASSWORD`에 각각 로컬 비밀번호를 입력한다. DB만 구축할 때는 JWT·Sepolia 설정을 비워 둘 수 있다. 기존 볼륨에는 초기 생성 시점의 DB 이름·계정·비밀번호를 사용한다. 설정을 공유할 때는 변수 이름만 전달한다.
-3. 기존 DB가 있는 PC에서 처음부터 재현하려면 별도 작업 폴더의 새 `.env`에 아래 값을 설정한다. 기존 `DB_NAME`, `DB_PORT` 줄은 교체한다. 이 PC에서 사용한 적 없는 Compose 프로젝트명과 빈 포트를 선택한다. 예시에서 생성되는 볼륨은 `won92-guide-check_postgres-data`다. 신규 설치만 필요한 팀원은 기본값을 사용해도 된다.
+3. 기존 DB가 있는 PC에서 처음부터 재현하려면 별도 작업 폴더의 새 `.env`에 아래 값을 설정한다. 기존 `DB_NAME`, `DB_PORT` 줄은 교체한다. 이 PC에서 사용한 적 없는 Compose 프로젝트명과 빈 포트를 선택한다. 예시에서 생성되는 볼륨은 `won93-bigint-check_postgres-data`다. 신규 설치만 필요한 팀원은 기본값을 사용해도 된다.
 
    ```dotenv
-   COMPOSE_PROJECT_NAME=won92-guide-check
-   DB_NAME=won92_guide
-   DB_PORT=55492
+   COMPOSE_PROJECT_NAME=won93-bigint-check
+   DB_NAME=won93_guide
+   DB_PORT=55493
    ```
 
-4. 저장소 루트에서 아래 명령을 실행한다. 빈 DB의 첫 `db:info`에는 SQL 14개가 Pending, 마지막에는 14개가 Success로 표시된다.
+4. 저장소 루트에서 아래 명령을 실행한다. 빈 DB의 첫 `db:info`에는 SQL 15개가 Pending, 마지막에는 15개가 Success로 표시된다.
 
 ```sh
 pnpm infra:up
@@ -26,19 +28,19 @@ pnpm db:validate
 pnpm db:info
 ```
 
-처음에는 기존 인증 SQL부터 순서대로 실행한다. 기존 환경은 미적용 버전부터 시작한다. 최종 버전은 `20261201133256`이며 이슈 #92 기준 이력은 14개다. `pnpm db:migrate` 재실행 결과가 `No migration necessary`인지 확인한다. 종료는 `pnpm infra:down`을 사용한다.
+처음에는 기존 인증 SQL부터 순서대로 실행한다. 기존 환경은 미적용 버전부터 시작한다. 최종 버전은 `20261201133256`이며 이슈 #92 기준 이력은 15개다. `pnpm db:migrate` 재실행 결과가 `No migration necessary`인지 확인한다. 종료는 `pnpm infra:down`을 사용한다.
 
 ## 적용 순서
 
-기존 `V20261130070311`이 `issuer.users`를 만들고 `V20261201035127`이 `broker.users`를 만든다. 두 테이블의 PK와 기존 인증 값을 그대로 사용한다. Broker의 `created_at`은 업그레이드 전 직원에게 NULL, 이후 신규 직원에게 현재 시각을 기본값으로 적용한다.
+기존 `V20261130070311`이 `issuer.users`를 만들고 `V20261201035127`이 `broker.users`를 만든다. dev의 V20261201081756이 만든 mts.users와 mts.investors 및 bigint 회원 키도 재사용한다. Broker의 `created_at`은 업그레이드 전 직원에게 NULL, 이후 신규 직원에게 현재 시각을 기본값으로 적용한다.
 
 | 순서 | Flyway 버전 | 소유 데이터 |
 |---|---|---|
-| 1 | [20261201133240](flyway/sql/V20261201133240__extend_service_accounts.sql) | 서비스 계정·세션 |
+| 1 | [20261201133239](flyway/sql/V20261201133239__extend_service_accounts.sql) | 서비스 계정·세션 |
 | 2 | [20261201133242](flyway/sql/V20261201133242__create_service_integration_tables.sql) | 서비스별 멱등 요청·메시지 |
 | 3 | [20261201133243](flyway/sql/V20261201133243__create_issuer_companies_and_projects.sql) | Issuer 기업·사업·원본 서류·실적 |
 | 4 | [20261201133245](flyway/sql/V20261201133245__create_broker_reviews_and_offerings.sql) | Broker 심사·공모·종목 |
-| 5 | [20261201133246](flyway/sql/V20261201133246__create_broker_investors_and_accounts.sql) | 투자자·증권계좌·검증·주소 |
+| 5 | [20261201133247](flyway/sql/V20261201133247__create_broker_investors_and_accounts.sql) | 투자자·증권계좌·검증·주소 |
 | 6 | [20261201133248](flyway/sql/V20261201133248__create_broker_chain_operations.sql) | 체인 작업·단계·시도·이벤트·커서 |
 | 7 | [20261201133249](flyway/sql/V20261201133249__create_broker_contracts_and_identity.sql) | 컨트랙트·권한·Identity·Claim·거래 제한 |
 | 8 | [20261201133250](flyway/sql/V20261201133250__create_broker_subscriptions_and_issuance.sql) | 청약·배정·납입·대사·전자등록·최초 발행·Owner 승인 |
@@ -55,7 +57,7 @@ pnpm db:info
 |---|---|---|
 | Issuer | issuer, corp, investment, common | issuer 소유 기업·서류·사업·사용자·세션·연동 |
 | Broker | broker, corp, investment, ledger, common | broker 소유 업무·장부·블록체인 연동 |
-| MTS | mts, investment, common | mts 사용자·세션·멱등 요청·발송 이벤트 |
+| MTS | mts, investment, common | mts 사용자·투자자 프로필·세션·멱등 요청·발송 이벤트 |
 | Flyway | issuer, broker, mts, corp, investment, ledger, common, flyway_history | 관리 스키마 소유자. 로컬 진단과 마이그레이션에 사용 |
 
 공유 스키마의 USAGE는 개별 객체 권한과 별도다. #92의 업무 테이블은 서비스 전용 스키마에 배치한다. 소유 서비스에 SELECT·INSERT와 명세상 변경이 필요한 테이블의 UPDATE만 부여한다. 확정 원장, 고정 스냅샷, 명세 행, 취소·대사 조치 이력은 추가 기재 방식이다. 새 UUID PK는 시퀀스를 사용하지 않는다. 기존 IDENTITY PK는 앱의 정상 INSERT로 발급된다. 각 파일의 마지막 GRANT가 테이블별 권한의 기준이다.
@@ -120,23 +122,24 @@ pnpm db:demo:local
 | 조회 | 기대 결과 |
 |---|---|
 | Broker 공모·종목 | `LOCAL-DEMO-92`, 종목 `PREPARING`, 공모 `DRAFT`, 목표 10,000좌, 단가 10,000원 |
-| Broker 증권계좌 | 기관 `LOCAL-DEMO-92`, 계좌 `PENDING`, 연결된 MTS 회원 ID 끝자리 `000003` |
+| Broker 증권계좌 | 기관 `LOCAL-DEMO-92`, 계좌 `PENDING`, 연결된 MTS 회원 ID가 MTS 조회 결과의 bigint ID와 일치 |
 | Issuer 사용자·기업·사업 | `demo92_issuer`, WattON 데모, WattON Biz 1.0 |
 | MTS 회원 | 위 계좌와 같은 회원 ID, `demo92_investor`, `INVESTOR`, `ACTIVE` |
 
 `pnpm db:demo:local`을 다시 실행하면 각 INSERT의 추가 건수는 0이고 같은 네 행을 조회한다. 첫 조회에서 행이 없다는 오류가 나면 `db:seed:local`을 실행한다. 서비스별로 커밋하므로 중간에 연결 오류가 나면 해당 계정 설정을 고친 뒤 데모 명령을 재실행한다. 로그인 실습은 [현재 구현된 인증 API](specs/02_API_SPEC.md#현재-구현된-인증-api)를 따른다. 검증 후 **같은 폴더**에서 `pnpm infra:down`을 실행해 해당 환경을 종료한다.
 
-## #92 최초 구축 검증 결과
+## #92 최초 구축 및 dev 업그레이드 검증 결과
 
-2026-12-01에 별도 저장소 복사본과 새 Docker 볼륨에서 위 절차를 실행했다. `.env.example`에서 만든 로컬 설정과 Docker 안의 클라이언트를 사용했다.
+2026-12-02에 빈 DB와 #91까지 적용한 dev DB를 각각 새 Docker 볼륨에 구성했다. `.env.example`에서 만든 로컬 설정과 Docker 안의 클라이언트를 사용했다.
 
 | 항목 | 실측 |
 |---|---|
-| 환경·설치 | `check-env` 5개 항목 통과, `install --frozen-lockfile` 성공 |
-| 빈 DB 마이그레이션 | 14개 적용·검증 성공, 마지막 버전 `20261201133256`. 재실행 시 추가 적용 0건 |
-| 테이블 | Broker 65개, Issuer 12개, MTS 4개. Flyway 이력 1개 별도 |
-| 로컬 시드 | 직원 1행 및 업무 데모 12행(Broker 7, Issuer 4, MTS 1) 추가. 서비스별 조회 결과는 위 표와 일치 |
-| 데모 재실행 | 업무 데모 12개 INSERT 모두 추가 0행, 조회 결과 동일 |
+| 개발 환경 | `check-env` 5개 항목 통과 |
+| 빈 DB 마이그레이션 | 15개 적용·검증 성공, 마지막 버전 `20261201133256`. 재실행 시 추가 적용 0건 |
+| dev DB 증분 적용 | 기존 3개 버전에 신규 12개 적용. 기존 MTS 회원과 투자자 프로필의 모든 컬럼 및 연결 보존 |
+| 테이블 | Broker 65개, Issuer 12개, MTS 5개. Flyway 이력 1개 별도 |
+| 로컬 시드 | 직원 1행 및 업무 데모 13행(Broker 7, Issuer 4, MTS 2) 추가. 서비스별 조회 결과는 위 표와 일치 |
+| 데모 재실행 | 업무 데모 13개 INSERT 모두 추가 0행, 조회 결과 동일 |
 
 ## 변경과 오류 대응
 

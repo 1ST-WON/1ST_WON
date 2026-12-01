@@ -1,6 +1,6 @@
 # 오류 코드
 
-## 현재 실행 중인 Issuer·Broker 인증 API
+## 현재 실행 중인 Issuer·Broker·MTS 인증 API
 
 로컬 JWT 인증의 오류 응답은 아래 구현 기준을 따른다. 같은 코드라도 v2 세션 설계에서 뜻이 달라지는 항목이 있다.
 
@@ -9,14 +9,15 @@
 | COMMON-001 | 400 | 입력값 오류 |
 | COMMON-002 | 415 | 지원하지 않는 요청 형식 |
 | COMMON-003 | 403 | 접근 권한 부족 |
+| COMMON-999 | 500 | 내부 오류 |
 | AUTH-001 | 401 | 로그인 실패 |
 | AUTH-002 | 403 | 비활성 계정 |
 | AUTH-003 | 401 | 인증 필요 |
 | AUTH-004 | 401 | 유효하지 않은 토큰 |
 | AUTH-005 | 401 | 만료된 토큰 |
-| AUTH-006 | 409 | Issuer 로그인 ID 중복 |
+| AUTH-006 | 409 | 로그인 ID 중복 |
 
-[공통 오류](../../backend/common/src/main/java/com/woncoin/common/exception/CommonErrorCode.java) · [인증 오류](../../backend/common/src/main/java/com/woncoin/common/security/AuthErrorCode.java) · [Issuer 가입 오류](../../backend/issuer/src/main/java/com/woncoin/issuer/auth/exception/IssuerAuthErrorCode.java)
+[공통 오류](../../backend/common/src/main/java/com/woncoin/common/exception/CommonErrorCode.java) · [인증 오류](../../backend/common/src/main/java/com/woncoin/common/security/AuthErrorCode.java)
 
 ## v2 업무·세션 API 설계
 

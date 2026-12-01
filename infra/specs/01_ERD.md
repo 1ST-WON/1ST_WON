@@ -1,6 +1,6 @@
 # ERD 및 서비스 소유권
 
-첨부 v2의 78개 논리 엔터티에서 nonce 예약·할당 엔터티 2개를 제외했다. 서비스별 통합 메시지와 멱등성 기록을 각 소유 스키마에 배치하여 76개 논리 엔터티를 81개 업무 테이블로 구현했다.
+첨부 v2의 78개 논리 엔터티에서 nonce 예약·할당 엔터티 2개를 제외했다. 서비스별 통합 메시지와 멱등성 기록을 각 소유 스키마에 배치하여 76개 논리 엔터티를 82개 업무 테이블로 구현했다.
 
 ## 서비스 간 논리 참조
 
@@ -37,6 +37,13 @@ Owner 1명당 Operator 1명이며 Broker 업무 서명에는 단일 Operator 계
 |---|---|
 | `broker.users` | 독립 테이블 또는 외부 논리 참조 |
 
+### create_mts_users_investors
+
+| 자식 테이블 | FK → 부모 |
+|---|---|
+| `mts.users` | 독립 테이블 |
+| `mts.investors` | `(user_id) → mts.users(id)` |
+
 ### extend_service_accounts
 
 | 자식 테이블 | FK → 부모 |
@@ -44,7 +51,6 @@ Owner 1명당 Operator 1명이며 Broker 업무 서명에는 단일 Operator 계
 | `broker.sessions` | `(user_id) → broker.users(id)` |
 | `issuer.sessions` | `(user_id) → issuer.users(id)` |
 | `mts.sessions` | `(user_id) → mts.users(id)` |
-| `mts.users` | 독립 테이블 또는 외부 논리 참조 |
 
 ### create_service_integration_tables
 

@@ -1,10 +1,10 @@
 # 상태코드와 전이
 
-#92에서 DB에 사용하는 업무 상태와 첨부 v2의 API 표시용 상태다. 기존 Issuer·Broker 사용자의 상태는 ACTIVE와 INACTIVE다. MTS 사용자에는 SUSPENDED도 허용한다.
+#92에서 DB에 사용하는 업무 상태와 첨부 v2의 API 표시용 상태다. 세 서비스의 인증 계정과 MTS 투자자 프로필은 ACTIVE와 INACTIVE를 사용한다.
 
 | 대상 | 허용값 |
 |---|---|
-| `MTS_USER` | ACTIVE, INACTIVE, SUSPENDED |
+| `MTS_USER / MTS_INVESTOR` | ACTIVE, INACTIVE |
 | `SESSION` | ACTIVE, REVOKED, EXPIRED |
 | `COMPANY` | PENDING, APPROVED, REJECTED |
 | `PROJECT` | DRAFT, SUBMITTED, UNDER_REVIEW, SUPPLEMENT_REQUIRED, APPROVED, REJECTED, IN_PROGRESS, COMPLETED |
