@@ -11,4 +11,9 @@ public class BusinessException extends RuntimeException {
     super(errorCode.getCode());
     this.errorCode = errorCode;
   }
+
+  public BusinessException(ErrorCode errorCode, Throwable cause) {
+    super(errorCode.getCode(), cause);
+    this.errorCode = errorCode;
+  }
 }

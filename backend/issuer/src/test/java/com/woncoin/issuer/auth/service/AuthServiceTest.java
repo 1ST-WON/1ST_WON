@@ -12,6 +12,8 @@ import static org.mockito.Mockito.never;
 
 import com.woncoin.issuer.auth.dto.LoginRequest;
 import com.woncoin.issuer.auth.dto.LoginResponse;
+import com.woncoin.issuer.auth.dto.RegisterRequest;
+import com.woncoin.issuer.auth.dto.RegisterResponse;
 import com.woncoin.issuer.auth.entity.User;
 import com.woncoin.issuer.auth.entity.UserRole;
 import com.woncoin.issuer.auth.entity.UserStatus;
@@ -20,13 +22,17 @@ import com.woncoin.issuer.auth.repository.UserRepository;
 import com.woncoin.issuer.global.exception.BusinessException;
 import com.woncoin.issuer.global.security.IssuedToken;
 import com.woncoin.issuer.global.security.JwtTokenProvider;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.util.Optional;
+import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
@@ -184,6 +190,82 @@ class AuthServiceTest {
 
     // then
     assertErrorCode(thrown, AuthErrorCode.LOGIN_FAILED);
+  }
+
+  @Test
+  void 회원가입하면_USER_ACTIVE와_BCrypt_해시로_저장하고_userId와_loginId를_돌려준다() {
+    // given
+    given(userRepository.existsByLoginId(LOGIN_ID)).willReturn(false);
+    given(passwordEncoder.encode(PASSWORD)).willReturn(HASH);
+    given(userRepository.saveAndFlush(any(User.class))).willReturn(user(UserStatus.ACTIVE, HASH));
+
+    // when
+    RegisterResponse response = authService.register(new RegisterRequest(LOGIN_ID, PASSWORD));
+
+    // then
+    ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
+    then(userRepository).should().saveAndFlush(saved.capture());
+    assertThat(saved.getValue().getId()).isNull();
+    assertThat(saved.getValue().getLoginId()).isEqualTo(LOGIN_ID);
+    assertThat(saved.getValue().getRole()).isEqualTo(UserRole.USER);
+    assertThat(saved.getValue().getStatus()).isEqualTo(UserStatus.ACTIVE);
+    assertThat(saved.getValue().getPasswordHash()).isEqualTo(HASH);
+    assertThat(response).isEqualTo(new RegisterResponse(1L, LOGIN_ID));
+  }
+
+  @Test
+  void 이미_있는_loginId로_회원가입하면_AUTH_006이고_해시도_저장도_하지_않는다() {
+    // given
+    given(userRepository.existsByLoginId(LOGIN_ID)).willReturn(true);
+
+    // when
+    Throwable thrown =
+        catchThrowable(() -> authService.register(new RegisterRequest(LOGIN_ID, PASSWORD)));
+
+    // then
+    assertErrorCode(thrown, AuthErrorCode.DUPLICATE_LOGIN_ID);
+    then(passwordEncoder).should(never()).encode(any());
+    then(userRepository).should(never()).saveAndFlush(any());
+  }
+
+  @Test
+  void 미리_조회는_통과했지만_저장에서_loginId_UNIQUE_위반이면_AUTH_006이다() {
+    // given
+    DataIntegrityViolationException violation = constraintViolation("uk_users_login_id");
+    given(userRepository.existsByLoginId(LOGIN_ID)).willReturn(false);
+    given(passwordEncoder.encode(PASSWORD)).willReturn(HASH);
+    given(userRepository.saveAndFlush(any(User.class))).willThrow(violation);
+
+    // when
+    Throwable thrown =
+        catchThrowable(() -> authService.register(new RegisterRequest(LOGIN_ID, PASSWORD)));
+
+    // then
+    assertErrorCode(thrown, AuthErrorCode.DUPLICATE_LOGIN_ID);
+    assertThat(thrown).hasCause(violation);
+  }
+
+  @Test
+  void 저장에서_loginId_UNIQUE가_아닌_제약_위반이면_변환하지_않고_그대로_던진다() {
+    // given
+    DataIntegrityViolationException violation = constraintViolation("ck_users_role");
+    given(userRepository.existsByLoginId(LOGIN_ID)).willReturn(false);
+    given(passwordEncoder.encode(PASSWORD)).willReturn(HASH);
+    given(userRepository.saveAndFlush(any(User.class))).willThrow(violation);
+
+    // when
+    Throwable thrown =
+        catchThrowable(() -> authService.register(new RegisterRequest(LOGIN_ID, PASSWORD)));
+
+    // then
+    assertThat(thrown).isSameAs(violation);
+  }
+
+  private static DataIntegrityViolationException constraintViolation(String constraintName) {
+    return new DataIntegrityViolationException(
+        "constraint violation",
+        new ConstraintViolationException(
+            "constraint violation", new SQLException("violation", "23505"), constraintName));
   }
 
   private static User user(UserStatus status, String passwordHash) {

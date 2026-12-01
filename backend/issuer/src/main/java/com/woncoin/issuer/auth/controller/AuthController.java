@@ -2,6 +2,8 @@ package com.woncoin.issuer.auth.controller;
 
 import com.woncoin.issuer.auth.dto.LoginRequest;
 import com.woncoin.issuer.auth.dto.LoginResponse;
+import com.woncoin.issuer.auth.dto.RegisterRequest;
+import com.woncoin.issuer.auth.dto.RegisterResponse;
 import com.woncoin.issuer.auth.service.AuthService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -22,6 +24,12 @@ public class AuthController {
   @PostMapping("/login")
   public LoginResponse login(@Valid @RequestBody LoginRequest request) {
     return authService.login(request);
+  }
+
+  @PostMapping("/register")
+  @ResponseStatus(HttpStatus.CREATED)
+  public RegisterResponse register(@Valid @RequestBody RegisterRequest request) {
+    return authService.register(request);
   }
 
   // ADR-89: 서버에 토큰 상태가 없어 무효화할 대상이 없다. 클라이언트가 토큰을 버린다.
