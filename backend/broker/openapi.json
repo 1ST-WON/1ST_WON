@@ -6186,9 +6186,9 @@
         "x-api-id": "API-113",
         "x-priority": "하",
         "x-requirements": "SEC001",
-        "description": "검증·처리: 서비스별 계정만 인증; 비밀번호 해시 검증; 토큰 서비스 구분; 세션 정책 후속 확정\n인증·접근: 인증 전: broker.users의 login_id 및 password_hash 검증; 활성 계정만\n참조 테이블: broker.users",
+        "description": "검증·처리: broker.users의 login_id와 password_hash(BCrypt)를 검증하고 status=ACTIVE 계정만 토큰을 발급한다 (ADR-89)\n토큰: JWT(HS256) access token만 발급한다. 만료 1시간, refresh 없음. 클레임 sub=userId, aud=broker, role(STAFF)\n실패: 없는 아이디·비밀번호 불일치·비밀번호 미설정 계정은 모두 AUTH-001. 비활성 계정은 비밀번호가 맞을 때만 AUTH-002\n인증·접근: 공개 API(인증 없음). Authorization 헤더가 있어도 검증하지 않는다. Idempotency-Key 대상 아님\n참조 테이블: broker.users",
         "responses": {
-          "201": {
+          "200": {
             "description": "OK",
             "content": {
               "application/json": {
@@ -6196,11 +6196,13 @@
                   "type": "object",
                   "properties": {
                     "accessToken": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "JWT access token (HS256)"
                     },
                     "expiresAt": {
                       "type": "string",
-                      "format": "date-time"
+                      "format": "date-time",
+                      "description": "만료 시각. ISO 8601 UTC, 발급 1시간 뒤"
                     }
                   },
                   "required": [
@@ -6211,17 +6213,45 @@
               }
             }
           },
+          "400": {
+            "description": "COMMON-001 입력값 검증 실패 (필드 누락·빈 값·길이 초과·JSON 형식 오류)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
           "401": {
-            "$ref": "#/components/responses/Unauthorized"
+            "description": "AUTH-001 아이디 또는 비밀번호 불일치 (없는 아이디, 비밀번호 미설정 계정 포함). WWW-Authenticate: Bearer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           },
           "403": {
-            "$ref": "#/components/responses/Forbidden"
+            "description": "AUTH-002 비활성 계정 (비밀번호가 맞을 때만)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
+          "415": {
+            "description": "COMMON-002 Content-Type이 application/json이 아님",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -6232,11 +6262,16 @@
                 "type": "object",
                 "properties": {
                   "loginId": {
-                    "type": "integer",
-                    "format": "int64"
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 20,
+                    "description": "공백만 있는 값은 허용하지 않는다"
                   },
                   "password": {
-                    "type": "string"
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "description": "공백만 있는 값은 허용하지 않는다"
                   }
                 },
                 "required": [
@@ -6247,11 +6282,7 @@
             }
           }
         },
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/IdempotencyKey"
-          }
-        ]
+        "security": []
       }
     },
     "/api/v1/broker/auth/logout": {
@@ -6264,29 +6295,22 @@
         "x-api-id": "API-114",
         "x-priority": "하",
         "x-requirements": "SEC001",
-        "description": "검증·처리: 해당 서비스의 토큰/세션 무효화; 저장·폐기 방식 후속 확정\n인증·접근: broker.users에 연결된 인증 세션\n참조 테이블: broker.users; 세션 저장 방식 미확정\n응답 메모: 204",
+        "description": "검증·처리: 서버에 토큰 상태가 없어 무효화하지 않는다 (ADR-89). 클라이언트가 토큰을 버린다. 발급된 토큰은 만료 전까지 유효하다\n인증·접근: aud=broker 토큰 필요. Idempotency-Key 대상 아님\n참조 테이블: 없음",
         "responses": {
           "204": {
             "description": "No Content"
           },
           "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
+            "description": "AUTH-003 토큰 없음, AUTH-004 서명·형식·aud·클레임 오류, AUTH-005 토큰 만료. WWW-Authenticate: Bearer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           }
-        },
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/IdempotencyKey"
-          }
-        ]
+        }
       }
     },
     "/api/v1/broker/company-registrations": {
