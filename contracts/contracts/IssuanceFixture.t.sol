@@ -94,8 +94,6 @@ abstract contract IssuanceFixture {
     token = Token(factory.getToken("test"));
     issuance = new InitialIssuance(token, OPERATOR);
     token.addAgent(address(issuance));
-    VM.prank(address(issuance));
-    token.unpause();
     for (uint256 i = 1; i <= 4; ++i) {
       wallets.push(address(uint160(i + 1000)));
       amounts.push(2500);
@@ -125,6 +123,11 @@ abstract contract IssuanceFixture {
   function _approve(uint256 total) internal returns (bytes32 digest) {
     digest = keccak256(abi.encode(token, total, wallets, amounts));
     issuance.approveAllocation(digest, total);
+  }
+
+  function _unpauseForIssuance() internal {
+    VM.prank(OPERATOR);
+    issuance.unpauseForIssuance();
   }
 
   function _issue(bytes32 key) internal {

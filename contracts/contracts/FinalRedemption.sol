@@ -34,6 +34,13 @@ contract FinalRedemption {
     operator = redemptionOperator;
   }
 
+  /// @notice Stops regular token transfers before final redemption.
+  function pauseTransfers() external {
+    if (msg.sender != operator || msg.sender == Ownable(address(token)).owner())
+      revert Unauthorized();
+    token.pause();
+  }
+
   /// @notice Records the Owner's final settlement approval.
   /// @param digest Hash of abi.encode(token, total, holders, amounts), with holders sorted by address.
   /// @param total Entire outstanding supply in whole units.

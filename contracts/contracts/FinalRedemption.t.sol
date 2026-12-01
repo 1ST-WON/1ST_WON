@@ -2,7 +2,9 @@
 pragma solidity 0.8.17;
 
 import {IssuanceFixture} from "./IssuanceFixture.t.sol";
+import {InitialIssuance} from "./InitialIssuance.sol";
 import {FinalRedemption} from "./FinalRedemption.sol";
+import {TradeSettlement} from "./TradeSettlement.sol";
 
 interface BurnTestVm {
   /// @notice Makes an exact downstream call fail until the mock is cleared.
@@ -17,6 +19,7 @@ interface BurnTestVm {
 
 contract FinalRedemptionTest is IssuanceFixture {
   FinalRedemption private redemption;
+  TradeSettlement private settlement;
   bytes32 private constant FINAL_KEY = bytes32(uint256(75));
   event RedemptionCompleted(
     bytes32 indexed workKey,
@@ -34,19 +37,28 @@ contract FinalRedemptionTest is IssuanceFixture {
     }
     for (uint256 i; i < wallets.length; ++i) _register(wallets[i], true);
     _approve(wallets.length * 2500);
+    _unpauseForIssuance();
     _issue(WORK);
     redemption = new FinalRedemption(token, OPERATOR);
     token.addAgent(address(redemption));
+    settlement = new TradeSettlement(token, OPERATOR);
   }
 
   function _pause() private {
-    VM.prank(address(issuance));
-    token.pause();
+    VM.prank(OPERATOR);
+    redemption.pauseTransfers();
   }
 
-  function _move(uint256 from, uint256 to, uint256 quantity) private {
+  function _move(
+    bytes32 workKey,
+    uint256 from,
+    uint256 to,
+    uint256 quantity
+  ) private {
     VM.prank(wallets[from]);
-    require(token.transfer(wallets[to], quantity));
+    require(token.approve(address(settlement), quantity));
+    VM.prank(OPERATOR);
+    settlement.settle(workKey, wallets[from], wallets[to], quantity);
     amounts[from] -= quantity;
     amounts[to] += quantity;
   }
@@ -84,6 +96,9 @@ contract FinalRedemptionTest is IssuanceFixture {
   function testSingleBurnAndReplay() public {
     _prepare(true);
     _expectComplete();
+    VM.expectRevert(InitialIssuance.AlreadyIssued.selector);
+    _unpauseForIssuance();
+    assert(token.paused());
     VM.expectRevert(FinalRedemption.AlreadyRedeemed.selector);
     _redeem(FINAL_KEY);
     VM.expectRevert(FinalRedemption.AlreadyRedeemed.selector);
@@ -93,17 +108,49 @@ contract FinalRedemptionTest is IssuanceFixture {
   /// @notice Redeems the ledger after the representative three-unit transfer.
   function testBatchAfterTransfer() public {
     _prepare(false);
-    _move(0, 1, 3);
+    _move(bytes32(uint256(1)), 0, 1, 3);
     _expectComplete();
   }
 
   /// @notice Redeems the reconciled multi-investor settlement balances.
   function testMultilateralSettlement() public {
     _prepare(false);
-    _move(0, 1, 150);
-    _move(0, 2, 100);
-    _move(3, 2, 50);
+    bytes32 first = bytes32(uint256(1));
+    _move(first, 0, 1, 150);
+    _move(bytes32(uint256(2)), 0, 2, 100);
+    _move(bytes32(uint256(3)), 3, 2, 50);
+    VM.prank(OPERATOR);
+    VM.expectRevert(TradeSettlement.AlreadySettled.selector);
+    settlement.settle(first, wallets[0], wallets[1], 150);
     _expectComplete();
+  }
+
+  /// @notice Requires the operator and Token Agent permissions to stop transfers.
+  function testPauseTransfersPermissions() public {
+    _prepare(false);
+    VM.expectRevert(FinalRedemption.Unauthorized.selector);
+    redemption.pauseTransfers();
+    VM.prank(wallets[0]);
+    VM.expectRevert(FinalRedemption.Unauthorized.selector);
+    redemption.pauseTransfers();
+    token.removeAgent(address(redemption));
+    VM.expectRevert(bytes("AgentRole: caller does not have the Agent role"));
+    _pause();
+    require(!token.paused());
+    token.addAgent(address(redemption));
+    _pause();
+    require(token.paused());
+
+    VM.prank(wallets[0]);
+    require(token.approve(address(settlement), 3));
+    bytes32 workKey = bytes32(uint256(1));
+    VM.prank(OPERATOR);
+    VM.expectRevert(TradeSettlement.TokenPaused.selector);
+    settlement.settle(workKey, wallets[0], wallets[1], 3);
+    require(!settlement.settledWorkKeys(workKey));
+    require(
+      token.balanceOf(wallets[0]) == 2500 && token.balanceOf(wallets[1]) == 2500
+    );
   }
 
   /// @notice Rejects unauthorized roles, missing agent permission and active transfers.

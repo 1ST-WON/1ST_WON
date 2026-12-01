@@ -18,6 +18,7 @@ contract InitialIssuanceTest is IssuanceFixture {
   function testBatchIssuesExactlyOnce() public {
     for (uint256 i; i < wallets.length; ++i) _register(wallets[i], true);
     bytes32 digest = _approve(10000);
+    _unpauseForIssuance();
     VM.expectEmit(true, true, false, true, address(issuance));
     emit AllocationIssued(WORK, digest, 10000);
     _issue(WORK);
@@ -38,6 +39,7 @@ contract InitialIssuanceTest is IssuanceFixture {
     }
     _register(wallets[0], true);
     _approve(2500);
+    _unpauseForIssuance();
     _issue(WORK);
     require(token.balanceOf(wallets[0]) == 2500 && token.totalSupply() == 2500);
   }
@@ -45,6 +47,7 @@ contract InitialIssuanceTest is IssuanceFixture {
   /// @notice Rejects changes to approved totals, individual amounts or recipients.
   function testRejectsModifiedAllocation() public {
     _approve(10000);
+    _unpauseForIssuance();
     amounts[0] = 2499;
     VM.expectRevert(InitialIssuance.InvalidAllocation.selector);
     _issue(WORK);
@@ -69,21 +72,43 @@ contract InitialIssuanceTest is IssuanceFixture {
     _approve(10000);
     VM.expectRevert(InitialIssuance.Unauthorized.selector);
     issuance.issue(WORK, wallets, amounts);
-    VM.prank(address(issuance));
-    token.pause();
     VM.expectRevert(InitialIssuance.TokenPaused.selector);
     _issue(WORK);
-    VM.prank(address(issuance));
-    token.unpause();
+    _unpauseForIssuance();
     token.removeAgent(address(issuance));
     VM.expectRevert(bytes("AgentRole: caller does not have the Agent role"));
     _issue(WORK);
+  }
+
+  /// @notice Checks approval, caller and agent permissions, and repeated unpause.
+  function testUnpauseForIssuance() public {
+    assert(token.paused());
+    VM.expectRevert(InitialIssuance.InvalidAllocation.selector);
+    _unpauseForIssuance();
+    _approve(10000);
+    VM.expectRevert(InitialIssuance.Unauthorized.selector);
+    issuance.unpauseForIssuance();
+    VM.prank(wallets[0]);
+    VM.expectRevert(InitialIssuance.Unauthorized.selector);
+    issuance.unpauseForIssuance();
+    token.removeAgent(address(issuance));
+    VM.expectRevert(bytes("AgentRole: caller does not have the Agent role"));
+    _unpauseForIssuance();
+    assert(token.paused());
+    token.addAgent(address(issuance));
+
+    _unpauseForIssuance();
+    assert(!token.paused());
+    assert(token.totalSupply() == 0 && issuance.issuedWorkKey() == bytes32(0));
+    VM.expectRevert(bytes("Pausable: not paused"));
+    _unpauseForIssuance();
   }
 
   /// @notice Checks atomic rollback and retry after identity verification.
   function testBatchRollbackAndRetry() public {
     for (uint256 i; i < 3; ++i) _register(wallets[i], true);
     _approve(10000);
+    _unpauseForIssuance();
     VM.expectRevert(bytes("Identity is not verified."));
     _issue(WORK);
     Identity last = _register(wallets[3], false);
