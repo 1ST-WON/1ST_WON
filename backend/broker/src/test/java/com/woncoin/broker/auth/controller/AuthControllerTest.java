@@ -1,6 +1,6 @@
 package com.woncoin.broker.auth.controller;
 
-import static com.woncoin.broker.global.exception.ProblemExpectations.expectProblem;
+import static com.woncoin.common.exception.ProblemExpectations.expectProblem;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
@@ -14,11 +14,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.woncoin.broker.auth.dto.LoginRequest;
 import com.woncoin.broker.auth.dto.LoginResponse;
-import com.woncoin.broker.auth.exception.AuthErrorCode;
 import com.woncoin.broker.auth.service.AuthService;
-import com.woncoin.broker.global.exception.BusinessException;
 import com.woncoin.broker.global.security.SecurityTestConfig;
 import com.woncoin.broker.global.security.TestTokens;
+import com.woncoin.common.exception.BusinessException;
+import com.woncoin.common.security.AuthErrorCode;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.stream.Stream;

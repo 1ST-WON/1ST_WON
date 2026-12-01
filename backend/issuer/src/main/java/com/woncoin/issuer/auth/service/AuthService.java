@@ -1,5 +1,9 @@
 package com.woncoin.issuer.auth.service;
 
+import com.woncoin.common.exception.BusinessException;
+import com.woncoin.common.security.AuthErrorCode;
+import com.woncoin.common.security.IssuedToken;
+import com.woncoin.common.security.JwtTokenProvider;
 import com.woncoin.issuer.auth.dto.LoginRequest;
 import com.woncoin.issuer.auth.dto.LoginResponse;
 import com.woncoin.issuer.auth.dto.RegisterRequest;
@@ -7,11 +11,8 @@ import com.woncoin.issuer.auth.dto.RegisterResponse;
 import com.woncoin.issuer.auth.entity.User;
 import com.woncoin.issuer.auth.entity.UserRole;
 import com.woncoin.issuer.auth.entity.UserStatus;
-import com.woncoin.issuer.auth.exception.AuthErrorCode;
+import com.woncoin.issuer.auth.exception.IssuerAuthErrorCode;
 import com.woncoin.issuer.auth.repository.UserRepository;
-import com.woncoin.issuer.global.exception.BusinessException;
-import com.woncoin.issuer.global.security.IssuedToken;
-import com.woncoin.issuer.global.security.JwtTokenProvider;
 import java.nio.charset.StandardCharsets;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.exception.ConstraintViolationException;
@@ -57,7 +58,7 @@ public class AuthService {
   @Transactional
   public RegisterResponse register(RegisterRequest request) {
     if (userRepository.existsByLoginId(request.loginId())) {
-      throw new BusinessException(AuthErrorCode.DUPLICATE_LOGIN_ID);
+      throw new BusinessException(IssuerAuthErrorCode.DUPLICATE_LOGIN_ID);
     }
     User user =
         User.builder()
@@ -73,7 +74,7 @@ public class AuthService {
       return new RegisterResponse(saved.getId(), saved.getLoginId());
     } catch (DataIntegrityViolationException e) {
       if (violates(e, LOGIN_ID_UNIQUE_CONSTRAINT)) {
-        throw new BusinessException(AuthErrorCode.DUPLICATE_LOGIN_ID, e);
+        throw new BusinessException(IssuerAuthErrorCode.DUPLICATE_LOGIN_ID, e);
       }
       throw e;
     }

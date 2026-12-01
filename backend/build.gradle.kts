@@ -19,7 +19,6 @@ allprojects {
 
 subprojects {
     apply(plugin = "java")
-    apply(plugin = "org.springframework.boot")
     apply(plugin = "com.diffplug.spotless")
 
     extensions.configure<JavaPluginExtension> {
@@ -55,6 +54,11 @@ subprojects {
     tasks.withType<Test>().configureEach {
         useJUnitPlatform()
     }
+}
+
+// common은 서비스 bootJar 안에 들어가는 일반 라이브러리 jar라서 Boot 플러그인과 jar 끄기는 서비스에만 둔다.
+configure(listOf(project(":issuer"), project(":broker"), project(":mts"))) {
+    apply(plugin = "org.springframework.boot")
 
     tasks.named<Jar>("jar") {
         enabled = false
@@ -66,9 +70,9 @@ tasks.wrapper {
 }
 
 tasks.named("build") {
-    dependsOn(":issuer:build", ":broker:build", ":mts:build")
+    dependsOn(":common:build", ":issuer:build", ":broker:build", ":mts:build")
 }
 
 tasks.named("clean") {
-    dependsOn(":issuer:clean", ":broker:clean", ":mts:clean")
+    dependsOn(":common:clean", ":issuer:clean", ":broker:clean", ":mts:clean")
 }

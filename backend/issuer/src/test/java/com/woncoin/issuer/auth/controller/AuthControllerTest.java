@@ -1,6 +1,6 @@
 package com.woncoin.issuer.auth.controller;
 
-import static com.woncoin.issuer.global.exception.ProblemExpectations.expectProblem;
+import static com.woncoin.common.exception.ProblemExpectations.expectProblem;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
@@ -13,13 +13,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.woncoin.common.exception.BusinessException;
+import com.woncoin.common.security.AuthErrorCode;
 import com.woncoin.issuer.auth.dto.LoginRequest;
 import com.woncoin.issuer.auth.dto.LoginResponse;
 import com.woncoin.issuer.auth.dto.RegisterRequest;
 import com.woncoin.issuer.auth.dto.RegisterResponse;
-import com.woncoin.issuer.auth.exception.AuthErrorCode;
+import com.woncoin.issuer.auth.exception.IssuerAuthErrorCode;
 import com.woncoin.issuer.auth.service.AuthService;
-import com.woncoin.issuer.global.exception.BusinessException;
 import com.woncoin.issuer.global.security.SecurityTestConfig;
 import com.woncoin.issuer.global.security.TestTokens;
 import java.time.Duration;
@@ -305,7 +306,7 @@ class AuthControllerTest {
   void 이미_사용_중인_loginId면_409_AUTH_006이고_WWW_Authenticate_헤더가_없다() throws Exception {
     // given
     given(authService.register(any()))
-        .willThrow(new BusinessException(AuthErrorCode.DUPLICATE_LOGIN_ID));
+        .willThrow(new BusinessException(IssuerAuthErrorCode.DUPLICATE_LOGIN_ID));
 
     // when
     ResultActions result = register(VALID_BODY);

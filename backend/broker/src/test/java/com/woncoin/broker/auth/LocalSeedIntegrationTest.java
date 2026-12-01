@@ -1,6 +1,6 @@
 package com.woncoin.broker.auth;
 
-import static com.woncoin.broker.global.exception.ProblemExpectations.expectProblem;
+import static com.woncoin.common.exception.ProblemExpectations.expectProblem;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;

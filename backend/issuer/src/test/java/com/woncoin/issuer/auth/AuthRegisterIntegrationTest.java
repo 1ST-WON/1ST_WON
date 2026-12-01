@@ -1,6 +1,6 @@
 package com.woncoin.issuer.auth;
 
-import static com.woncoin.issuer.global.exception.ProblemExpectations.expectProblem;
+import static com.woncoin.common.exception.ProblemExpectations.expectProblem;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.then;

@@ -4,6 +4,7 @@
 
 rootProject.name = "won-coin-backend"
 
+include("common")
 include("issuer")
 include("broker")
 include("mts")
