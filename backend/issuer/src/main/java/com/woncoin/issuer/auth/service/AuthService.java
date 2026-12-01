@@ -2,7 +2,11 @@ package com.woncoin.issuer.auth.service;
 
 import com.woncoin.issuer.auth.dto.LoginRequest;
 import com.woncoin.issuer.auth.dto.LoginResponse;
+import com.woncoin.issuer.auth.dto.RegisterRequest;
+import com.woncoin.issuer.auth.dto.RegisterResponse;
 import com.woncoin.issuer.auth.entity.User;
+import com.woncoin.issuer.auth.entity.UserRole;
+import com.woncoin.issuer.auth.entity.UserStatus;
 import com.woncoin.issuer.auth.exception.AuthErrorCode;
 import com.woncoin.issuer.auth.repository.UserRepository;
 import com.woncoin.issuer.global.exception.BusinessException;
@@ -10,6 +14,8 @@ import com.woncoin.issuer.global.security.IssuedToken;
 import com.woncoin.issuer.global.security.JwtTokenProvider;
 import java.nio.charset.StandardCharsets;
 import lombok.RequiredArgsConstructor;
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,6 +29,8 @@ public class AuthService {
       "$2a$10$Uhs8R3gK90yK6OWVay9CiujhP9mLSQT.iUTcVoNHB3/shHmikPWq.";
 
   private static final int BCRYPT_MAX_PASSWORD_BYTES = 72;
+
+  private static final String LOGIN_ID_UNIQUE_CONSTRAINT = "uk_users_login_id";
 
   private final UserRepository userRepository;
   private final PasswordEncoder passwordEncoder;
@@ -44,6 +52,40 @@ public class AuthService {
 
     IssuedToken token = jwtTokenProvider.issue(user.getId(), user.getRole().name());
     return new LoginResponse(token.value(), token.expiresAt());
+  }
+
+  @Transactional
+  public RegisterResponse register(RegisterRequest request) {
+    if (userRepository.existsByLoginId(request.loginId())) {
+      throw new BusinessException(AuthErrorCode.DUPLICATE_LOGIN_ID);
+    }
+    User user =
+        User.builder()
+            .loginId(request.loginId())
+            .role(UserRole.USER)
+            .status(UserStatus.ACTIVE)
+            .passwordHash(passwordEncoder.encode(request.password()))
+            .build();
+
+    // 미리 조회는 빠른 거절용이다. 동시 요청은 둘 다 통과할 수 있어 중복의 최종 판정은 DB UNIQUE 제약이 한다.
+    try {
+      User saved = userRepository.saveAndFlush(user);
+      return new RegisterResponse(saved.getId(), saved.getLoginId());
+    } catch (DataIntegrityViolationException e) {
+      if (violates(e, LOGIN_ID_UNIQUE_CONSTRAINT)) {
+        throw new BusinessException(AuthErrorCode.DUPLICATE_LOGIN_ID, e);
+      }
+      throw e;
+    }
+  }
+
+  private static boolean violates(DataIntegrityViolationException e, String constraintName) {
+    for (Throwable cause = e; cause != null; cause = cause.getCause()) {
+      if (cause instanceof ConstraintViolationException violation) {
+        return constraintName.equalsIgnoreCase(violation.getConstraintName());
+      }
+    }
+    return false;
   }
 
   private boolean passwordMatches(String rawPassword, String hash) {

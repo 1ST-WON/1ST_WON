@@ -15,6 +15,7 @@ import org.springframework.security.oauth2.server.resource.web.BearerTokenResolv
 import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 
 @Configuration
@@ -22,7 +23,12 @@ import org.springframework.security.web.util.matcher.RequestMatcher;
 @RequiredArgsConstructor
 public class SecurityConfig {
 
-  private static final String LOGIN_PATH = "/api/v1/issuer/auth/login";
+  private static final RequestMatcher PUBLIC_ENDPOINTS =
+      new OrRequestMatcher(
+          PathPatternRequestMatcher.withDefaults()
+              .matcher(HttpMethod.POST, "/api/v1/issuer/auth/login"),
+          PathPatternRequestMatcher.withDefaults()
+              .matcher(HttpMethod.POST, "/api/v1/issuer/auth/register"));
 
   private final SecurityErrorHandler securityErrorHandler;
 
@@ -36,7 +42,7 @@ public class SecurityConfig {
             session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(authorize ->
             authorize
-                .requestMatchers(HttpMethod.POST, LOGIN_PATH)
+                .requestMatchers(PUBLIC_ENDPOINTS)
                 .permitAll()
                 .requestMatchers("/error")
                 .permitAll()
@@ -62,11 +68,9 @@ public class SecurityConfig {
     return new BCryptPasswordEncoder();
   }
 
-  // 공개 API인 로그인은 만료·위조 토큰이 붙어 와도 토큰 검증 없이 처리해야 한다.
+  // 공개 API(로그인·회원가입)는 만료·위조 토큰이 붙어 와도 토큰 검증 없이 처리해야 한다.
   private BearerTokenResolver bearerTokenResolver() {
-    RequestMatcher login =
-        PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, LOGIN_PATH);
     DefaultBearerTokenResolver delegate = new DefaultBearerTokenResolver();
-    return request -> login.matches(request) ? null : delegate.resolve(request);
+    return request -> PUBLIC_ENDPOINTS.matches(request) ? null : delegate.resolve(request);
   }
 }
