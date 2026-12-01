@@ -47,16 +47,20 @@ contract InitialIssuance {
     emit AllocationApproved(digest, total);
   }
 
+  /// @notice Unpauses the token after allocation approval and before first issuance.
+  function unpauseForIssuance() external {
+    _requirePendingIssuance();
+    if (allocationHash == bytes32(0)) revert InvalidAllocation();
+    token.unpause();
+  }
+
   /// @notice Issues the approved allocation atomically; recipients must be in ascending address order.
   function issue(
     bytes32 workKey,
     address[] calldata recipients,
     uint256[] calldata amounts
   ) external {
-    if (msg.sender != operator || msg.sender == Ownable(address(token)).owner())
-      revert Unauthorized();
-    if (issuedWorkKey != bytes32(0) || token.totalSupply() != 0)
-      revert AlreadyIssued();
+    _requirePendingIssuance();
     if (token.paused()) revert TokenPaused();
     if (
       workKey == bytes32(0) ||
@@ -83,5 +87,12 @@ contract InitialIssuance {
     } else {
       token.batchMint(recipients, amounts);
     }
+  }
+
+  function _requirePendingIssuance() private view {
+    if (msg.sender != operator || msg.sender == Ownable(address(token)).owner())
+      revert Unauthorized();
+    if (issuedWorkKey != bytes32(0) || token.totalSupply() != 0)
+      revert AlreadyIssued();
   }
 }

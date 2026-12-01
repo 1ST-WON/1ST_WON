@@ -112,9 +112,6 @@ contract TradeSettlementTest {
     issuance = new InitialIssuance(token, OPERATOR);
     token.addAgent(address(issuance));
 
-    VM.prank(address(issuance));
-    token.unpause();
-
     _register(A, true);
     _register(B, true);
     _register(C, true);
@@ -169,6 +166,8 @@ contract TradeSettlementTest {
 
     issuance.approveAllocation(digest, TOTAL_SUPPLY);
 
+    VM.prank(OPERATOR);
+    issuance.unpauseForIssuance();
     VM.prank(OPERATOR);
     issuance.issue(ISSUE_WORK, recipients, amounts);
   }
