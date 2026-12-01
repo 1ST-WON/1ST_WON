@@ -1,4 +1,4 @@
-package com.woncoin.issuer.global.validation;
+package com.woncoin.common.validation;
 
 import static java.lang.annotation.ElementType.FIELD;
 import static java.lang.annotation.ElementType.PARAMETER;

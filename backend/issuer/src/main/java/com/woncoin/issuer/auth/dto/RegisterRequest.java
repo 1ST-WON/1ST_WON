@@ -1,6 +1,6 @@
 package com.woncoin.issuer.auth.dto;
 
-import com.woncoin.issuer.global.validation.MaxUtf8Bytes;
+import com.woncoin.common.validation.MaxUtf8Bytes;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;

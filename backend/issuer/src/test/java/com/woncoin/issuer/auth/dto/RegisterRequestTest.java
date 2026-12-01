@@ -2,7 +2,7 @@ package com.woncoin.issuer.auth.dto;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.woncoin.issuer.global.validation.MaxUtf8Bytes;
+import com.woncoin.common.validation.MaxUtf8Bytes;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;

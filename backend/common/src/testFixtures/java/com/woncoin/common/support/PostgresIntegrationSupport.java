@@ -21,9 +21,10 @@ public abstract class PostgresIntegrationSupport {
   protected static final String ISSUER_PASSWORD = "test-only-issuer-password";
   protected static final String BROKER_USER = "broker_user";
   protected static final String BROKER_PASSWORD = "test-only-broker-password";
+  protected static final String MTS_USER = "mts_user";
+  protected static final String MTS_PASSWORD = "test-only-mts-password";
 
   private static final String DB_NAME = "woncoin";
-  private static final String MTS_USER = "mts_user";
   private static final String MIGRATION_USER = "migration_user";
   private static final String MIGRATION_PASSWORD = "test-only-migration-password";
 
@@ -39,7 +40,7 @@ public abstract class PostgresIntegrationSupport {
           .withEnv("BROKER_DB_USER", BROKER_USER)
           .withEnv("BROKER_DB_PASSWORD", BROKER_PASSWORD)
           .withEnv("MTS_DB_USER", MTS_USER)
-          .withEnv("MTS_DB_PASSWORD", "test-only-mts-password")
+          .withEnv("MTS_DB_PASSWORD", MTS_PASSWORD)
           .withEnv("MIGRATION_DB_USER", MIGRATION_USER)
           .withEnv("MIGRATION_DB_PASSWORD", MIGRATION_PASSWORD)
           .withCopyFileToContainer(

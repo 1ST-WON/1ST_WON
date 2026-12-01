@@ -11,7 +11,6 @@ import com.woncoin.issuer.auth.dto.RegisterResponse;
 import com.woncoin.issuer.auth.entity.User;
 import com.woncoin.issuer.auth.entity.UserRole;
 import com.woncoin.issuer.auth.entity.UserStatus;
-import com.woncoin.issuer.auth.exception.IssuerAuthErrorCode;
 import com.woncoin.issuer.auth.repository.UserRepository;
 import java.nio.charset.StandardCharsets;
 import lombok.RequiredArgsConstructor;
@@ -58,7 +57,7 @@ public class AuthService {
   @Transactional
   public RegisterResponse register(RegisterRequest request) {
     if (userRepository.existsByLoginId(request.loginId())) {
-      throw new BusinessException(IssuerAuthErrorCode.DUPLICATE_LOGIN_ID);
+      throw new BusinessException(AuthErrorCode.DUPLICATE_LOGIN_ID);
     }
     User user =
         User.builder()
@@ -74,7 +73,7 @@ public class AuthService {
       return new RegisterResponse(saved.getId(), saved.getLoginId());
     } catch (DataIntegrityViolationException e) {
       if (violates(e, LOGIN_ID_UNIQUE_CONSTRAINT)) {
-        throw new BusinessException(IssuerAuthErrorCode.DUPLICATE_LOGIN_ID, e);
+        throw new BusinessException(AuthErrorCode.DUPLICATE_LOGIN_ID, e);
       }
       throw e;
     }

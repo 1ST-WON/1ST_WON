@@ -1,6 +1,8 @@
 package com.woncoin.issuer.auth.controller;
 
 import static com.woncoin.common.exception.ProblemExpectations.expectProblem;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
@@ -19,7 +21,6 @@ import com.woncoin.issuer.auth.dto.LoginRequest;
 import com.woncoin.issuer.auth.dto.LoginResponse;
 import com.woncoin.issuer.auth.dto.RegisterRequest;
 import com.woncoin.issuer.auth.dto.RegisterResponse;
-import com.woncoin.issuer.auth.exception.IssuerAuthErrorCode;
 import com.woncoin.issuer.auth.service.AuthService;
 import com.woncoin.issuer.global.security.SecurityTestConfig;
 import com.woncoin.issuer.global.security.TestTokens;
@@ -203,6 +204,24 @@ class AuthControllerTest {
   }
 
   @Test
+  void 처리기가_없는_예외가_나면_500_COMMON_999_공통_형식이고_예외_내용은_응답에_없다() throws Exception {
+    // given
+    given(authService.login(any()))
+        .willThrow(new IllegalStateException("SELECT password_hash FROM issuer.users"));
+
+    // when
+    ResultActions result = login(VALID_BODY);
+
+    // then
+    expectProblem(result, 500, "COMMON-999")
+        .andExpect(jsonPath("$.detail").value("일시적인 오류가 발생했습니다. 잠시 후 다시 시도하세요."))
+        .andExpect(jsonPath("$.instance").value(LOGIN_URL))
+        .andExpect(header().doesNotExist(HttpHeaders.WWW_AUTHENTICATE))
+        .andExpect(content().string(not(containsString("SELECT"))))
+        .andExpect(content().string(not(containsString("password_hash"))));
+  }
+
+  @Test
   void 인증된_로그아웃은_204이고_본문이_없다() throws Exception {
     // given
     String token = TestTokens.valid();
@@ -306,7 +325,7 @@ class AuthControllerTest {
   void 이미_사용_중인_loginId면_409_AUTH_006이고_WWW_Authenticate_헤더가_없다() throws Exception {
     // given
     given(authService.register(any()))
-        .willThrow(new BusinessException(IssuerAuthErrorCode.DUPLICATE_LOGIN_ID));
+        .willThrow(new BusinessException(AuthErrorCode.DUPLICATE_LOGIN_ID));
 
     // when
     ResultActions result = register(VALID_BODY);
