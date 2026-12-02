@@ -23,6 +23,12 @@ Owner 1명당 Operator 1명이며 Broker 업무 서명에는 단일 Operator 계
 
 ## 물리 관계
 
+| 이력 | 참조와 관계 |
+|---|---|
+| 기재별 정정 | 대사 사례의 승인 조치 → 원 권리 기재. 반영 조치 → 동일 사례의 승인 조치 및 새 권리 기재. 승인 한 건당 결과 한 건. |
+| 단계 실패·복구 | chain_operation_steps 1:N chain_operation_step_events. 수동 인계 담당자는 broker.users를 참조한다. |
+| 회차별 보류·재개 | distribution_rounds 1:N distribution_round_holds. 미해결 건은 최대 하나이며 처리 담당자는 broker.users를 참조한다. |
+
 nonce 조회나 초안 생성 실패는 거래 시도 행 없이 `broker.chain_operation_steps.failure_code`에 기록한다. 초안 생성에 성공하면 실제 nonce로 시도 행을 만들고, 서명 후 해시와 서명 시각을 함께 기록한다.
 
 증거금은 `broker.subscriptions → broker.margin_receipts → broker.margin_refunds` 순서로 연결한다. 한 수납 건에 여러 부분 환불이 가능하며 누적액은 원 수납액 이하다. 종목별 장부 버전은 `broker.securities.ledger_version`에서 발급하고, 권리 기재와 잔고에 같은 버전을 기록한다. 분배 기준 스냅샷·계좌별 명세·분배 회차는 한 트랜잭션에 저장한다.

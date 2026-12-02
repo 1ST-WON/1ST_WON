@@ -195,6 +195,13 @@ class BrokerDomainMigrationTest extends PostgresIntegrationSupport {
   }
 
   @Test
+  void 기재별_정정과_단계_이벤트와_회차별_보류_이력을_보존한다() throws Exception {
+    try (var script = getClass().getResourceAsStream("/db/policy_history.sql")) {
+      sql.execute(new String(script.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+    }
+  }
+
+  @Test
   void 배정_전에도_수납액_이내에서만_부분_환불한다() throws SQLException {
     // given
     String receipt =
