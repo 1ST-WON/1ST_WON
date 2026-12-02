@@ -9,10 +9,20 @@ public record SecurityPolicy(
     String audience,
     Set<String> allowedRoles,
     List<RequestMatcher> publicEndpoints,
-    String authenticatedPattern) {
+    String authenticatedPattern,
+    List<RequestMatcher> additionalAuthenticatedEndpoints) {
 
   public SecurityPolicy {
     allowedRoles = Set.copyOf(allowedRoles);
     publicEndpoints = List.copyOf(publicEndpoints);
+    additionalAuthenticatedEndpoints = List.copyOf(additionalAuthenticatedEndpoints);
+  }
+
+  public SecurityPolicy(
+      String audience,
+      Set<String> allowedRoles,
+      List<RequestMatcher> publicEndpoints,
+      String authenticatedPattern) {
+    this(audience, allowedRoles, publicEndpoints, authenticatedPattern, List.of());
   }
 }
