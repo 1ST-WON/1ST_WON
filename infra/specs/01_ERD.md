@@ -1,6 +1,6 @@
 # ERD 및 서비스 소유권
 
-첨부 v2의 78개 논리 엔터티에서 nonce 예약·할당 엔터티 2개를 제외했다. 서비스별 통합 메시지와 멱등성 기록을 각 소유 스키마에 배치하여 76개 논리 엔터티를 82개 업무 테이블로 구현했다.
+서비스별 통합 메시지와 멱등성 기록은 각 소유 스키마에 배치한다. MTS 계정은 기존 bigint PK를 사용한다. 기존 계정의 이름·가입 시각은 NULL을 허용하고 신규 계정의 기본 역할·상태·가입 시각은 각각 INVESTOR, ACTIVE, now()다. 계정 상태에는 INACTIVE와 SUSPENDED도 허용한다.
 
 ## 서비스 간 논리 참조
 
@@ -22,6 +22,16 @@ Owner 1명당 Operator 1명이며 Broker 업무 서명에는 단일 Operator 계
 작업 → 단계 → 시도 → 이벤트 순으로 기록한다. (체인, 거래 해시), (체인, 거래 해시, 로그 순번)별 중복을 차단한다. 같은 업무의 교체 시도에는 같은 nonce와 다른 tx hash를 기록할 수 있다. 발행과 소각은 종목당 각각 한 번이다. 현금·권리 원장은 추가 기록만 허용하고 확정 잔고에서 예약량을 초과할 수 없다. 기준일 스냅샷은 확정 블록과 장부 버전을 함께 고정한다.
 
 ## 물리 관계
+
+| 이력 | 참조와 관계 |
+|---|---|
+| 기재별 정정 | 대사 사례의 승인 조치 → 원 권리 기재. 반영 조치 → 동일 사례의 승인 조치 및 새 권리 기재. 승인 한 건당 결과 한 건. |
+| 단계 실패·복구 | chain_operation_steps 1:N chain_operation_step_events. 수동 인계 담당자는 broker.users를 참조한다. |
+| 회차별 보류·재개 | distribution_rounds 1:N distribution_round_holds. 미해결 건은 최대 하나이며 처리 담당자는 broker.users를 참조한다. |
+
+nonce 조회나 초안 생성 실패는 거래 시도 행 없이 `broker.chain_operation_steps.failure_code`에 기록한다. 초안 생성에 성공하면 실제 nonce로 시도 행을 만들고, 서명 후 해시와 서명 시각을 함께 기록한다.
+
+증거금은 `broker.subscriptions → broker.margin_receipts → broker.margin_refunds` 순서로 연결한다. 한 수납 건에 여러 부분 환불이 가능하며 누적액은 원 수납액 이하다. 종목별 장부 버전은 `broker.securities.ledger_version`에서 발급하고, 권리 기재와 잔고에 같은 버전을 기록한다. 분배 기준 스냅샷·계좌별 명세·분배 회차는 한 트랜잭션에 저장한다.
 
 아래 FK는 PostgreSQL 카탈로그에서 확인한 관계다. 복합 FK는 한 행에 표시한다.
 

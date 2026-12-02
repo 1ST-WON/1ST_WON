@@ -194,6 +194,49 @@ class BrokerDomainMigrationTest extends PostgresIntegrationSupport {
         .isEqualTo(1);
   }
 
+  @Test
+  void 기재별_정정과_단계_이벤트와_회차별_보류_이력을_보존한다() throws Exception {
+    try (var script = getClass().getResourceAsStream("/db/policy_history.sql")) {
+      sql.execute(new String(script.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+    }
+  }
+
+  @Test
+  void 배정_전에도_수납액_이내에서만_부분_환불한다() throws SQLException {
+    // given
+    String receipt =
+        scalar(
+            """
+            WITH ack AS (
+              INSERT INTO broker.disclosure_acks (account_id, offering_id, disclosure_version)
+              VALUES ('92000000-0000-4000-8000-000000000006',
+                      '92000000-0000-4000-8000-000000000009', 0)
+              RETURNING id, account_id, offering_id
+            ), subscription AS (
+              INSERT INTO broker.subscriptions
+                (account_id, offering_id, acknowledgment_id, quantity, required_margin)
+              SELECT account_id, offering_id, id, 1, 100 FROM ack RETURNING id
+            )
+            INSERT INTO broker.margin_receipts
+              (subscription_id, receipt_reference, received_amount, received_at)
+            SELECT id, 'receipt-1', 100, now() FROM subscription RETURNING id
+            """);
+    String refund =
+        "INSERT INTO broker.margin_refunds (receipt_id, refunded_at, refund_reference, amount)"
+            + " VALUES ('"
+            + receipt
+            + "', now(), ";
+    // when
+    sql.executeUpdate(refund + "'refund-1', 40)");
+    rejects(refund + "'refund-1', 40)", "23505");
+    rejects(refund + "'refund-2', 61)", "23514");
+    sql.executeUpdate(refund + "'refund-2', 60)");
+    // then
+    assertThat(
+            scalar("SELECT refunded_amount FROM broker.margin_receipts WHERE id='" + receipt + "'"))
+        .isEqualTo("100");
+  }
+
   private String scalar(String query) throws SQLException {
     try (var rows = sql.executeQuery(query)) {
       assertThat(rows.next()).isTrue();

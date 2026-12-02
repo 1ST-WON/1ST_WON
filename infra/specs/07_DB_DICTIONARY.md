@@ -1,8 +1,68 @@
 # DB 데이터 사전
 
-첨부 v2 데이터 사전을 기반으로 #92가 실제 적용한 컬럼 정의다. 세 서비스의 인증·업무 테이블 82개를 포함한다. 시간대가 있는 시각은 UTC로 교환하며 금액과 좌수는 API에서 정수 문자열을 사용한다.
+첨부 v2와 #92 이후의 Flyway 변경을 반영한 DB 사전이다. 세 서비스의 인증·업무 테이블 84개를 포함한다. 시간대가 있는 시각은 UTC로 교환하며 금액과 좌수는 API에서 정수 문자열을 사용한다.
 
 서비스 사이에는 논리 참조를 사용한다. `broker.payout_requests.requested_by`는 요청한 발행 기업의 UUID이며, `broker.sessions.user_id`와 실제 직원 참조는 bigint다. `broker.users.created_at`은 기존 행에서 NULL을 허용한다.
+
+## Flyway 기본값 결정 (2026-12-02)
+
+- **UUID** — 현재 `DEFAULT gen_random_uuid()`가 있는 PK는 이 설정을 유지한다. INSERT에서 `id`를 생략하면 DB가 생성하고, 서비스가 UUID를 명시하면 입력한 값을 저장한다.
+- **금액** — 기존 금액 컬럼에 정의된 `NOT NULL DEFAULT 0`은 유지한다. 신규 금액 컬럼은 최초 행에서 0이 유효한 값인지 개별 판단한다. 예를 들어 현금 잔고의 확정액·예약액은 0으로 시작하지만, 체결 결제의 매수·매도 수수료는 계산 결과가 0원이어도 그 값을 명시 입력한다.
+- **거래 시도 상태** — `broker.chain_attempts.submission_status`는 `NOT NULL DEFAULT 'CREATED'`다. 서명·제출·확정 결과는 후속 상태로 기록한다.
+
+## P-01~39 업무 결정 근거
+
+아래 39개 업무 정책은 모두 A안으로 확정했다. 적용 시점·동시성·권한 확인은 서비스의 구현 책임이며, 정책 확정과 구현 완료는 별도로 검증한다.
+
+| 정책 | 확정한 동작 |
+|---|---|
+| P-01 | Broker가 요청을 수락하면서 PENDING 계좌를 한 번 생성하고 그 ID를 반환한다. 현재 응답 계약과 맞는다. |
+| P-02 | 필수 검증과 계좌 연결이 모두 충족되면 서비스가 ACTIVE로 전환한다. 거래 시점에도 검증 유효성을 다시 확인한다. |
+| P-03 | 검증 요청 시 PENDING 행을 만든다. 행 없음은 미신청, REJECTED는 실제 거절로 조회한다. |
+| P-04 | 계좌 개설과 함께 확정액·예약액 0원의 잔고 행을 생성한다. 시연 예수금은 별도 입력한다. |
+| P-05 | 신규 주문·청약을 막고 미체결 잔량은 취소 확인 후 해제한다. 기체결 예약, 보유 권리, 분배·정산은 유지한다. |
+| P-06 | 현재 필수값을 갖춰 CEO-002 호출 시 DRAFT를 생성한다. 기존 DDL을 유지한다. |
+| P-07 | Broker가 요청 이벤트를 정상 수신할 때 RECEIVED 심사 행을 한 번 생성한다. 담당자 착수 시 UNDER_REVIEW로 전환한다. |
+| P-08 | 필수 조건이 갖춰진 SEC-011에서 공모 행을 만들고 신고·게시 전 상태를 DRAFT로 둔다. |
+| P-09 | CEO-011 성공 시 해당 버전의 accepted_by, accepted_at, ACCEPTED를 함께 기록한다. |
+| P-10 | 변경 시 새 버전을 추가하고 서비스에서 동의 완료본의 조건 수정을 차단한다. |
+| P-11 | 청약 원본을 합산한다. 동일 투자자·공모의 동시 접수를 직렬화해 둘 다 한도를 통과하는 일을 막는다. |
+| P-12 | 실행 접수 시 PENDING 실행 행을 만들고 계산 성공 시 명세와 확정 상태를 함께 기록한다. |
+| P-13 | 납입 대사 요청 시 대상 명세별 PENDING 행을 만들고 실제 충당액·환불액을 반영한다. |
+| P-14 | 실제 증거금 수납 건을 환불 원천으로 사용한다. 배정 전에도 부분·전액 환불을 기록하고 중복 및 누적 초과 환불을 차단한다. |
+| P-15 | 승인된 공모를 참조해 SEC-042 호출 시 업무 종목을 PREPARING·NOT_OPEN으로 만든다. |
+| P-16 | 최초 발행을 계좌부에 반영할 때 대상 계좌의 잔고 행과 발행 기재를 함께 생성하고 대사 결과로 확정한다. |
+| P-17 | 접수 가능한 주문만 RECEIVED로 저장한다. 접수 전 거절은 주문 ID 없이 요청 결과에 기록한다. |
+| P-18 | 미체결 잔량은 조회 시 quantity - filled_quantity - canceled_quantity로 계산한다. |
+| P-19 | 주문과 주문 예약을 한 트랜잭션에서 생성하고 커밋 후 거래소로 전달한다. |
+| P-20 | 양 주문·잔량·재원 검증 및 수수료 계산 후, 권리이전 요청 전에 결제 행을 만든다. |
+| P-21 | 실행되지 않았거나 최종 실패가 확인되고 재처리도 종료된 체결만 자동 해제한다. 원장 성공·DB 실패는 예약을 유지하고 DB만 복구한다. |
+| P-22 | 매수·매도 수수료는 계산 결과를 각각 명시 입력한다. 계산 결과가 0원인 경우도 포함한다. |
+| P-23 | 계좌·종목 행을 0좌로 유지한다. 재매수 시 같은 행과 버전을 이어간다. |
+| P-24 | 종목별 업무 버전을 발급해 한 업무의 양쪽 기재와 스냅샷이 같은 기준을 참조하게 한다. 기재·스냅샷은 버전 명시 입력, 기술 잠금은 별도 관리한다. |
+| P-25 | 정상 대사는 스냅샷·업무 결과로 증명하고, 불일치 때만 사례를 생성해 조치 이력을 연결한다. |
+| P-26 | 특정 계좌로 원인이 좁혀지면 그 종목의 해당 계좌를 제한한다. 공급량 차이 또는 영향 범위 불명이면 종목 전체를 제한한다. |
+| P-27 | 기재별 정정. 원 기재·승인 수량과 승인자를 보존하고 승인 하나에 같은 계좌·종목의 새 정정 기재 하나를 연결한다. |
+| P-28 | 같은 작업·단계의 전송 시도 이력에서 최초 시도를 제외하고 산출한다. 서명 전 거절·동일 nonce 교체를 집계에 포함할지 명시한다. |
+| P-29 | 커서가 없으면 배포 블록을 포함해 조회하고 처리 성공 뒤 마지막 처리 블록·해시를 저장한다. |
+| P-30 | DB에 실제 체인 ID를 명시 입력하고 애플리케이션에서 설정값·RPC 응답·배포 기록을 대조한다. 커서 등 양수 제약이 빠진 곳도 일관되게 검토한다. |
+| P-31 | 실패한 시도의 오류를 보존한다. 시도 생성 전 실패·복구·인계는 단계 이벤트에 추가하고 현재 상태·오류 변경과 함께 커밋한다. |
+| P-32 | 지수 백오프와 최대 간격을 설정하고 일정 시간 뒤 담당자에게 인계한다. 인계 후에도 같은 작업을 저빈도로 추적한다. |
+| P-33 | PR에서는 재현 가능한 RPC 응답과 PostgreSQL로 실패 경로를 검증하고, 별도 승인 실행에서 실제 Sepolia 시나리오를 검수한다. |
+| P-34 | 대상 좌수 합계가 0이면 ZERO_ELIGIBLE_QUANTITY로 회차를 보류한다. 스냅샷을 보존하고 담당자가 기준 시각·대상·발행 상태 확인 후 재개·종결 근거를 남긴다. |
+| P-35 | 실적 승인·재원 확인 후 SEC-031에서 스냅샷·계좌별 명세·분배 회차를 한 트랜잭션에 저장하고 실패 시 함께 롤백한다. |
+| P-36 | 회차 생성 시 해당 기준 시각까지 확정된 장부 버전·블록 해시로 스냅샷을 고정한다. 실제 생성 시각은 별도 기록한다. |
+| P-37 | 개인 0원은 ZERO_AMOUNT 명세만 남긴다. 혼합 회차는 양수 명세만 지급하고 전원 0원이면 지급 요청 없이 회차를 완료한다. |
+| P-38 | 요청 시 종료 행을 만들고 미결 해소 후 확정 스냅샷·명세를 연결한다. 최종 정산 근거는 해당 종료 작업에서 조회한다. |
+| P-39 | 최종 잔고 행을 0좌로 유지하고 소각 기재·최종 스냅샷·대사 결과를 보존한다. P-23과 같은 정책을 쓸 수 있다. |
+
+### Flyway 대조 결과
+
+- P-36의 실제 스냅샷 생성 시각은 현행 ledger_snapshots에 없다. distribution_rounds.record_at은 권리 기준 시각이다. 실제 생성 시각을 보존할 컬럼을 신규 버전으로 추가해야 한다. 기존 행은 증빙 없이 생성 시각을 소급하지 않는다.
+- P-30의 설정·RPC·배포 기록 대조는 서비스에서 처리한다. chain_poll_cursors.chain_id는 복합 PK이지만 양수 CHECK가 없다. 다른 체인 업무 테이블과 같은 DB 보장을 원하면 기존 값 검사 후 양수 제약을 추가한다.
+- P-17은 인증 주체·멱등 키가 있는 요청의 거절 응답을 broker.idempotency_records에 저장할 수 있다. 키가 없는 요청까지 영속 감사할 경우 별도 저장 경로가 필요하다. P-29는 신뢰할 수 있는 배포 블록 정보 또는 배포 트랜잭션 영수증을 사용한다. P-32는 단계 인계 이벤트를 재사용하고 백오프·저빈도 추적을 작업자 설정으로 관리한다. 정확한 다음 실행 시각까지 재시작 후 복원해야 한다면 스케줄 저장소가 필요하다.
+
+근거 문서: [서비스 업무 기준](../../SERVICE.md), [업무 API](02_API_SPEC.md), [상태 전이](03_STATUS_CODE.md), [백엔드 테스트 기준](../../backend/AGENTS.md), [Flyway SQL](../flyway/sql). 블록체인 검수 근거는 제공된 bc_requirements.csv의 BC-00-01, BC-03-13, BC-03-15, BC-03-34, BC-03-53이다.
 
 ## `issuer.users`
 
@@ -71,15 +131,19 @@
 
 ## `mts.users`
 
-[DDL](../flyway/sql/V20261201081756__create_mts_users_investors.sql)
+[생성 DDL](../flyway/sql/V20261201081756__create_mts_users_investors.sql) · [변경 DDL](../flyway/sql/V20261202040000__extend_mts_users_and_chain_operation_steps.sql)
+
+역할은 INVESTOR, 상태는 ACTIVE·INACTIVE·SUSPENDED를 허용한다. 기존 계정의 이름과 가입 시각은 NULL로 보존하며 신규 가입 요청에서는 이름을 필수로 받는다.
 
 | 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
 |---|---|---|---|---|
 | `id` | bigint | 아니오 | `IDENTITY` | PK |
 | `login_id` | text | 아니오 | — | UK |
-| `role` | text | 아니오 | — |  |
-| `status` | text | 아니오 | — |  |
+| `role` | text | 아니오 | `'INVESTOR'` |  |
+| `status` | text | 아니오 | `'ACTIVE'` |  |
 | `password_hash` | text | 예 | — |  |
+| `name` | text | 예 | — |  |
+| `created_at` | timestamptz | 예 | `now()` |  |
 
 ## `mts.investors`
 
@@ -401,6 +465,8 @@
 
 ## `broker.securities`
 
+권리 변동 확정 트랜잭션에서 해당 종목의 `ledger_version`을 `UPDATE ... SET ledger_version = ledger_version + 1 ... RETURNING ledger_version`으로 한 번 증가시킨다. 양쪽 기재와 변경된 잔고에는 같은 값을 사용한다. 중복 업무는 기존 확정 결과를 반환한다. 스냅샷에는 기준 블록에 대응하는 확정 버전을 명시한다. 기존 종목은 잔고·권리 기재·스냅샷의 최대 버전을 이어간다. [변경 DDL](../flyway/sql/V20261202033415__add_margin_receipts_refunds_and_security_ledger_version.sql)
+
 [DDL](../flyway/sql/V20261201133245__create_broker_reviews_and_offerings.sql)
 
 | 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
@@ -414,6 +480,7 @@
 | `trading_status` | text | 아니오 | `'NOT_OPEN'::text` |  |
 | `trading_opened_at` | timestamp with time zone | 예 | — |  |
 | `fee_rate_bps` | integer | 아니오 | — |  |
+| `ledger_version` | bigint | 아니오 | `0` | 종목별 최신 업무 버전 |
 
 ## `broker.valuations`
 
@@ -533,7 +600,7 @@
 
 ## `broker.chain_operation_steps`
 
-[DDL](../flyway/sql/V20261201133248__create_broker_chain_operations.sql)
+[생성 DDL](../flyway/sql/V20261201133248__create_broker_chain_operations.sql) · [변경 DDL](../flyway/sql/V20261202040000__extend_mts_users_and_chain_operation_steps.sql)
 
 | 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
 |---|---|---|---|---|
@@ -542,6 +609,7 @@
 | `step_type` | text | 아니오 | — |  |
 | `sequence` | integer | 아니오 | — | UK |
 | `status` | text | 아니오 | `'PENDING'::text` |  |
+| `failure_code` | text | 예 | — | 단계 실패 코드 |
 
 ## `broker.chain_operations`
 
@@ -784,6 +852,31 @@
 | `status` | text | 아니오 | `'PENDING'::text` |  |
 | `completed_at` | timestamp with time zone | 예 | — |  |
 
+## `broker.margin_receipts`
+
+실제 증거금 수납 1건을 기록한다. 이전 수납 사실은 필요 증거금이나 납입 집계로 추정하지 않는다. 기존 수납 건을 이관할 때는 실제 수납 증빙과 기환불 내역을 함께 대조한다. [변경 DDL](../flyway/sql/V20261202033415__add_margin_receipts_refunds_and_security_ledger_version.sql)
+
+| 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
+|---|---|---|---|---|
+| `id` | uuid | 아니오 | `gen_random_uuid()` | PK |
+| `subscription_id` | uuid | 아니오 | — | FK |
+| `receipt_reference` | text | 아니오 | — | UK, 재처리 시 같은 수납 참조값 사용 |
+| `received_amount` | numeric(19,0) | 아니오 | — | 실제 수납액, 양수 |
+| `refunded_amount` | numeric(19,0) | 아니오 | `0` | 확정 환불 누계 |
+| `received_at` | timestamp with time zone | 아니오 | — | 실제 수납 시각 |
+
+## `broker.margin_refunds`
+
+배정 전에도 수납 건별 환불을 기록한다. 환불 행 추가와 누계 갱신은 함께 커밋한다. 부분·동시 환불 합계는 수납액 이하로 제한한다. 배정 후 납입·대사의 환불 집계와 수납 건별 환불 원본을 중복 합산하지 않는다. [변경 DDL](../flyway/sql/V20261202033415__add_margin_receipts_refunds_and_security_ledger_version.sql)
+
+| 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
+|---|---|---|---|---|
+| `id` | uuid | 아니오 | `gen_random_uuid()` | PK |
+| `receipt_id` | uuid | 아니오 | — | FK |
+| `refund_reference` | text | 아니오 | — | UK, 재처리 시 같은 환불 참조값 사용 |
+| `amount` | numeric(19,0) | 아니오 | — | 실제 환불액, 양수 |
+| `refunded_at` | timestamp with time zone | 아니오 | — | 실제 환불 시각 |
+
 ## `broker.subscription_payments`
 
 [DDL](../flyway/sql/V20261201133250__create_broker_subscriptions_and_issuance.sql)
@@ -951,6 +1044,8 @@
 
 ## `broker.rights_ledger_entries`
 
+일반 기재는 (operation_id, account_id, entry_type) 조합이 유일하다. 기재별 정정은 CORRECTION 유형으로 같은 원 업무에 부호 있는 수량을 추가한다. 근거가 되는 실제 거래 해시·로그를 기록하고 종목의 새 장부 버전을 사용한다. 승인에 대응하는 반영 조치와 정정 기재는 같은 트랜잭션에서 커밋한다. 결과 기재와 승인 조치는 각각 한 번만 연결할 수 있다.
+
 [DDL](../flyway/sql/V20261201133253__create_broker_settlements_and_ledgers.sql)
 
 | 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
@@ -962,7 +1057,7 @@
 | `tx_hash` | text | 아니오 | — |  |
 | `log_index` | integer | 아니오 | — |  |
 | `signed_quantity` | numeric(78,0) | 아니오 | — |  |
-| `ledger_version` | bigint | 아니오 | `0` |  |
+| `ledger_version` | bigint | 아니오 | — | 종목별 업무 버전 명시 |
 | `posted_at` | timestamp with time zone | 아니오 | `now()` |  |
 | `entry_type` | text | 아니오 | — | UK |
 
@@ -976,7 +1071,7 @@
 | `security_id` | uuid | 아니오 | — | UK, FK |
 | `block_hash` | text | 아니오 | — |  |
 | `block_number` | bigint | 아니오 | — |  |
-| `ledger_version` | bigint | 아니오 | `0` |  |
+| `ledger_version` | bigint | 아니오 | — | 기준 블록에 대응하는 업무 버전 명시 |
 | `total_supply` | numeric(78,0) | 아니오 | — |  |
 | `cumulative_burned` | numeric(78,0) | 아니오 | `0` |  |
 
@@ -992,6 +1087,40 @@
 | `action` | text | 아니오 | — |  |
 | `reason` | text | 아니오 | — |  |
 | `occurred_at` | timestamp with time zone | 아니오 | `now()` |  |
+| `original_entry_id` | uuid | 예 | — | 승인 대상 원 기재 FK |
+| `approved_delta` | numeric(78,0) | 예 | — | 승인한 부호 있는 정정 수량, 0 제외 |
+| `approval_id` | uuid | 예 | — | 반영 시 동일 사례의 승인 조치 FK, UK |
+| `result_entry_id` | uuid | 예 | — | 반영한 새 원장 기재 FK, UK |
+
+CORRECTION_APPROVED에는 원 기재와 승인량, CORRECTION_APPLIED에는 승인과 결과 기재를 기록한다. actor_id와 reason은 각 조치의 담당자와 근거다. 결과는 같은 계좌·종목, 승인 수량, 원본보다 높은 장부 버전이어야 한다. [변경 DDL](../flyway/sql/V20261202050516__record_reconciliation_step_and_distribution_history.sql)
+
+## `broker.chain_operation_step_events`
+
+| 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키·제약 |
+|---|---|---|---|---|
+| id | uuid | 아니오 | gen_random_uuid() | PK |
+| step_id | uuid | 아니오 | — | 단계 FK |
+| event_type | text | 아니오 | — | FAILED / RECOVERED / HANDED_OFF |
+| failure_code | text | 조건부 | — | FAILED에서만 필수 |
+| actor_id | bigint | 예 | — | Broker 직원 FK, 인계 시 필수 |
+| occurred_at | timestamptz | 아니오 | clock_timestamp() | 발생 시각 |
+
+복구 후 현재 단계 오류는 해제해도 기존 이벤트는 보존한다. 앱 계정은 조회·추가만 가능하다. 동일 이벤트 저장 재시도에는 같은 id를 사용한다.
+
+## `broker.distribution_round_holds`
+
+| 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키·제약 |
+|---|---|---|---|---|
+| id | uuid | 아니오 | gen_random_uuid() | PK |
+| round_id | uuid | 아니오 | — | 분배 회차 FK, 미해결 건은 회차별 최대 한 건 |
+| reason_code | text | 아니오 | — | 보류 사유 |
+| held_at | timestamptz | 아니오 | clock_timestamp() | 보류 시각 |
+| resolved_at | timestamptz | 예 | — | 처리 시각 ≥ 보류 시각 |
+| resolved_by | bigint | 예 | — | 처리 직원 FK |
+| resolution | text | 예 | — | RESUMED / CLOSED |
+| resolution_reason | text | 예 | — | 재개·종결 근거 |
+
+네 처리 필드는 함께 기록한다. 처리된 행은 변경하지 않으며 재보류는 새 행을 추가한다. 기준 스냅샷은 회차의 snapshot_id를 사용한다.
 
 ## `broker.reconciliation_cases`
 
