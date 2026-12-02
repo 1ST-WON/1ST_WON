@@ -15,12 +15,19 @@ public class BrokerSecurityPolicyConfig {
 
   @Bean
   public SecurityPolicy securityPolicy() {
+    var paths = PathPatternRequestMatcher.withDefaults();
     return new SecurityPolicy(
         "broker",
         Arrays.stream(UserRole.values()).map(Enum::name).collect(Collectors.toSet()),
+        List.of(paths.matcher(HttpMethod.POST, "/api/v1/broker/auth/login")),
+        "/api/v1/broker/**",
         List.of(
-            PathPatternRequestMatcher.withDefaults()
-                .matcher(HttpMethod.POST, "/api/v1/broker/auth/login")),
-        "/api/v1/broker/**");
+            paths.matcher(HttpMethod.POST, "/api/v1/offerings"),
+            paths.matcher(HttpMethod.POST, "/api/v1/offerings/{id}/publications"),
+            paths.matcher(HttpMethod.GET, "/api/v1/offerings/{id}/subscriptions"),
+            paths.matcher(HttpMethod.POST, "/api/v1/securities"),
+            paths.matcher(HttpMethod.GET, "/api/v1/securities"),
+            paths.matcher(HttpMethod.GET, "/api/v1/securities/{id}"),
+            paths.matcher(HttpMethod.POST, "/api/v1/securities/{id}/trading-activations")));
   }
 }
