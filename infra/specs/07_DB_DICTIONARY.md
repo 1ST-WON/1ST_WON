@@ -35,7 +35,7 @@
 | P-37 | 개인 0원은 결과를 기록하고 지급 대상에서 제외한다. 전체 분배금 0원이면 현금 지급 없이 완료한다. | A안 채택. 개인 ZERO_AMOUNT 명세를 보존하고 양수 명세만 지급한다. 전원 0원이면 회차 지급 요청을 만들지 않는다. |
 | P-38~39 | 종료 요청부터 미결 건을 추적하고 정산·소각·0좌 대사 후 확정한다. 소멸 이후에도 과거 이력을 보존한다. | A안 권고. 종료 요청 시 PREPARING 행을 만들고 최종 명세를 후속 연결한다. 최종 잔고 행은 0좌로 유지한다. |
 
-근거 문서: [서비스 업무 기준](../../SERVICE.md), [업무 API](02_API_SPEC.md), [상태 전이](03_STATUS_CODE.md), [백엔드 테스트 기준](../../backend/AGENTS.md), [Flyway SQL](../flyway/sql/). 블록체인 검수 근거는 제공된 bc_requirements.csv의 BC-00-01, BC-03-13, BC-03-15, BC-03-34, BC-03-53이다.
+근거 문서: [서비스 업무 기준](../../SERVICE.md), [업무 API](02_API_SPEC.md), [상태 전이](03_STATUS_CODE.md), [백엔드 테스트 기준](../../backend/AGENTS.md), [Flyway SQL](../flyway/sql). 블록체인 검수 근거는 제공된 bc_requirements.csv의 BC-00-01, BC-03-13, BC-03-15, BC-03-34, BC-03-53이다.
 
 ## `issuer.users`
 
