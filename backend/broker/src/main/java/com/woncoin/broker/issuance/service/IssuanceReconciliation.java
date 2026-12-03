@@ -22,7 +22,6 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.web3j.crypto.Hash;
 import tools.jackson.databind.JsonNode;
 
 @Slf4j
@@ -30,8 +29,8 @@ import tools.jackson.databind.JsonNode;
 @RequiredArgsConstructor
 @ConditionalOnProperty(name = "blockchain.dispatch.enabled", havingValue = "true")
 public class IssuanceReconciliation {
-  private static final String ISSUED = Hash.sha3String("AllocationIssued(bytes32,bytes32,uint256)");
-  private static final String TRANSFER = Hash.sha3String("Transfer(address,address,uint256)");
+  private static final String ISSUED = IssuanceChain.ALLOCATION_ISSUED_TOPIC;
+  private static final String TRANSFER = IssuanceChain.TRANSFER_TOPIC;
   private static final String ZERO = "0x" + "0".repeat(64);
 
   private final IssuanceRepository repository;
