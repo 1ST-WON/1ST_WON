@@ -21,14 +21,14 @@ public class InvestorSubscriptionRepository {
       LEFT JOIN LATERAL (
         SELECT l.id,l.allocation_run_id,l.allocated_quantity
         FROM broker.allocation_lines l JOIN broker.allocation_runs r ON r.id=l.allocation_run_id
-        WHERE l.subscription_id=s.id AND r.status='CONFIRMED'
+        WHERE l.subscription_id=s.id AND r.status IN ('CONFIRMED','FAILED')
         ORDER BY r.version DESC,r.id DESC LIMIT 1
       ) l ON true
       LEFT JOIN LATERAL (
         SELECT sum(p.refunded_amount) AS refund,
           CASE WHEN count(distinct p.status)=1 THEN min(p.status) ELSE 'PENDING' END AS status
         FROM broker.subscription_payments p JOIN broker.payment_reconciliation_runs r
-          ON r.allocation_run_id=p.allocation_run_id AND r.status='CONFIRMED'
+          ON r.allocation_run_id=p.allocation_run_id AND r.status IN ('CONFIRMED','FAILED')
         WHERE p.allocation_line_id=l.id AND p.allocation_run_id=l.allocation_run_id
       ) p ON true
       WHERE i.mts_user_id=:actor
