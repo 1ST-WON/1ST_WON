@@ -355,6 +355,7 @@ Owner 1명당 Operator 1명이며 Broker 업무 서명에는 단일 Operator 계
 - 응답: operationId, status, txHash?
 - 성공 HTTP: 202
 - 처리/요구사항 근거: 해당 투자자 데모 키로 approve. 충분하면 제출 생략 · BC-00-02·02-16
+- Broker 내부 처리: 필요한 한도는 양수이며 매도 예약 좌수 이하여야 합니다. 한도가 부족하면 필요한 한도 전체를 승인 요청합니다. 성공이 확정되면 매도자 서명 주소와 체인을 확인하고 영수증의 확정 블록에서 한도를 조회합니다.
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
 
 ### BC-007 · POST /api/v1/internal/blockchain/transfer-operations
@@ -365,6 +366,7 @@ Owner 1명당 Operator 1명이며 Broker 업무 서명에는 단일 Operator 계
 - 응답: operationId, status, workKey
 - 성공 HTTP: 202
 - 처리/요구사항 근거: 검증·예약된 체결에서 주소와 수량 도출 → Operator settle → transferFrom · BC-02-16·20·24
+- Broker 내부 처리: 체결별로 기존 작업과 `workKey`를 재사용합니다. 전송 차례가 오면 서명 직전에 컨트랙트, 주소 매핑, 자격·거래 제한, 위임 한도를 재확인합니다. 같은 확정 거래의 `TradeSettled`와 `Transfer`를 체결 정보와 대조하며, 제출 결과가 불명확하면 기존 시도를 조회합니다.
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
 
 ### BC-001 · GET /api/v1/internal/blockchain/network-status
