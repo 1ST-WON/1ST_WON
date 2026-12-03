@@ -30,7 +30,8 @@
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
           }
         ],
         "responses": {
@@ -68,7 +69,7 @@
             }
           },
           "400": {
-            "description": "COMMON-001 입력값 오류(id가 UUID 형식이 아님)",
+            "description": "COMMON-001 입력값 오류(id가 표준 UUID 형식(8-4-4-4-12 16진수)이 아님)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -144,7 +145,8 @@
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
           }
         ],
         "responses": {
@@ -179,7 +181,7 @@
             }
           },
           "400": {
-            "description": "COMMON-001 입력값 오류(id가 UUID 형식이 아님)",
+            "description": "COMMON-001 입력값 오류(id가 표준 UUID 형식(8-4-4-4-12 16진수)이 아님)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -255,7 +257,8 @@
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
           }
         ],
         "responses": {
@@ -294,7 +297,7 @@
             }
           },
           "400": {
-            "description": "COMMON-001 입력값 오류(id가 UUID 형식이 아님)",
+            "description": "COMMON-001 입력값 오류(id가 표준 UUID 형식(8-4-4-4-12 16진수)이 아님)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -370,7 +373,8 @@
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
           },
           {
             "name": "asOf",
@@ -424,7 +428,7 @@
             }
           },
           "400": {
-            "description": "COMMON-001 입력값 오류(id가 UUID 형식이 아님·asOf 형식)",
+            "description": "COMMON-001 입력값 오류(id가 표준 UUID 형식(8-4-4-4-12 16진수)이 아님·asOf 형식)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -500,7 +504,8 @@
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
           },
           {
             "name": "asOf",
@@ -554,7 +559,7 @@
             }
           },
           "400": {
-            "description": "COMMON-001 입력값 오류(id가 UUID 형식이 아님·asOf 형식)",
+            "description": "COMMON-001 입력값 오류(id가 표준 UUID 형식(8-4-4-4-12 16진수)이 아님·asOf 형식)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -630,7 +635,8 @@
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
           },
           {
             "name": "from",
@@ -745,7 +751,7 @@
             }
           },
           "400": {
-            "description": "COMMON-001 입력값 오류(id가 UUID 형식이 아님·from·to·eventType·page·size 형식, from ≥ to, size 1~100 밖)",
+            "description": "COMMON-001 입력값 오류(id가 표준 UUID 형식(8-4-4-4-12 16진수)이 아님·from·to·eventType·page·size 형식, from ≥ to, size 1~100 밖)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -821,7 +827,8 @@
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
           },
           {
             "name": "from",
@@ -884,7 +891,7 @@
             }
           },
           "400": {
-            "description": "COMMON-001 입력값 오류(id가 UUID 형식이 아님·from·to·eventType 형식, from ≥ to)",
+            "description": "COMMON-001 입력값 오류(id가 표준 UUID 형식(8-4-4-4-12 16진수)이 아님·from·to·eventType 형식, from ≥ to)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -960,7 +967,8 @@
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
           }
         ],
         "responses": {
@@ -999,7 +1007,7 @@
             }
           },
           "400": {
-            "description": "COMMON-001 입력값 오류(id가 UUID 형식이 아님)",
+            "description": "COMMON-001 입력값 오류(id가 표준 UUID 형식(8-4-4-4-12 16진수)이 아님)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1413,84 +1421,6 @@
         ]
       }
     },
-    "/api/v1/issuer/projects/{projectId}/review": {
-      "get": {
-        "operationId": "getIssuerProjectsByProjectIdReview",
-        "summary": "API-018 심사 및 가치평가 결과 조회",
-        "tags": [
-          "STEP 3"
-        ],
-        "x-api-id": "API-018",
-        "x-priority": "상",
-        "x-requirements": "CEO012; CEO014",
-        "description": "검증·처리: 공개 확정 결과만\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: corp.project_reviews; corp.valuations",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "reviewId": {
-                      "type": "integer",
-                      "format": "int64"
-                    },
-                    "status": {
-                      "type": "string"
-                    },
-                    "reason": {
-                      "type": "string"
-                    },
-                    "valuationAmount": {
-                      "type": "string",
-                      "pattern": "^-?\\d+$",
-                      "description": "금액·수량. 정수 문자열 (ADR-26, ADR-64)"
-                    },
-                    "rationale": {
-                      "type": "string"
-                    },
-                    "approvedAmount": {
-                      "type": "string",
-                      "pattern": "^-?\\d+$",
-                      "description": "금액·수량. 정수 문자열 (ADR-26, ADR-64)"
-                    }
-                  },
-                  "required": [
-                    "reviewId",
-                    "status",
-                    "reason",
-                    "valuationAmount",
-                    "rationale",
-                    "approvedAmount"
-                  ]
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          }
-        },
-        "parameters": [
-          {
-            "name": "projectId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          }
-        ]
-      }
-    },
     "/api/v1/issuer/projects/{projectId}/issuance-applications": {
       "post": {
         "operationId": "postIssuerProjectsByProjectIdIssuanceApplications",
@@ -1573,74 +1503,6 @@
           },
           {
             "$ref": "#/components/parameters/IdempotencyKey"
-          }
-        ]
-      }
-    },
-    "/api/v1/issuer/issuance-applications/{applicationId}/contract": {
-      "get": {
-        "operationId": "getIssuerIssuanceApplicationsByApplicationIdContract",
-        "summary": "API-024 계약안 조회",
-        "tags": [
-          "STEP 4"
-        ],
-        "x-api-id": "API-024",
-        "x-priority": "상",
-        "x-requirements": "CEO016",
-        "description": "검증·처리: 소속 기업만\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: corp.contract_versions",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "contractVersionId": {
-                      "type": "integer",
-                      "format": "int64"
-                    },
-                    "version": {
-                      "type": "integer"
-                    },
-                    "terms": {
-                      "type": "object",
-                      "additionalProperties": true,
-                      "description": "세부 필드 미정"
-                    },
-                    "status": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "contractVersionId",
-                    "version",
-                    "terms",
-                    "status"
-                  ]
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          }
-        },
-        "parameters": [
-          {
-            "name": "applicationId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
           }
         ]
       }
@@ -1805,83 +1667,6 @@
         "parameters": [
           {
             "name": "projectId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          }
-        ]
-      }
-    },
-    "/api/v1/issuer/offerings/{offeringId}/subscription-summary": {
-      "get": {
-        "operationId": "getIssuerOfferingsByOfferingIdSubscriptionSummary",
-        "summary": "API-043 모집 현황 집계",
-        "tags": [
-          "STEP 7"
-        ],
-        "x-api-id": "API-043",
-        "x-priority": "상",
-        "x-requirements": "CEO020",
-        "description": "검증·처리: 개인정보 제외; 경쟁률과 달성률 구분\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: investment.subscriptions; investment.subscription_deposits",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "validQuantity": {
-                      "type": "string",
-                      "pattern": "^-?\\d+$",
-                      "description": "금액·수량. 정수 문자열 (ADR-26, ADR-64)"
-                    },
-                    "validAmount": {
-                      "type": "string",
-                      "pattern": "^-?\\d+$",
-                      "description": "금액·수량. 정수 문자열 (ADR-26, ADR-64)"
-                    },
-                    "participantCount": {
-                      "type": "integer"
-                    },
-                    "competitionRate": {
-                      "type": "string",
-                      "pattern": "^\\d+(\\.\\d+)?$",
-                      "description": "비율. 소수 문자열 (금액 규칙과 같게 숫자 타입 금지)"
-                    },
-                    "achievementRate": {
-                      "type": "string",
-                      "pattern": "^\\d+(\\.\\d+)?$",
-                      "description": "비율. 소수 문자열 (금액 규칙과 같게 숫자 타입 금지)"
-                    }
-                  },
-                  "required": [
-                    "validQuantity",
-                    "validAmount",
-                    "participantCount",
-                    "competitionRate",
-                    "achievementRate"
-                  ]
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          }
-        },
-        "parameters": [
-          {
-            "name": "offeringId",
             "in": "path",
             "required": true,
             "schema": {
@@ -2698,187 +2483,6 @@
           },
           {
             "$ref": "#/components/parameters/IdempotencyKey"
-          }
-        ]
-      }
-    },
-    "/api/v1/issuer/securities/{securityId}/performance-reports": {
-      "get": {
-        "operationId": "getIssuerSecuritiesBySecurityIdPerformanceReports",
-        "summary": "API-098 실적 검토 결과",
-        "tags": [
-          "STEP 16"
-        ],
-        "x-api-id": "API-098",
-        "x-priority": "상",
-        "x-requirements": "CEO033",
-        "description": "검증·처리: 소속 기업만; 단일 공모·최초 발행 이후 업무; 공모 회차와 무관; 사업당 분배 1회; 실적 보완·재제출은 같은 roundId의 보고서 버전으로 관리하며 새 분배를 생성하지 않음\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: corp.performance_reports\n요청 메모: - (단일 분배 기준)",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "items": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "reportId": {
-                            "type": "integer",
-                            "format": "int64"
-                          },
-                          "version": {
-                            "type": "integer"
-                          },
-                          "status": {
-                            "type": "string"
-                          },
-                          "confirmedProfit": {
-                            "type": "string",
-                            "pattern": "^-?\\d+$",
-                            "description": "금액·수량. 정수 문자열 (ADR-26, ADR-64)"
-                          },
-                          "reason": {
-                            "type": "string"
-                          },
-                          "resubmittable": {
-                            "type": "boolean"
-                          }
-                        },
-                        "required": [
-                          "reportId",
-                          "version",
-                          "status",
-                          "resubmittable"
-                        ]
-                      }
-                    }
-                  },
-                  "required": [
-                    "items"
-                  ]
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          }
-        },
-        "parameters": [
-          {
-            "name": "securityId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          }
-        ]
-      }
-    },
-    "/api/v1/issuer/securities/{securityId}/distribution-rounds": {
-      "get": {
-        "operationId": "getIssuerSecuritiesBySecurityIdDistributionRounds",
-        "summary": "API-101 분배 예정 및 지급 결과",
-        "tags": [
-          "STEP 17"
-        ],
-        "x-api-id": "API-101",
-        "x-priority": "상",
-        "x-requirements": "CEO034; CEO036",
-        "description": "검증·처리: 개인별 권리자 제외; 단일 공모·최초 발행 이후 업무; 공모 회차와 무관; 단일 분배(round_no=1)만 허용; 동일 분 배 권리 확정·성공 지급 중복 금지; 실패 건만 재처리\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: investment.distribution_rounds; investment.distribution_entitlements; investment.distribution_payments\n응답 메모: 0~1건",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "items": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "roundId": {
-                            "type": "integer",
-                            "format": "int64"
-                          },
-                          "recordAt": {
-                            "type": "string",
-                            "format": "date-time"
-                          },
-                          "holderCount": {
-                            "type": "integer"
-                          },
-                          "plannedAmount": {
-                            "type": "string",
-                            "pattern": "^-?\\d+$",
-                            "description": "금액·수량. 정수 문자열 (ADR-26, ADR-64)"
-                          },
-                          "paidAmount": {
-                            "type": "string",
-                            "pattern": "^-?\\d+$",
-                            "description": "금액·수량. 정수 문자열 (ADR-26, ADR-64)"
-                          },
-                          "unpaidAmount": {
-                            "type": "string",
-                            "pattern": "^-?\\d+$",
-                            "description": "금액·수량. 정수 문자열 (ADR-26, ADR-64)"
-                          },
-                          "status": {
-                            "type": "string"
-                          }
-                        },
-                        "required": [
-                          "roundId",
-                          "recordAt",
-                          "holderCount",
-                          "plannedAmount",
-                          "paidAmount",
-                          "unpaidAmount",
-                          "status"
-                        ]
-                      }
-                    }
-                  },
-                  "required": [
-                    "items"
-                  ]
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          }
-        },
-        "parameters": [
-          {
-            "name": "securityId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
           }
         ]
       }
@@ -4454,111 +4058,6 @@
         ]
       }
     },
-    "/api/v1/issuer/offerings/{offeringId}/subscription-trend": {
-      "get": {
-        "operationId": "getIssuerOfferingsByOfferingIdSubscriptionTrend",
-        "summary": "API-135 시간대별 청약 추이",
-        "tags": [
-          "STEP 20"
-        ],
-        "x-api-id": "API-135",
-        "x-priority": "하",
-        "x-requirements": "CEO021",
-        "description": "검증·처리: 집계만; 별도 테이블 불필요; 단일 공모의 과거 청약 추이 조회; 발행 후 유통 거래량과 분리\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: investment.subscriptions",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "items": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "timeBucket": {
-                            "type": "string"
-                          },
-                          "quantity": {
-                            "type": "string",
-                            "pattern": "^-?\\d+$",
-                            "description": "금액·수량. 정수 문자열 (ADR-26, ADR-64)"
-                          },
-                          "amount": {
-                            "type": "string",
-                            "pattern": "^-?\\d+$",
-                            "description": "금액·수량. 정수 문자열 (ADR-26, ADR-64)"
-                          }
-                        },
-                        "required": [
-                          "timeBucket",
-                          "quantity",
-                          "amount"
-                        ]
-                      }
-                    }
-                  },
-                  "required": [
-                    "items"
-                  ]
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          }
-        },
-        "parameters": [
-          {
-            "name": "offeringId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          },
-          {
-            "name": "from",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "date-time"
-            }
-          },
-          {
-            "name": "to",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "date-time"
-            }
-          },
-          {
-            "name": "interval",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ]
-      }
-    },
     "/api/v1/issuer/funding-payouts/{payoutId}/statement": {
       "get": {
         "operationId": "getIssuerFundingPayoutsByPayoutIdStatement",
@@ -4878,6 +4377,657 @@
             "$ref": "#/components/parameters/IdempotencyKey"
           }
         ]
+      }
+    },
+    "/api/v1/projects/{id}/reviews": {
+      "get": {
+        "operationId": "issuerReviews",
+        "summary": "사업 심사 결과",
+        "x-api-id": "CEO-007",
+        "description": "검증·처리: page·size는 CEO-004와 같은 규칙으로 쿼리에서만 읽는다. 요청자(토큰 sub)가 있고 ACTIVE인지 먼저 확인하고, Issuer DB에서 사업이 있고 요청자가 그 기업의 멤버인지 확인한 뒤 경로의 사업 ID를 X-Issuer-Project-Id로 실어 Broker /api/v1/internal/issuer/projects/{id}/reviews를 조회한다(Broker 프로젝트 확인 없음, 한 요청에 1회 호출). reason·decidedAt은 APPROVE·REJECT·REQUEST_SUPPLEMENT 중 마지막 결정 기준이고 결정이 없으면 null. 정렬: 마지막 결정 시각 내림차순(결정 없는 심사 먼저), 같으면 id 오름차순. 한 심사 안에서 결정 시각이 같으면 review_actions.id가 큰 행을 쓴다. Broker 결과가 0건이면 200 빈 목록. 읽기 전용\nBroker 응답 분류: 상태 코드를 먼저 보고 2xx일 때만 본문을 읽는다. 404 → 404 COMMON-004. 404가 아닌 4xx·리다이렉트(토큰·요청 오류) → 500 COMMON-999. 5xx·429·연결 실패·시간 초과·2xx 본문 읽기 중 I/O 실패 → 503 COMMON-009. 본문 없음·JSON이 아닌 Content-Type·JSON 파싱 실패·필수 필드 없음 → 500 COMMON-999. 서비스 토큰이 없거나 32자 미만이거나 헤더에 쓸 수 없는 문자가 있으면 Broker를 부르지 않고 500 COMMON-999. 제한 시간(기본 연결 3초·읽기 5초)은 Broker 호출마다 적용되고 한 요청에 1회 호출한다\n접근: 없는 사업, 다른 기업의 사업은 같은 404 COMMON-004이고 Broker를 부르지 않는다\n인증·접근: aud=issuer 토큰 필요\n참조: issuer.users; issuer.projects; issuer.company_members; Broker /api/v1/internal/issuer/**",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "description": "0 이상의 부호 없는 10진수(기본 0). 빈 값이면 기본값. 공백·부호·선행 0이 있거나 두 번 오면 400. 같은 이름의 헤더와 !page·_page는 무시. page × size는 2147483647 이하"
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "description": "1~100의 부호 없는 10진수(기본 20). 빈 값이면 기본값. 공백·부호·선행 0이 있거나 두 번 오면 400. 같은 이름의 헤더와 !size·_size는 무시"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "조회 성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "reviewId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "status": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "decidedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          }
+                        },
+                        "required": [
+                          "reviewId",
+                          "status",
+                          "reason",
+                          "decidedAt"
+                        ]
+                      }
+                    },
+                    "page": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "size": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 100
+                    },
+                    "totalCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "page",
+                    "size",
+                    "totalCount"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "COMMON-001 입력값 오류(id가 표준 UUID 형식(8-4-4-4-12 16진수)이 아님, page 음수·정수 아님, size 1~100 밖·정수 아님, page × size가 Integer.MAX_VALUE 초과, 공백이 섞인 값, 같은 이름 중복)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "AUTH-003 토큰 없음, AUTH-004 잘못된 토큰 또는 해당 사용자 없음, AUTH-005 토큰 만료. WWW-Authenticate: Bearer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "AUTH-002 비활성 계정(Broker를 부르지 않음)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "COMMON-004 없는 사업·다른 기업의 사업(같은 본문)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "COMMON-999 Broker 설정 오류(서비스 토큰 없음·형식 오류·거절, 4xx) 또는 응답 계약 오류(본문 없음·JSON 아님·파싱 실패·필수 필드 없음)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "COMMON-009 Broker 일시 장애(5xx·429·연결 실패·시간 초과·본문 읽기 중 I/O 실패)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/valuations": {
+      "get": {
+        "operationId": "issuerValuations",
+        "summary": "모의 가치평가 결과",
+        "x-api-id": "CEO-008",
+        "description": "검증·처리: page·size는 CEO-004와 같은 규칙으로 쿼리에서만 읽는다. 요청자(토큰 sub)가 있고 ACTIVE인지 먼저 확인하고, Issuer DB에서 사업이 있고 요청자가 그 기업의 멤버인지 확인한 뒤 경로의 사업 ID를 X-Issuer-Project-Id로 실어 Broker /api/v1/internal/issuer/projects/{id}/valuations를 조회한다(Broker 프로젝트 확인 없음, 한 요청에 1회 호출). status는 Broker 평가 결과(APPROVED·REJECTED), estimatedValue는 원화 정수 문자열. 정렬: evaluated_at 내림차순, 같으면 id 오름차순. Broker 결과가 0건이면 200 빈 목록. 읽기 전용\nBroker 응답 분류: 상태 코드를 먼저 보고 2xx일 때만 본문을 읽는다. 404 → 404 COMMON-004. 404가 아닌 4xx·리다이렉트(토큰·요청 오류) → 500 COMMON-999. 5xx·429·연결 실패·시간 초과·2xx 본문 읽기 중 I/O 실패 → 503 COMMON-009. 본문 없음·JSON이 아닌 Content-Type·JSON 파싱 실패·필수 필드 없음 → 500 COMMON-999. 서비스 토큰이 없거나 32자 미만이거나 헤더에 쓸 수 없는 문자가 있으면 Broker를 부르지 않고 500 COMMON-999. 제한 시간(기본 연결 3초·읽기 5초)은 Broker 호출마다 적용되고 한 요청에 1회 호출한다\n접근: 없는 사업, 다른 기업의 사업은 같은 404 COMMON-004이고 Broker를 부르지 않는다\n인증·접근: aud=issuer 토큰 필요\n참조: issuer.users; issuer.projects; issuer.company_members; Broker /api/v1/internal/issuer/**",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "description": "0 이상의 부호 없는 10진수(기본 0). 빈 값이면 기본값. 공백·부호·선행 0이 있거나 두 번 오면 400. 같은 이름의 헤더와 !page·_page는 무시. page × size는 2147483647 이하"
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "description": "1~100의 부호 없는 10진수(기본 20). 빈 값이면 기본값. 공백·부호·선행 0이 있거나 두 번 오면 400. 같은 이름의 헤더와 !size·_size는 무시"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "조회 성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "valuationId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "estimatedValue": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "APPROVED",
+                              "REJECTED"
+                            ]
+                          },
+                          "summary": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "valuationId",
+                          "estimatedValue",
+                          "status",
+                          "summary"
+                        ]
+                      }
+                    },
+                    "page": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "size": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 100
+                    },
+                    "totalCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "page",
+                    "size",
+                    "totalCount"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "COMMON-001 입력값 오류(id가 표준 UUID 형식(8-4-4-4-12 16진수)이 아님, page 음수·정수 아님, size 1~100 밖·정수 아님, page × size가 Integer.MAX_VALUE 초과, 공백이 섞인 값, 같은 이름 중복)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "AUTH-003 토큰 없음, AUTH-004 잘못된 토큰 또는 해당 사용자 없음, AUTH-005 토큰 만료. WWW-Authenticate: Bearer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "AUTH-002 비활성 계정(Broker를 부르지 않음)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "COMMON-004 없는 사업·다른 기업의 사업(같은 본문)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "COMMON-999 Broker 설정 오류(서비스 토큰 없음·형식 오류·거절, 4xx) 또는 응답 계약 오류(본문 없음·JSON 아님·파싱 실패·필수 필드 없음)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "COMMON-009 Broker 일시 장애(5xx·429·연결 실패·시간 초과·본문 읽기 중 I/O 실패)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/offerings/{id}": {
+      "get": {
+        "operationId": "issuerOffering",
+        "summary": "공모 조건·청약 진행",
+        "x-api-id": "CEO-012",
+        "description": "검증·처리: 요청자(토큰 sub)가 있고 ACTIVE인지 먼저 확인한다(Broker 호출 전). 그다음 Broker 내부 API로 공모의 사업 ID를 확인하고, 그 사업이 Issuer에 있고 요청자가 그 기업의 멤버인지 확인한 뒤 X-Issuer-Project-Id를 실어 Broker /api/v1/internal/issuer/offerings/{id}/subscription-summary를 조회한다. unitPrice·targetQuantity·subscribedQuantity는 정수 문자열, enrollmentCount는 서로 다른 계좌 수. 집계는 청약 상태 INVALID·CANCELLED만 뺀다. opensAt·closesAt은 일정 확정 전 null. 읽기 전용\nBroker 응답 분류: 상태 코드를 먼저 보고 2xx일 때만 본문을 읽는다. 404 → 404 COMMON-004. 404가 아닌 4xx·리다이렉트(토큰·요청 오류) → 500 COMMON-999. 5xx·429·연결 실패·시간 초과·2xx 본문 읽기 중 I/O 실패 → 503 COMMON-009. 본문 없음·JSON이 아닌 Content-Type·JSON 파싱 실패·필수 필드 없음 → 500 COMMON-999. 서비스 토큰이 없거나 32자 미만이거나 헤더에 쓸 수 없는 문자가 있으면 Broker를 부르지 않고 500 COMMON-999. 제한 시간(기본 연결 3초·읽기 5초)은 Broker 호출마다 적용되고 한 요청에 최대 2회 호출한다\n접근: 없는 공모, Issuer에 없는 사업, 다른 기업의 사업은 같은 404 COMMON-004\n인증·접근: aud=issuer 토큰 필요\n참조: issuer.users; issuer.projects; issuer.company_members; Broker /api/v1/internal/issuer/**",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "조회 성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "offeringId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "unitPrice": {
+                      "type": "string"
+                    },
+                    "targetQuantity": {
+                      "type": "string"
+                    },
+                    "opensAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    },
+                    "closesAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    },
+                    "subscribedQuantity": {
+                      "type": "string"
+                    },
+                    "enrollmentCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "offeringId",
+                    "status",
+                    "unitPrice",
+                    "targetQuantity",
+                    "opensAt",
+                    "closesAt",
+                    "subscribedQuantity",
+                    "enrollmentCount"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "COMMON-001 입력값 오류(id가 표준 UUID 형식(8-4-4-4-12 16진수)이 아님)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "AUTH-003 토큰 없음, AUTH-004 잘못된 토큰 또는 해당 사용자 없음, AUTH-005 토큰 만료. WWW-Authenticate: Bearer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "AUTH-002 비활성 계정(Broker를 부르지 않음)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "COMMON-004 없는 공모·Issuer에 없는 사업·다른 기업의 사업(같은 본문)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "COMMON-999 Broker 설정 오류(서비스 토큰 없음·형식 오류·거절, 4xx) 또는 응답 계약 오류(본문 없음·JSON 아님·파싱 실패·필수 필드 없음)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "COMMON-009 Broker 일시 장애(5xx·429·연결 실패·시간 초과·본문 읽기 중 I/O 실패)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/securities/{id}/distributions": {
+      "get": {
+        "operationId": "issuerDistributions",
+        "summary": "분배 회차별 지급 현황",
+        "x-api-id": "CEO-023",
+        "description": "검증·처리: 요청자(토큰 sub)가 있고 ACTIVE인지 먼저 확인한다(Broker 호출 전). 그다음 Broker 내부 API로 종목의 사업 ID를 확인하고, 그 사업이 Issuer에 있고 요청자가 그 기업의 멤버인지 확인한 뒤 X-Issuer-Project-Id를 실어 Broker /api/v1/internal/issuer/securities/{id}/distributions를 조회한다. page·size는 CEO-004와 같은 규칙. totalPayableAmount는 지급 행 합계, paidAmount는 PAID 지급 합계(계산 전 회차는 \"0\"·\"0\"), payoutRequestId는 지급 요청이 없으면 null. 정렬: record_at 내림차순, 같으면 id 오름차순. 읽기 전용\nBroker 응답 분류: 상태 코드를 먼저 보고 2xx일 때만 본문을 읽는다. 404 → 404 COMMON-004. 404가 아닌 4xx·리다이렉트(토큰·요청 오류) → 500 COMMON-999. 5xx·429·연결 실패·시간 초과·2xx 본문 읽기 중 I/O 실패 → 503 COMMON-009. 본문 없음·JSON이 아닌 Content-Type·JSON 파싱 실패·필수 필드 없음 → 500 COMMON-999. 서비스 토큰이 없거나 32자 미만이거나 헤더에 쓸 수 없는 문자가 있으면 Broker를 부르지 않고 500 COMMON-999. 제한 시간(기본 연결 3초·읽기 5초)은 Broker 호출마다 적용되고 한 요청에 최대 2회 호출한다\n접근: 없는 종목, Issuer에 없는 사업, 다른 기업의 사업은 같은 404 COMMON-004\n인증·접근: aud=issuer 토큰 필요\n참조: issuer.users; issuer.projects; issuer.company_members; Broker /api/v1/internal/issuer/**",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "description": "0 이상의 부호 없는 10진수(기본 0). 빈 값이면 기본값. 공백·부호·선행 0이 있거나 두 번 오면 400. 같은 이름의 헤더와 !page·_page는 무시. page × size는 2147483647 이하"
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "description": "1~100의 부호 없는 10진수(기본 20). 빈 값이면 기본값. 공백·부호·선행 0이 있거나 두 번 오면 400. 같은 이름의 헤더와 !size·_size는 무시"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "조회 성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "roundId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "status": {
+                            "type": "string"
+                          },
+                          "recordAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "totalPayableAmount": {
+                            "type": "string"
+                          },
+                          "paidAmount": {
+                            "type": "string"
+                          },
+                          "payoutRequestId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid"
+                          }
+                        },
+                        "required": [
+                          "roundId",
+                          "status",
+                          "recordAt",
+                          "totalPayableAmount",
+                          "paidAmount",
+                          "payoutRequestId"
+                        ]
+                      }
+                    },
+                    "page": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "size": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 100
+                    },
+                    "totalCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "page",
+                    "size",
+                    "totalCount"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "COMMON-001 입력값 오류(id가 표준 UUID 형식(8-4-4-4-12 16진수)이 아님, page 음수·정수 아님, size 1~100 밖·정수 아님, page × size가 Integer.MAX_VALUE 초과, 공백이 섞인 값, 같은 이름 중복)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "AUTH-003 토큰 없음, AUTH-004 잘못된 토큰 또는 해당 사용자 없음, AUTH-005 토큰 만료. WWW-Authenticate: Bearer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "AUTH-002 비활성 계정(Broker를 부르지 않음)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "COMMON-004 없는 종목·Issuer에 없는 사업·다른 기업의 사업(같은 본문)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "COMMON-999 Broker 설정 오류(서비스 토큰 없음·형식 오류·거절, 4xx) 또는 응답 계약 오류(본문 없음·JSON 아님·파싱 실패·필수 필드 없음)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "COMMON-009 Broker 일시 장애(5xx·429·연결 실패·시간 초과·본문 읽기 중 I/O 실패)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
       }
     }
   },

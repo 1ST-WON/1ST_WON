@@ -60,4 +60,49 @@ public final class IssuerReports {
       @NotNull String outstandingQuantity,
       @NotNull String extinguishedQuantity,
       Instant reconciledAt) {}
+
+  public record Review(
+      @NotNull UUID reviewId, @NotNull String status, String reason, Instant decidedAt) {}
+
+  public record Reviews(
+      @NotNull List<@NotNull @Valid Review> items,
+      @NotNull Integer page,
+      @NotNull Integer size,
+      @NotNull Long totalCount) {}
+
+  public record Valuation(
+      @NotNull UUID valuationId,
+      @NotNull String estimatedValue,
+      @NotNull String status,
+      @NotNull String summary) {}
+
+  public record Valuations(
+      @NotNull List<@NotNull @Valid Valuation> items,
+      @NotNull Integer page,
+      @NotNull Integer size,
+      @NotNull Long totalCount) {}
+
+  public record Offering(
+      @NotNull UUID offeringId,
+      @NotNull String status,
+      @NotNull String unitPrice,
+      @NotNull String targetQuantity,
+      Instant opensAt,
+      Instant closesAt,
+      @NotNull String subscribedQuantity,
+      @NotNull Long enrollmentCount) {}
+
+  public record Distribution(
+      @NotNull UUID roundId,
+      @NotNull String status,
+      @NotNull Instant recordAt,
+      @NotNull String totalPayableAmount,
+      @NotNull String paidAmount,
+      UUID payoutRequestId) {}
+
+  public record Distributions(
+      @NotNull List<@NotNull @Valid Distribution> items,
+      @NotNull Integer page,
+      @NotNull Integer size,
+      @NotNull Long totalCount) {}
 }
