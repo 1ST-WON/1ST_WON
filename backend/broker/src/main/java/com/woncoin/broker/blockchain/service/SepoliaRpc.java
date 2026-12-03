@@ -98,7 +98,7 @@ class SepoliaRpc {
     return requested.number();
   }
 
-  private void confirmNetwork() {
+  void confirmNetwork() {
     if (!BigInteger.valueOf(chainId()).equals(quantity(rpc("eth_chainId")))) {
       throw new BusinessException(CHAIN_MISMATCH);
     }
@@ -116,7 +116,7 @@ class SepoliaRpc {
     return new Block(quantity(result.path("number")), hash.toLowerCase(Locale.ROOT));
   }
 
-  private BigInteger quantity(JsonNode node) {
+  BigInteger quantity(JsonNode node) {
     String hex = node.stringValue("");
     if (!hex.matches("0x[0-9a-fA-F]{1,64}")) {
       throw new BusinessException(RPC_UNAVAILABLE);
@@ -124,7 +124,7 @@ class SepoliaRpc {
     return new BigInteger(hex.substring(2), 16);
   }
 
-  private JsonNode rpc(String method, Object... parameters) {
+  JsonNode rpc(String method, Object... parameters) {
     try {
       URI endpoint = URI.create(environment.getProperty("BLOCKCHAIN_RPC_URL", ""));
       if (!"https".equalsIgnoreCase(endpoint.getScheme())

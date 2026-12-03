@@ -1,4 +1,7 @@
-﻿dependencies {
+dependencies {
+    implementation("org.web3j:core:4.12.3")
+    implementation("net.javacrumbs.shedlock:shedlock-spring:6.10.0")
+    implementation("net.javacrumbs.shedlock:shedlock-provider-jdbc-template:6.10.0")
     implementation(project(":common"))
     implementation("org.springframework.boot:spring-boot-starter-security")
     implementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")

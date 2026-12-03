@@ -1257,3 +1257,19 @@ CORRECTION_APPROVED에는 원 기재와 승인량, CORRECTION_APPLIED에는 승�
 | `version` | integer | 아니오 | `0` |  |
 | `object_ref` | text | 아니오 | — |  |
 | `checksum` | text | 아니오 | — |  |
+
+## `broker.chain_dispatch_envelopes`
+
+| 컬럼 | 형식 | 용도 |
+|---|---|---|
+| attempt_id | UUID PK/FK | chain_attempts.id |
+| signed_transaction | TEXT NOT NULL | 동일 거래 재제출용 서명 원문. API·로그 출력 금지, 확정 후 제거 |
+
+## `broker.shedlock`
+
+| 컬럼 | 형식 | 용도 |
+|---|---|---|
+| name | VARCHAR(64) PK | 스케줄 작업 이름 |
+| lock_until | TIMESTAMP | 잠금 만료 시각 |
+| locked_at | TIMESTAMP | 잠금 취득 시각 |
+| locked_by | VARCHAR(255) | 실행 인스턴스 |
