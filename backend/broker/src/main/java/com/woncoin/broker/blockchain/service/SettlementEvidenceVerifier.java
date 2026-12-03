@@ -70,5 +70,18 @@ public class SettlementEvidenceVerifier {
       String workKey,
       String from,
       String to,
-      BigInteger quantity) {}
+      BigInteger quantity,
+      int logIndex) {
+    public DecodedEvent(
+        EventType type,
+        String txHash,
+        String blockHash,
+        String emitterAddress,
+        String workKey,
+        String from,
+        String to,
+        BigInteger quantity) {
+      this(type, txHash, blockHash, emitterAddress, workKey, from, to, quantity, -1);
+    }
+  }
 }

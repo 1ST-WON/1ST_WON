@@ -1,17 +1,41 @@
 package com.woncoin.broker.trading;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.woncoin.broker.blockchain.service.SettlementOperations;
+import com.woncoin.broker.blockchain.service.SettlementOperations.ConfirmedTransfer;
+import com.woncoin.broker.blockchain.service.SettlementReconciliation.ChainBalances;
+import com.woncoin.broker.blockchain.service.SettlementSigningGuard.Binding;
+import com.woncoin.broker.blockchain.service.SettlementSigningGuard.ExpectedSettlement;
+import com.woncoin.broker.blockchain.service.SettlementSubmission.PendingSettlement;
+import com.woncoin.broker.blockchain.service.TradeDispatchAdapter;
+import com.woncoin.broker.blockchain.service.TradeSnapshotChain;
+import com.woncoin.broker.blockchain.service.TradeSnapshotChain.FinalizedBlock;
 import com.woncoin.broker.global.support.IntegrationTestSupport;
+import com.woncoin.broker.trading.repository.ExecutionRepository;
+import com.woncoin.broker.trading.repository.ReconciliationRepository;
 import com.woncoin.broker.trading.service.ExecutionService;
+import com.woncoin.broker.trading.service.ExecutionSettlementWorker;
+import com.woncoin.broker.trading.service.TradeLedgerRetryWorker;
+import com.woncoin.broker.trading.service.TradeLedgerService;
+import com.woncoin.broker.trading.service.TradeReconciliationService;
+import com.woncoin.broker.trading.service.TradeSettlementBasis;
 import com.woncoin.common.security.JwtTokenProvider;
 import java.math.BigInteger;
 import java.nio.file.Files;
+import java.time.Instant;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,6 +55,12 @@ class ExecutionIntegrationTest extends IntegrationTestSupport {
   @Autowired MockMvc mvc;
   @Autowired JwtTokenProvider tokens;
   @Autowired ExecutionService service;
+  @Autowired ReconciliationRepository reconciliation;
+  @Autowired TradeReconciliationService retries;
+  @Autowired ExecutionRepository executionRepository;
+  @Autowired TradeSettlementBasis basis;
+  @Autowired TradeLedgerService ledger;
+  @Autowired TradeDispatchAdapter dispatch;
 
   @Test
   void 직원이_체결을_한_번_접수하고_상태와_확정_권리를_조회한다() throws Exception {
@@ -138,6 +168,27 @@ class ExecutionIntegrationTest extends IntegrationTestSupport {
     assertThat(reserved.quantity()).isEqualTo(BigInteger.valueOf(3));
     assertThat(reserved.sellerAccountId()).isEqualTo(SELLER);
     assertThat(reserved.buyerAccountId()).isEqualTo(BUYER);
+    retryConfirmedTrade(authorization, reserved.executionId());
+    completeNormally(authorization, input);
+    jdbc.update(
+        "UPDATE broker.securities SET lifecycle_status='CLOSING',trading_status='CLOSED' WHERE id=?",
+        SECURITY);
+    mvc.perform(
+            post("/api/v1/executions")
+                .header(HttpHeaders.AUTHORIZATION, authorization)
+                .header("Idempotency-Key", "repeat-after-close")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(input))
+        .andExpect(status().isAccepted())
+        .andExpect(jsonPath("$.status").value("COMPLETED"));
+    mvc.perform(
+            post("/api/v1/executions")
+                .header(HttpHeaders.AUTHORIZATION, authorization)
+                .header("Idempotency-Key", "new-after-close")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(input.replace("\"T1\"", "\"T3\"")))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("TRADE-004"));
     mvc.perform(
             post("/api/v1/executions")
                 .header(HttpHeaders.AUTHORIZATION, authorization)
@@ -145,6 +196,245 @@ class ExecutionIntegrationTest extends IntegrationTestSupport {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(input.replace("\"quantity\":\"3\"", "\"quantity\":\"2\"")))
         .andExpect(status().isConflict());
+  }
+
+  private void retryConfirmedTrade(String authorization, UUID execution) throws Exception {
+    // given
+    String txHash = "0x" + "d".repeat(64);
+    String blockHash = "0x" + "e".repeat(64);
+    jdbc.update(
+        "INSERT INTO broker.cash_balances(account_id,confirmed_amount,reserved_amount) VALUES (?,5000,5000)",
+        BUYER);
+    UUID operation =
+        jdbc.queryForObject(
+            """
+            INSERT INTO broker.chain_operations
+                (security_id,business_id,operation_type,work_key,payload_hash,chain_id,phase,status)
+            VALUES (?,?,'EXECUTION','0x'||repeat('2',64),'0x'||repeat('3',64),11155111,'TRANSFER','RECONCILING')
+            RETURNING id
+            """,
+            UUID.class,
+            SECURITY,
+            execution);
+    UUID step =
+        jdbc.queryForObject(
+            """
+            INSERT INTO broker.chain_operation_steps(operation_id,step_type,sequence,status)
+            VALUES (?,'TRANSFER',1,'COMPLETED') RETURNING id
+            """,
+            UUID.class,
+            operation);
+    jdbc.update(
+        """
+        INSERT INTO broker.chain_attempts
+            (operation_id,chain_id,signer_address,nonce,tx_hash,submission_status,
+             receipt_status,block_number,block_hash,step_id,signed_at,submitted_at,finalized_at)
+        VALUES (?,11155111,'0x'||repeat('1',40),1,?,'FINALIZED',1,100,?,?,now(),now(),now())
+        """,
+        operation,
+        txHash,
+        blockHash,
+        step);
+    UUID snapshot =
+        jdbc.queryForObject(
+            """
+            INSERT INTO broker.ledger_snapshots(security_id,block_hash,block_number,ledger_version,total_supply)
+                VALUES (?,?,100,1,5) RETURNING id
+            """,
+            UUID.class,
+            SECURITY,
+            blockHash);
+    jdbc.update(
+        """
+        INSERT INTO broker.snapshot_balances(snapshot_id,account_id,chain_quantity,ledger_quantity,pending_db_delta)
+        VALUES (?,?,2,5,-3),(?,?,3,0,3)
+        """,
+        snapshot,
+        SELLER,
+        snapshot,
+        BUYER);
+    UUID caseId =
+        jdbc.queryForObject(
+            """
+            INSERT INTO broker.reconciliation_cases(operation_id,snapshot_id,status,difference_code,mismatch_details)
+            VALUES (?,?,'RETRY_PENDING','BC-007','{}') RETURNING id
+            """,
+            UUID.class,
+            operation,
+            snapshot);
+    var settlements = mock(SettlementOperations.class);
+    given(settlements.confirmedTransfer("T1"))
+        .willReturn(
+            Optional.of(
+                new ConfirmedTransfer(operation, txHash, blockHash, 4, BigInteger.valueOf(3))));
+    var worker = new TradeLedgerRetryWorker(settlements, reconciliation, retries);
+
+    // when
+    mvc.perform(
+            get("/api/v1/reconciliation-cases")
+                .param("status", "RETRY_PENDING")
+                .param("txHash", txHash)
+                .header(HttpHeaders.AUTHORIZATION, authorization))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items[0].caseId").value(caseId.toString()));
+    for (String key : new String[] {"retry-first", "retry-duplicate"}) {
+      mvc.perform(
+              post("/api/v1/reconciliation-cases/{id}/retries", caseId)
+                  .header(HttpHeaders.AUTHORIZATION, authorization)
+                  .header("Idempotency-Key", key)
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content("{\"reason\":\"확정 증빙 확인 후 복구\"}"))
+          .andExpect(status().isAccepted())
+          .andExpect(jsonPath("$.action").value("RETRY_REQUESTED"));
+    }
+    worker.poll();
+    worker.poll();
+
+    // then
+    assertThat(reconciliation.find(caseId).orElseThrow().status().name()).isEqualTo("RESOLVED");
+    assertThat(
+            jdbc.queryForList(
+                "SELECT action FROM broker.reconciliation_actions WHERE case_id=? ORDER BY action",
+                String.class,
+                caseId))
+        .containsExactly("RETRY_APPLIED", "RETRY_REQUESTED");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT confirmed_amount FROM broker.cash_balances WHERE account_id=?",
+                Long.class,
+                BUYER))
+        .isEqualTo(2295);
+    assertThat(
+            jdbc.queryForList(
+                "SELECT signed_quantity FROM broker.rights_ledger_entries WHERE operation_id=?",
+                Long.class,
+                operation))
+        .containsExactlyInAnyOrder(-3L, 3L);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM broker.execution_reservations WHERE execution_id=? AND status='CONSUMED'",
+                Long.class,
+                execution))
+        .isEqualTo(2);
+    verify(settlements).confirmedTransfer("T1");
+    verifyNoMoreInteractions(settlements);
+  }
+
+  private void completeNormally(String authorization, String firstInput) throws Exception {
+    // given
+    String tradeId = "T2";
+    String input =
+        firstInput.replace("\"T1\"", "\"T2\"").replace("\"quantity\":\"3\"", "\"quantity\":\"2\"");
+    mvc.perform(
+            post("/api/v1/executions")
+                .header(HttpHeaders.AUTHORIZATION, authorization)
+                .header("Idempotency-Key", "normal-settlement")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(input))
+        .andExpect(status().isAccepted());
+    var execution = service.requireReserved(tradeId);
+    var seller = binding(SELLER, "0x" + "1".repeat(40));
+    var buyer = binding(BUYER, "0x" + "2".repeat(40));
+    String token = "0x" + "3".repeat(40);
+    String operator = "0x" + "4".repeat(40);
+    var expected =
+        new ExpectedSettlement(
+            operator, token, "0x" + "5".repeat(40), seller, buyer, execution.quantity());
+    String hash = "0x" + "6".repeat(64);
+    String blockHash = "0x" + "7".repeat(64);
+    var block = new FinalizedBlock(blockHash, 101, Instant.parse("2026-12-02T00:00:00Z"));
+    var settlements = mock(SettlementOperations.class);
+    var chain = mock(TradeSnapshotChain.class);
+    given(settlements.request(tradeId))
+        .willAnswer(ignored -> dispatch.registerOnce(execution, expected));
+    given(settlements.confirmedTransfer(tradeId)).willReturn(Optional.empty());
+    given(settlements.checkResult(any())).willReturn(SettlementOperations.Outcome.WAITING);
+    var worker =
+        new ExecutionSettlementWorker(
+            executionRepository, service, settlements, chain, basis, ledger);
+
+    // when
+    worker.poll();
+    PendingSettlement pending = dispatch.findByTradeId(tradeId).orElseThrow();
+    UUID step =
+        jdbc.queryForObject(
+            "SELECT id FROM broker.chain_operation_steps WHERE operation_id=? AND step_type='TRANSFER'",
+            UUID.class,
+            pending.operationId());
+    jdbc.update(
+        """
+        INSERT INTO broker.chain_attempts
+            (operation_id,chain_id,signer_address,nonce,tx_hash,submission_status,
+             receipt_status,block_number,block_hash,step_id,signed_at,submitted_at,finalized_at)
+        VALUES (?,11155111,?,2,?,'FINALIZED',1,101,?,?,now(),now(),now())
+        """,
+        pending.operationId(),
+        operator,
+        hash,
+        blockHash,
+        step);
+    given(settlements.confirmedTransfer(tradeId))
+        .willReturn(
+            Optional.of(
+                new ConfirmedTransfer(
+                    pending.operationId(), hash, blockHash, 9, execution.quantity())));
+    given(chain.block(blockHash)).willReturn(block);
+    given(
+            chain.balances(
+                block,
+                token,
+                Map.of(SELLER, seller.address(), BUYER, buyer.address()),
+                BigInteger.ZERO))
+        .willReturn(
+            new ChainBalances(
+                blockHash,
+                101,
+                BigInteger.valueOf(5),
+                BigInteger.ZERO,
+                Map.of(SELLER, BigInteger.ZERO, BUYER, BigInteger.valueOf(5))));
+    worker.poll();
+    worker.poll();
+
+    // then
+    mvc.perform(
+            get("/api/v1/executions/{tradeId}", tradeId)
+                .header(HttpHeaders.AUTHORIZATION, authorization))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("COMPLETED"))
+        .andExpect(jsonPath("$.chainStatus").value("FINALIZED"))
+        .andExpect(jsonPath("$.cashStatus").value("SETTLED"))
+        .andExpect(jsonPath("$.ledgerStatus").value("APPLIED"));
+    assertThat(
+            jdbc.queryForList(
+                "SELECT signed_quantity FROM broker.rights_ledger_entries WHERE operation_id=?",
+                Long.class,
+                pending.operationId()))
+        .containsExactlyInAnyOrder(-2L, 2L);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM broker.reconciliation_cases WHERE operation_id=?",
+                Long.class,
+                pending.operationId()))
+        .isZero();
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT concat(confirmed_amount,':',reserved_amount) FROM broker.cash_balances WHERE account_id=?",
+                String.class,
+                BUYER))
+        .isEqualTo("492:0");
+  }
+
+  private Binding binding(UUID account, String address) {
+    UUID id =
+        jdbc.queryForObject(
+            """
+            INSERT INTO broker.wallet_bindings(account_id,chain_id,wallet_address,valid_from)
+            VALUES (?,11155111,?,'2026-12-01T00:00:00Z') RETURNING id
+            """,
+            UUID.class,
+            account,
+            address);
+    return new Binding(id, address);
   }
 
   private UUID order(UUID account, String side, String asset, int quantity, int amount) {

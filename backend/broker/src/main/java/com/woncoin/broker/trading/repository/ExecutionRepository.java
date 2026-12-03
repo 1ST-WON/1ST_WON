@@ -114,6 +114,39 @@ public class ExecutionRepository {
         .optional();
   }
 
+  public List<String> awaitingSettlement() {
+    return jdbc.sql(
+            """
+            SELECT candidate.trade_id FROM (
+                SELECT DISTINCT ON (e.security_id) e.trade_id,e.executed_at,e.id
+                FROM broker.executions e
+                WHERE e.status IN ('PENDING','PROCESSING')
+                  AND NOT EXISTS (SELECT 1 FROM broker.executions h
+                                  WHERE h.security_id=e.security_id AND h.status='ON_HOLD')
+                ORDER BY e.security_id,(e.status='PROCESSING') DESC,e.executed_at,e.id
+            ) candidate ORDER BY candidate.executed_at,candidate.id LIMIT 50
+            """)
+        .query(String.class)
+        .list();
+  }
+
+  public void markProcessing(String tradeId) {
+    jdbc.sql(
+            "UPDATE broker.executions SET status='PROCESSING' WHERE trade_id=? AND status='PENDING'")
+        .param(tradeId)
+        .update();
+  }
+
+  public void holdSettlement(String tradeId, String failureCode) {
+    jdbc.sql(
+            """
+            UPDATE broker.executions SET status='ON_HOLD',failure_code=?
+            WHERE trade_id=? AND status IN ('PENDING','PROCESSING')
+            """)
+        .params(failureCode, tradeId)
+        .update();
+  }
+
   public Optional<ReservedExecution> findReservedExecution(String tradeId) {
     return jdbc.sql(
             """

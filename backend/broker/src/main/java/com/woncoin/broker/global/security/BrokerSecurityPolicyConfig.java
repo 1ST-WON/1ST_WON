@@ -32,6 +32,8 @@ public class BrokerSecurityPolicyConfig {
             paths.matcher(HttpMethod.GET, "/api/v1/executions/{tradeId}"),
             paths.matcher(HttpMethod.GET, "/api/v1/securities/{id}/positions"),
             paths.matcher(HttpMethod.GET, "/api/v1/securities/{id}/rights-events"),
+            paths.matcher(HttpMethod.GET, "/api/v1/reconciliation-cases"),
+            paths.matcher(HttpMethod.POST, "/api/v1/reconciliation-cases/{id}/retries"),
             paths.matcher(HttpMethod.POST, "/api/v1/securities/{id}/closeouts"),
             paths.matcher(HttpMethod.GET, "/api/v1/closeouts/{id}"),
             paths.matcher(HttpMethod.GET, "/api/v1/closeouts/{id}/manifest"),

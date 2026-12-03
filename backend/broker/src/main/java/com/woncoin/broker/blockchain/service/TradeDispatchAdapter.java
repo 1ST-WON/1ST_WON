@@ -140,10 +140,13 @@ public class TradeDispatchAdapter implements Operations, Approvals {
       String from = topics.path(offset).stringValue("");
       String to = topics.path(offset + 1).stringValue("");
       String quantity = log.path("data").stringValue("");
+      String index = log.path("logIndex").stringValue("");
       if (topics.size() != offset + 2
           || !from.matches("0x0{24}[0-9a-fA-F]{40}")
           || !to.matches("0x0{24}[0-9a-fA-F]{40}")
-          || !quantity.matches("0x[0-9a-fA-F]{64}")) {
+          || !quantity.matches("0x[0-9a-fA-F]{64}")
+          || !index.matches("0x[0-9a-fA-F]{1,8}")
+          || Numeric.toBigInt(index).bitLength() > 31) {
         continue;
       }
       events.add(
@@ -155,7 +158,8 @@ public class TradeDispatchAdapter implements Operations, Approvals {
               settled ? topics.path(1).stringValue("") : null,
               "0x" + from.substring(26),
               "0x" + to.substring(26),
-              Numeric.toBigInt(quantity)));
+              Numeric.toBigInt(quantity),
+              Numeric.toBigInt(index).intValueExact()));
     }
     return events;
   }

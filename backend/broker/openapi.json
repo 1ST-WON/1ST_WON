@@ -16,10 +16,266 @@
     }
   ],
   "paths": {
+    "/api/v1/reconciliation-cases": {
+      "get": {
+        "operationId": "listReconciliationCases",
+        "summary": "대사 및 복구 사례 조회",
+        "x-api-id": "SEC-037",
+        "tags": [
+          "대사"
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "OPEN",
+                "INVESTIGATING",
+                "RETRY_PENDING",
+                "RESOLVED",
+                "ON_HOLD"
+              ]
+            }
+          },
+          {
+            "name": "txHash",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^0x[0-9a-fA-F]{64}$"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "대사 사례 목록",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items",
+                    "page",
+                    "size",
+                    "totalCount"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "caseId",
+                          "status",
+                          "mismatchDetails",
+                          "operationId",
+                          "action"
+                        ],
+                        "properties": {
+                          "caseId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "OPEN",
+                              "INVESTIGATING",
+                              "RETRY_PENDING",
+                              "RESOLVED",
+                              "ON_HOLD"
+                            ]
+                          },
+                          "mismatchDetails": {
+                            "type": "object"
+                          },
+                          "operationId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "action": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "page": {
+                      "type": "integer"
+                    },
+                    "size": {
+                      "type": "integer"
+                    },
+                    "totalCount": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 오류"
+          },
+          "401": {
+            "description": "인증 필요"
+          },
+          "403": {
+            "description": "활성 직원 권한 필요"
+          }
+        }
+      }
+    },
+    "/api/v1/reconciliation-cases/{id}/retries": {
+      "post": {
+        "operationId": "requestLedgerRetry",
+        "summary": "확정 체결의 DB 복구 요청",
+        "x-api-id": "SEC-038",
+        "tags": [
+          "대사"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "reason"
+                ],
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "DB 복구 요청 접수",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "caseId",
+                    "status",
+                    "mismatchDetails",
+                    "operationId",
+                    "action"
+                  ],
+                  "properties": {
+                    "caseId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "OPEN",
+                        "INVESTIGATING",
+                        "RETRY_PENDING",
+                        "RESOLVED",
+                        "ON_HOLD"
+                      ]
+                    },
+                    "mismatchDetails": {
+                      "type": "object"
+                    },
+                    "operationId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "action": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 오류"
+          },
+          "401": {
+            "description": "인증 필요"
+          },
+          "403": {
+            "description": "활성 직원 권한 필요"
+          },
+          "404": {
+            "description": "대사 사례 없음"
+          },
+          "409": {
+            "description": "현재 사례는 복구할 수 없음 또는 멱등 키 충돌"
+          }
+        }
+      }
+    },
     "/api/v1/executions": {
       "post": {
         "operationId": "acceptExecution",
         "summary": "증권사 직원 모의 체결 접수",
+        "description": "접수·예약 커밋 후 워커가 BC-007 확정 증빙과 대사 기준을 확인하고 결제를 반영합니다. 거래 종료 후 최초 접수는 executedAt이 종료 전이어도 409(TRADE-004)로 거절합니다. 같은 내용으로 접수한 기존 체결의 결과는 조회할 수 있습니다.",
         "x-api-id": "SEC-026",
         "tags": [
           "체결 및 권리"

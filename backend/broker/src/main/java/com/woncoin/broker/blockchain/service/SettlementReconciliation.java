@@ -17,6 +17,17 @@ public class SettlementReconciliation {
 
   @Transactional
   public Result capture(VerifiedTransfer transfer, ChainBalances chain, LedgerBalances ledger) {
+    return capture(transfer, chain, ledger, transfer.ledgerApplyFailed());
+  }
+
+  @Transactional
+  public Result capturePending(
+      VerifiedTransfer transfer, ChainBalances chain, LedgerBalances ledger) {
+    return capture(transfer, chain, ledger, true);
+  }
+
+  private Result capture(
+      VerifiedTransfer transfer, ChainBalances chain, LedgerBalances ledger, boolean pending) {
     if (ledger == null
         || !transfer.blockHash().equals(chain.blockHash())
         || !chain.blockHash().equals(ledger.blockHash())) {
@@ -30,13 +41,19 @@ public class SettlementReconciliation {
     var balances =
         accounts.stream()
             .sorted()
-            .map(account -> balance(account, transfer, chain, ledger))
+            .map(account -> balance(account, transfer, chain, ledger, pending))
             .toList();
     var outcome = Outcome.MATCHED;
-    if (balances.stream().anyMatch(balance -> !balance.explained())) {
+    if (balances.stream().anyMatch(balance -> !balance.explained())
+        || (pending
+            && !chain.quantities().values().stream()
+                .reduce(BigInteger.ZERO, BigInteger::add)
+                .equals(chain.totalSupply()))) {
       outcome = Outcome.INVESTIGATE;
     } else if (transfer.ledgerApplyFailed()) {
       outcome = Outcome.RETRY_LEDGER_ONLY;
+    } else if (pending) {
+      outcome = Outcome.READY_TO_APPLY;
     }
 
     UUID snapshotId = snapshots.save(transfer, chain, ledger.version(), balances, outcome);
@@ -44,11 +61,15 @@ public class SettlementReconciliation {
   }
 
   private Balance balance(
-      UUID account, VerifiedTransfer transfer, ChainBalances chain, LedgerBalances ledger) {
+      UUID account,
+      VerifiedTransfer transfer,
+      ChainBalances chain,
+      LedgerBalances ledger,
+      boolean pendingTransfer) {
     BigInteger onChain = chain.quantities().getOrDefault(account, BigInteger.ZERO);
     BigInteger inLedger = ledger.quantities().getOrDefault(account, BigInteger.ZERO);
     BigInteger pending = BigInteger.ZERO;
-    if (transfer.ledgerApplyFailed()) {
+    if (pendingTransfer) {
       if (account.equals(transfer.sellerAccountId())) {
         pending = transfer.quantity().negate();
       } else if (account.equals(transfer.buyerAccountId())) {
@@ -61,6 +82,7 @@ public class SettlementReconciliation {
   public enum Outcome {
     WAITING_FOR_LEDGER_VERSION,
     MATCHED,
+    READY_TO_APPLY,
     RETRY_LEDGER_ONLY,
     INVESTIGATE
   }
