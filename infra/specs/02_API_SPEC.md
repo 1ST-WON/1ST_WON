@@ -45,7 +45,7 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 | CEO-001 | GET | /api/v1/companies/{companyId}/registration | 소속 기업의 승인·반려 상태와 사유를 확인합니다. | Issuer | P2 |
 | CEO-002 | POST | /api/v1/projects | 승인된 기업의 신규 사업과 자금 사용 목적을 등록합니다. | Issuer | P2 |
 | CEO-003 | POST | /api/v1/projects/{id}/documents | 사업 심사에 사용할 증빙 파일을 올리고 버전을 부여합니다. | Issuer | P2 |
-| CEO-004 | GET | /api/v1/projects | 소속 기업이 제출한 사업을 목록으로 확인합니다. | Issuer | P2 |
+| CEO-004 | GET | /api/v1/projects | 소속 기업이 등록한 사업을 목록으로 확인합니다. | Issuer | P2 |
 
 | ID | Method | 경로 | 기능 | 개발 담당 | 우선순위 |
 |---|---|---|---|---|---|
@@ -95,11 +95,11 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 
 - 서비스/담당: Issuer / Issuer · P2 · v1
 - 목적: 승인된 기업의 신규 사업과 자금 사용 목적을 등록합니다.
-- 요청: companyId, name, summary, fundingPurpose, businessCost
-- 응답: projectId, status
+- 요청: companyId(UUID), name(공백이 아닌 1~100자), summary·fundingPurpose(공백이 아닌 1~2000자, 문자열 필드에 NUL 문자 불가), businessCost(원 단위 양의 정수 문자열, `^[1-9][0-9]{0,18}$`, JSON 숫자 불가). Idempotency-Key 헤더 필수(1~255자).
+- 응답: projectId(UUID 문자열), status
 - 성공 HTTP: 201
-- 처리/요구사항 근거: 승인 기업의 사업 등록 · CEO-006
-- 오류: 공통 + COMMON 해당 코드 (04 참조)
+- 처리/요구사항 근거: 승인 기업의 사업 등록 · CEO-006. 요청자가 companyId 기업의 멤버이고 기업이 APPROVED일 때만 DRAFT로 저장한다. 처리 순서는 사용자 행 잠금·상태 → 멤버 확인 → 멱등 처리 → (새 요청만) 기업 승인 확인 → 저장이다. 기업 상태는 공유 잠금으로 읽어 커밋 전 승인 취소를 막는다. 멤버에서 빠진 뒤의 재요청은 본문과 관계없이 404이고, 처음 201 뒤 기업이 반려돼도 같은 키·본문 재요청은 처음 결과를 돌려준다. 거절된 요청은 멱등 기록에 남기지 않는다.
+- 오류: 400 COMMON-001(입력값·멱등 키), 401 AUTH-003·004·005, 403 AUTH-002(비활성 계정), 404 COMMON-004(멤버가 아닌 기업·없는 기업, 같은 본문), 409 COMMON-006(같은 멱등 키에 다른 본문), 415 COMMON-002(JSON이 아닌 요청 형식), 422 COMMON-007(기업이 PENDING·REJECTED). 오류 코드는 [04_ERROR_CODE](04_ERROR_CODE.md)의 "현재 구현" 표 기준이다.
 
 ### CEO-003 · POST /api/v1/projects/{id}/documents
 
@@ -114,7 +114,7 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 ### CEO-004 · GET /api/v1/projects
 
 - 서비스/담당: Issuer / Issuer · P2 · v1
-- 목적: 소속 기업이 제출한 사업을 목록으로 확인합니다.
+- 목적: 소속 기업이 등록한 사업을 목록으로 확인합니다.
 - 요청: status?
 - 응답: projectId, name, status, offeringId?, securityId?
 - 성공 HTTP: 200
