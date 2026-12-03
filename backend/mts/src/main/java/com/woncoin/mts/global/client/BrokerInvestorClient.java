@@ -3,6 +3,7 @@ package com.woncoin.mts.global.client;
 import com.woncoin.common.exception.BusinessException;
 import com.woncoin.common.exception.ErrorCode;
 import com.woncoin.mts.subscription.dto.InvestorActivity.*;
+import com.woncoin.mts.trading.dto.Executions;
 import com.woncoin.mts.trading.dto.Orders;
 import com.woncoin.mts.trading.dto.TradingRead;
 import java.io.IOException;
@@ -228,6 +229,33 @@ public class BrokerInvestorClient {
             .body(request)
             .retrieve()
             .body(Orders.Cancellation.class));
+  }
+
+  public TradingRead.Page<Executions.Detail> executions(
+      String actor, UUID order, UUID security, Executions.Status status, int page, int size) {
+    return read(() ->
+        authorize(
+                broker
+                    .get()
+                    .uri(builder ->
+                        builder
+                            .path(PREFIX + "/executions")
+                            .queryParamIfPresent("orderId", Optional.ofNullable(order))
+                            .queryParamIfPresent("securityId", Optional.ofNullable(security))
+                            .queryParamIfPresent("status", Optional.ofNullable(status))
+                            .queryParam("page", page)
+                            .queryParam("size", size)
+                            .build()),
+                actor)
+            .retrieve()
+            .body(new ParameterizedTypeReference<TradingRead.Page<Executions.Detail>>() {}));
+  }
+
+  public Executions.Detail execution(String actor, String tradeId) {
+    return read(() ->
+        authorize(broker.get().uri(PREFIX + "/executions/{tradeId}", tradeId), actor)
+            .retrieve()
+            .body(Executions.Detail.class));
   }
 
   private <T extends RestClient.RequestHeadersSpec<?>> T authorize(T request, String actor) {

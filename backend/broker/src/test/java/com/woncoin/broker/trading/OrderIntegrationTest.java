@@ -23,11 +23,16 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
 @Transactional
+@TestPropertySource(
+    properties = "MTS_BROKER_SERVICE_TOKEN=mts-test-service-token-for-local-http-only")
 class OrderIntegrationTest extends IntegrationTestSupport {
+  private static final String INTERNAL = "/api/v1/internal/mts/executions";
+  private static final String MTS_TOKEN = "Bearer mts-test-service-token-for-local-http-only";
   private static final UUID SECURITY = UUID.fromString("92000000-0000-4000-8000-000000000010");
   private static final UUID SELLER = UUID.fromString("92000000-0000-4000-8000-000000000006");
   private static final UUID BUYER = UUID.fromString("92000000-0000-4000-8000-000000000020");
@@ -36,6 +41,66 @@ class OrderIntegrationTest extends IntegrationTestSupport {
   @Autowired ExecutionService executions;
   @Autowired JwtTokenProvider tokens;
   @Autowired MockMvc mvc;
+
+  @Test
+  void 체결은_매수자와_매도자만_조회하고_본인_주문으로만_필터링한다() throws Exception {
+    // given
+    long staff = seed();
+    var sell = orders.create(117, "sell", new Create(SELLER, SECURITY, Side.SELL, "4", "900"));
+    var buy = orders.create(118, "buy", new Create(BUYER, SECURITY, Side.BUY, "4", "900"));
+    executions.accept(
+        Long.toString(staff),
+        "match",
+        new Request(
+            "MTS-TRADE",
+            SECURITY,
+            buy.orderId(),
+            sell.orderId(),
+            "3",
+            "900",
+            Instant.parse("2026-12-03T00:00:00Z")));
+
+    // when
+    var seller =
+        mvc.perform(
+            get(INTERNAL)
+                .header(HttpHeaders.AUTHORIZATION, MTS_TOKEN)
+                .header("X-Mts-User-Id", "117")
+                .param("orderId", sell.orderId().toString())
+                .param("securityId", SECURITY.toString())
+                .param("status", "PENDING"));
+    var buyer =
+        mvc.perform(
+            get(INTERNAL + "/{tradeId}", "MTS-TRADE")
+                .header(HttpHeaders.AUTHORIZATION, MTS_TOKEN)
+                .header("X-Mts-User-Id", "118"));
+    var counterparty =
+        mvc.perform(
+            get(INTERNAL)
+                .header(HttpHeaders.AUTHORIZATION, MTS_TOKEN)
+                .header("X-Mts-User-Id", "117")
+                .param("orderId", buy.orderId().toString()));
+    var foreign =
+        mvc.perform(
+            get(INTERNAL + "/{tradeId}", "MTS-TRADE")
+                .header(HttpHeaders.AUTHORIZATION, MTS_TOKEN)
+                .header("X-Mts-User-Id", "119"));
+
+    // then
+    seller
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalCount").value(1))
+        .andExpect(jsonPath("$.items[0].tradeId").value("MTS-TRADE"))
+        .andExpect(jsonPath("$.items[0].quantity").value("3"));
+    buyer
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.price").value("900"))
+        .andExpect(jsonPath("$.cashStatus").value("RESERVED"))
+        .andExpect(jsonPath("$.rightsTransferStatus").value("PENDING"))
+        .andExpect(jsonPath("$.ledgerStatus").value("PENDING"));
+    counterparty.andExpect(status().isOk()).andExpect(jsonPath("$.totalCount").value(0));
+    foreign.andExpect(status().isNotFound());
+  }
 
   @Test
   void 부분체결_후_미체결_예약만_해제하고_직원이_주문을_조회한다() throws Exception {

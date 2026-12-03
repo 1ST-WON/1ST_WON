@@ -365,20 +365,22 @@ Broker 내부 Java 연동 기준이다. 실제 클래스·메서드와 오류 �
 
 - 서비스/담당: MTS / MTS · P1 · v1
 - 목적: 본인이 참여한 체결을 주문·종목별로 조회합니다.
-- 요청: orderId?, securityId?, status?
+- 요청: orderId?, securityId?, status?, page?, size?
 - 응답: tradeId, quantity, price, executedAt, cashStatus, rightsTransferStatus, ledgerStatus
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 본인 체결 및 결제·권리 이전 · MTS-016·017
+- 조회 기준: 매수·매도 주문 중 본인 소유 주문이 있는 체결만 반환합니다. orderId 필터는 본인 주문에 적용하고, status는 체결 업무 상태입니다. 세 처리 상태는 Broker의 체결 조회와 같은 기준을 사용합니다.
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
 
 ### MTS-019 · GET /api/v1/executions/{tradeId}
 
 - 서비스/담당: MTS / MTS · P1 · v1
 - 목적: 개별 체결의 원화 결제와 권리 이전 확정 여부를 확인합니다.
-- 요청: orderId?, securityId?, status?
+- 요청: — (경로의 tradeId 사용)
 - 응답: tradeId, quantity, price, executedAt, cashStatus, rightsTransferStatus, ledgerStatus
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 본인 체결 및 결제·권리 이전 · MTS-016·017
+- 조회 기준: 본인이 매수자 또는 매도자인 체결만 조회할 수 있습니다. 조회할 수 없는 체결은 404입니다.
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
 
 ### BC-006 · POST /api/v1/internal/blockchain/transfer-approvals

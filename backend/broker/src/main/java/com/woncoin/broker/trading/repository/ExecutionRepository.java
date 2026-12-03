@@ -1,7 +1,9 @@
 package com.woncoin.broker.trading.repository;
 
 import com.woncoin.broker.blockchain.service.SettlementOperations.ReservedExecution;
+import com.woncoin.broker.trading.dto.ExecutionApi.ExecutionStatus;
 import com.woncoin.broker.trading.dto.ExecutionApi.HistoryFilter;
+import com.woncoin.broker.trading.dto.ExecutionApi.InvestorExecution;
 import com.woncoin.broker.trading.dto.ExecutionApi.Page;
 import com.woncoin.broker.trading.dto.ExecutionApi.PageFilter;
 import com.woncoin.broker.trading.dto.ExecutionApi.Position;
@@ -26,6 +28,43 @@ import org.springframework.stereotype.Repository;
 @Repository
 @RequiredArgsConstructor
 public class ExecutionRepository {
+  private static final String STATUS_COLUMNS =
+      """
+      CASE a.submission_status WHEN 'FINALIZED' THEN 'FINALIZED' WHEN 'REVERTED' THEN 'REVERTED'
+        WHEN 'UNKNOWN' THEN 'UNKNOWN' WHEN 'MINED' THEN 'MINED'
+        WHEN 'SUBMITTED' THEN 'SUBMITTED' ELSE 'PENDING' END,
+      COALESCE(c.status,'PENDING'),
+      CASE WHEN e.status='COMPLETED' THEN 'APPLIED'
+           WHEN EXISTS (SELECT 1 FROM broker.reconciliation_cases r
+                        WHERE r.operation_id=o.id AND r.status<>'RESOLVED'
+                          AND r.difference_code='BC-008') THEN 'MISMATCH'
+           WHEN e.failure_code='BC-007' THEN 'FAILED' ELSE 'PENDING' END,
+      a.tx_hash
+      """;
+  private static final String STATUS_JOINS =
+      """
+      LEFT JOIN broker.cash_settlements c ON c.execution_id=e.id
+      LEFT JOIN broker.chain_operations o ON o.business_id=e.id AND o.operation_type='EXECUTION'
+      LEFT JOIN LATERAL (
+          SELECT at.submission_status,at.tx_hash FROM broker.chain_attempts at
+          JOIN broker.chain_operation_steps s ON s.id=at.step_id
+          WHERE at.operation_id=o.id AND s.step_type='TRANSFER'
+          ORDER BY at.signed_at DESC NULLS LAST,at.id DESC LIMIT 1
+      ) a ON true
+      """;
+  private static final String INVESTOR_FILTER =
+      """
+      WHERE (CAST(:security AS uuid) IS NULL OR e.security_id=:security)
+        AND (CAST(:status AS text) IS NULL OR e.status=:status)
+        AND EXISTS (
+            SELECT 1 FROM broker.trade_orders owned
+            JOIN broker.securities_accounts account ON account.id=owned.account_id
+            JOIN broker.investors i ON i.id=account.investor_id
+            WHERE owned.id IN (e.buy_order_id,e.sell_order_id)
+              AND i.mts_user_id=:actor AND i.status='ACTIVE'
+              AND (CAST(:order AS uuid) IS NULL OR owned.id=:order)
+        )
+      """;
   private final JdbcClient jdbc;
 
   public void lockTrade(String tradeId) {
@@ -239,29 +278,11 @@ public class ExecutionRepository {
 
   public Optional<Status> findStatus(String tradeId) {
     return jdbc.sql(
-            """
-            SELECT e.status,
-                   CASE a.submission_status WHEN 'FINALIZED' THEN 'FINALIZED' WHEN 'REVERTED' THEN 'REVERTED'
-                     WHEN 'UNKNOWN' THEN 'UNKNOWN' WHEN 'MINED' THEN 'MINED'
-                     WHEN 'SUBMITTED' THEN 'SUBMITTED' ELSE 'PENDING' END,
-                   COALESCE(c.status,'PENDING'),
-                   CASE WHEN e.status='COMPLETED' THEN 'APPLIED'
-                        WHEN EXISTS (SELECT 1 FROM broker.reconciliation_cases r
-                                     WHERE r.operation_id=o.id AND r.status<>'RESOLVED'
-                                       AND r.difference_code='BC-008') THEN 'MISMATCH'
-                        WHEN e.failure_code='BC-007' THEN 'FAILED' ELSE 'PENDING' END,
-                   a.tx_hash
-            FROM broker.executions e
-            LEFT JOIN broker.cash_settlements c ON c.execution_id=e.id
-            LEFT JOIN broker.chain_operations o ON o.business_id=e.id AND o.operation_type='EXECUTION'
-            LEFT JOIN LATERAL (
-                SELECT at.submission_status,at.tx_hash FROM broker.chain_attempts at
-                JOIN broker.chain_operation_steps s ON s.id=at.step_id
-                WHERE at.operation_id=o.id AND s.step_type='TRANSFER'
-                ORDER BY at.signed_at DESC NULLS LAST,at.id DESC LIMIT 1
-            ) a ON true
-            WHERE e.trade_id=?
-            """)
+            "SELECT e.status, "
+                + STATUS_COLUMNS
+                + "FROM broker.executions e "
+                + STATUS_JOINS
+                + "WHERE e.trade_id=?")
         .param(tradeId)
         .query((row, index) ->
             new Status(
@@ -272,6 +293,67 @@ public class ExecutionRepository {
                 row.getString(4),
                 row.getString(5)))
         .optional();
+  }
+
+  public Page<InvestorExecution> investorExecutions(
+      long actor, UUID order, UUID security, ExecutionStatus status, int page, int size) {
+    long count =
+        investorQuery(
+                "SELECT count(*) FROM broker.executions e " + INVESTOR_FILTER,
+                actor,
+                order,
+                security,
+                status)
+            .query(Long.class)
+            .single();
+    var items =
+        investorQuery(
+                investorSelect()
+                    + "ORDER BY e.executed_at DESC,e.id DESC LIMIT :size OFFSET :offset",
+                actor,
+                order,
+                security,
+                status)
+            .param("size", size)
+            .param("offset", (long) page * size)
+            .query((row, index) -> investorExecution(row))
+            .list();
+    return new Page<>(items, page, size, count);
+  }
+
+  public Optional<InvestorExecution> investorExecution(long actor, String tradeId) {
+    return investorQuery(investorSelect() + " AND e.trade_id=:tradeId", actor, null, null, null)
+        .param("tradeId", tradeId)
+        .query((row, index) -> investorExecution(row))
+        .optional();
+  }
+
+  private String investorSelect() {
+    return "SELECT e.trade_id,e.quantity,e.price,e.executed_at, "
+        + STATUS_COLUMNS
+        + "FROM broker.executions e "
+        + STATUS_JOINS
+        + INVESTOR_FILTER;
+  }
+
+  private JdbcClient.StatementSpec investorQuery(
+      String sql, long actor, UUID order, UUID security, ExecutionStatus status) {
+    return jdbc.sql(sql)
+        .param("actor", actor)
+        .param("order", order, Types.OTHER)
+        .param("security", security, Types.OTHER)
+        .param("status", status == null ? null : status.name(), Types.VARCHAR);
+  }
+
+  private InvestorExecution investorExecution(ResultSet row) throws SQLException {
+    return new InvestorExecution(
+        row.getString(1),
+        text(row, 2),
+        text(row, 3),
+        instant(row, 4),
+        row.getString(6),
+        row.getString(5),
+        row.getString(7));
   }
 
   public Page<Position> positions(UUID securityId, PageFilter filter) {

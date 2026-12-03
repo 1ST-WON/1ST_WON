@@ -98,6 +98,27 @@ class InvestorActivityIntegrationTest extends IntegrationTestSupport {
     try {
       var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
       server.createContext(
+          "/api/v1/internal/mts/executions",
+          exchange -> {
+            CAPTURED.set(
+                new Seen(
+                    exchange.getRequestHeaders().getFirst("Authorization"),
+                    exchange.getRequestHeaders().getFirst("X-Mts-User-Id"),
+                    null,
+                    exchange.getRequestURI().getPath()));
+            byte[] body =
+                """
+                {"tradeId":"T1","quantity":"3","price":"900","executedAt":"2026-12-03T00:00:00Z",
+                 "cashStatus":"SETTLED","rightsTransferStatus":"FINALIZED","ledgerStatus":"APPLIED"}
+                """
+                    .getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            try (var stream = exchange.getResponseBody()) {
+              stream.write(body);
+            }
+          });
+      server.createContext(
           "/api/v1/internal/mts",
           exchange -> {
             var headers = exchange.getRequestHeaders();
@@ -140,6 +161,28 @@ class InvestorActivityIntegrationTest extends IntegrationTestSupport {
   }
 
   private record Seen(String authorization, String actor, String key, String path) {}
+
+  @Test
+  void 체결_조회는_로그인_주체와_브로커의_확정_상태를_전달한다() throws Exception {
+    // given
+    var request =
+        get("/api/v1/executions/T1")
+            .with(jwt().jwt(token -> token.subject("117")))
+            .header("X-Mts-User-Id", "999");
+
+    // when
+    var response = mvc.perform(request);
+
+    // then
+    response
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.quantity").value("3"))
+        .andExpect(jsonPath("$.cashStatus").value("SETTLED"))
+        .andExpect(jsonPath("$.rightsTransferStatus").value("FINALIZED"))
+        .andExpect(jsonPath("$.ledgerStatus").value("APPLIED"));
+    assertThat(CAPTURED.get())
+        .isEqualTo(new Seen("Bearer " + TOKEN, "117", null, "/api/v1/internal/mts/executions/T1"));
+  }
 
   @Test
   void 주문은_멱등_키를_전달하고_브로커의_잔고_부족_오류를_유지한다() throws Exception {

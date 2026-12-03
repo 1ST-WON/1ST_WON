@@ -4,7 +4,9 @@ import com.woncoin.broker.blockchain.service.SettlementOperations.ReservedExecut
 import com.woncoin.broker.blockchain.service.SettlementOperations.ReservedExecutions;
 import com.woncoin.broker.global.idempotency.BrokerIdempotencyService;
 import com.woncoin.broker.global.web.BrokerStaffAccess;
+import com.woncoin.broker.trading.dto.ExecutionApi.ExecutionStatus;
 import com.woncoin.broker.trading.dto.ExecutionApi.HistoryFilter;
+import com.woncoin.broker.trading.dto.ExecutionApi.InvestorExecution;
 import com.woncoin.broker.trading.dto.ExecutionApi.Page;
 import com.woncoin.broker.trading.dto.ExecutionApi.PageFilter;
 import com.woncoin.broker.trading.dto.ExecutionApi.Position;
@@ -50,6 +52,19 @@ public class ExecutionService implements ReservedExecutions {
   public Status get(String actor, String tradeId) {
     staff.requireActiveStaff(actor);
     return requireStatus(tradeId);
+  }
+
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+  public Page<InvestorExecution> investorExecutions(
+      long actor, UUID order, UUID security, ExecutionStatus status, int page, int size) {
+    return repository.investorExecutions(actor, order, security, status, page, size);
+  }
+
+  @Transactional(readOnly = true)
+  public InvestorExecution investorExecution(long actor, String tradeId) {
+    return repository
+        .investorExecution(actor, tradeId)
+        .orElseThrow(() -> new BusinessException(Failure.NOT_FOUND));
   }
 
   @Override
