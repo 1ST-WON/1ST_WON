@@ -75,8 +75,8 @@ public class IssuerReportService {
       String report,
       Map<String, Object> query,
       Class<T> type) {
+    access.requireActiveUser(actor);
     UUID project = broker.project(resource, id);
-    if (project == null) throw new BusinessException(IssuerReportErrorCode.BROKER_UNAVAILABLE);
     access.requireProject(actor, project);
     return broker.report(resource, id, report, project, query, type);
   }

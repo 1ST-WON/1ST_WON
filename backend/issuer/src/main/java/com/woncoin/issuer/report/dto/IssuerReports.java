@@ -1,29 +1,36 @@
 package com.woncoin.issuer.report.dto;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+// Broker 응답을 그대로 받아 돌려주는 계약이다. @NotNull은 Broker 응답 검사에 쓰이고, 기본형 대신 박싱 타입이라 빠진 숫자 필드가 0으로 바뀌지 않는다.
 public final class IssuerReports {
   private IssuerReports() {}
 
   public record Allocation(
-      String status, String allocatedTotal, String validPaidQuantity, String failureReason) {}
+      @NotNull String status,
+      @NotNull String allocatedTotal,
+      @NotNull String validPaidQuantity,
+      String failureReason) {}
 
-  public record Issuance(String issuanceStatus, String issuedQuantity, Instant reconciledAt) {}
+  public record Issuance(
+      @NotNull String issuanceStatus, @NotNull String issuedQuantity, Instant reconciledAt) {}
 
   public record Funding(
-      String raisedAmount,
-      String feeAmount,
-      String payableAmount,
-      String paidAmount,
-      String status) {}
+      @NotNull String raisedAmount,
+      @NotNull String feeAmount,
+      @NotNull String payableAmount,
+      @NotNull String paidAmount,
+      @NotNull String status) {}
 
   public record Rights(
-      UUID securityId,
-      String lifecycleStatus,
-      String outstandingQuantity,
-      long holderCount,
+      @NotNull UUID securityId,
+      @NotNull String lifecycleStatus,
+      @NotNull String outstandingQuantity,
+      @NotNull Long holderCount,
       Instant confirmedAt) {}
 
   public enum EventType {
@@ -32,15 +39,25 @@ public final class IssuerReports {
     BURN
   }
 
-  public record Event(EventType eventType, String aggregateQuantity, Instant recordedAt) {}
+  public record Event(
+      @NotNull EventType eventType,
+      @NotNull String aggregateQuantity,
+      @NotNull Instant recordedAt) {}
 
-  public record Events(List<Event> items, int page, int size, long totalCount) {}
+  public record Events(
+      @NotNull List<@NotNull @Valid Event> items,
+      @NotNull Integer page,
+      @NotNull Integer size,
+      @NotNull Long totalCount) {}
 
-  public record Trading(long tradeCount, String tradedQuantity, String confirmedQuantity) {}
+  public record Trading(
+      @NotNull Long tradeCount,
+      @NotNull String tradedQuantity,
+      @NotNull String confirmedQuantity) {}
 
   public record Closeout(
-      String status,
-      String outstandingQuantity,
-      String extinguishedQuantity,
+      @NotNull String status,
+      @NotNull String outstandingQuantity,
+      @NotNull String extinguishedQuantity,
       Instant reconciledAt) {}
 }

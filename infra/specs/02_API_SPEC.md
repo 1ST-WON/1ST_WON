@@ -223,7 +223,9 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 
 - 토큰은 각각 최소 32자이며 서로 다른 값을 사용한다. 각 값은 호출 서비스와 Broker에만 같은 값으로 설정한다. 로컬은 루트 `.env`, 배포는 서버 환경변수를 사용한다. `.env.example`에는 변수 이름과 빈 값만 둔다.
 - Issuer는 CEO-014~020·025 집계만 반환한다. 권리 현황의 `asOf`는 대사 완료 스냅샷 시각에 적용한다. 권리 이벤트와 체결의 `from`은 포함하고 `to`는 제외한다. 공개 API에는 투자자 식별정보, 계좌, 지갑 주소를 반환하지 않는다.
-- Issuer의 Broker 연동이 불가능하면 `503 ISSUER-REPORT-001`을 반환한다. 잘못된 서비스 토큰 또는 서로 같은 토큰을 설정하면 Issuer 내부 호출이 거부된다.
+- Issuer 집계 조회(CEO-014~020·025) 확인 순서: 사용자 존재·ACTIVE(없으면 401 AUTH-004, 비활성이면 403 AUTH-002) → Broker 프로젝트 확인 → 사업 있음 → 멤버(아니면 404 COMMON-004) → Broker 집계 조회. 사용자 확인에서 거절되면 Broker를 부르지 않는다. 없는 공모·종목, Issuer에 없는 사업, 다른 기업의 사업은 같은 404 본문이다.
+- Broker 응답 분류: 상태 코드를 먼저 분류하고 2xx일 때만 본문을 읽는다(오류 응답의 Content-Type이 깨져 있어도 상태 코드로 분류). 404는 404 COMMON-004. 401·403·400 등 404가 아닌 4xx와 리다이렉트는 토큰·요청 설정 오류라 500 COMMON-999(error 로그). 5xx·429·연결 실패·시간 초과와 2xx 헤더를 받은 뒤 본문을 읽다 난 I/O 실패·시간 초과는 503 COMMON-009(warn 로그). 본문 없음·JSON이 아닌 Content-Type·JSON 파싱 실패·필수 필드 없음은 응답 계약 오류라 500 COMMON-999. 로그와 예외 원인에는 내부 경로·상태 코드·원인 예외의 클래스 이름만 남기고 토큰과 Broker 응답 원문은 남기지 않는다.
+- Issuer의 `ISSUER_BROKER_SERVICE_TOKEN`이 없거나 32자 미만이거나 HTTP 헤더에 쓸 수 없는 문자(공백·제어 문자·비ASCII)가 있으면 Broker를 부르지 않고 500 COMMON-999다. 제한 시간은 연결 3초·읽기 5초가 기본이고 `ISSUER_BROKER_CONNECT_TIMEOUT`·`ISSUER_BROKER_READ_TIMEOUT`으로 바꾼다(값이 비면 기본값). 제한 시간은 Broker 호출마다 적용되고, 공개 API 한 요청은 Broker를 최대 2회(프로젝트 확인, 집계 조회) 부른다. 요청 전체의 시간 예산은 따로 두지 않는다. 잘못된 서비스 토큰 또는 서로 같은 토큰을 설정하면 Broker가 내부 호출을 거부한다.
 
 ### CEO-014 · GET /api/v1/offerings/{id}/allocation-results
 
@@ -233,7 +235,7 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 응답: status, allocatedTotal, validPaidQuantity, failureReason?
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 모집 성립·배정 집계 · CEO-022
-- 오류: 공통 + OFFER 해당 코드 (04 참조)
+- 오류: 400 COMMON-001(id 형식), 401 AUTH-003·004·005(AUTH-004는 토큰의 사용자가 없을 때 포함), 403 AUTH-002(비활성 계정), 404 COMMON-004(없는 대상·다른 기업의 사업, 같은 본문), 500 COMMON-999(Broker 설정·응답 계약 오류), 503 COMMON-009(Broker 일시 장애). 확인 순서와 Broker 응답 분류는 위 "Broker 내부 HTTP 인증"을 따른다.
 
 ### CEO-015 · GET /api/v1/securities/{id}/issuance-results
 
@@ -243,7 +245,7 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 응답: issuanceStatus, issuedQuantity, reconciledAt?
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 발행·권리 등록 · CEO-024
-- 오류: 공통 + ISSUE/REDEEM 해당 코드 (04 참조)
+- 오류: 400 COMMON-001(id 형식), 401 AUTH-003·004·005(AUTH-004는 토큰의 사용자가 없을 때 포함), 403 AUTH-002(비활성 계정), 404 COMMON-004(없는 대상·다른 기업의 사업, 같은 본문), 500 COMMON-999(Broker 설정·응답 계약 오류), 503 COMMON-009(Broker 일시 장애). 확인 순서와 Broker 응답 분류는 위 "Broker 내부 HTTP 인증"을 따른다.
 
 ### CEO-016 · GET /api/v1/securities/{id}/funding-settlements
 
@@ -253,7 +255,7 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 응답: raisedAmount, feeAmount, payableAmount, paidAmount, status
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 모의 조달금 지급 · CEO-025
-- 오류: 공통 + COMMON 해당 코드 (04 참조)
+- 오류: 400 COMMON-001(id 형식), 401 AUTH-003·004·005(AUTH-004는 토큰의 사용자가 없을 때 포함), 403 AUTH-002(비활성 계정), 404 COMMON-004(없는 대상·다른 기업의 사업, 같은 본문), 500 COMMON-999(Broker 설정·응답 계약 오류), 503 COMMON-009(Broker 일시 장애). 확인 순서와 Broker 응답 분류는 위 "Broker 내부 HTTP 인증"을 따른다.
 
 ### CEO-017 · GET /api/v1/securities/{id}/overview
 
@@ -263,7 +265,7 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 응답: securityId, lifecycleStatus, outstandingQuantity, holderCount, confirmedAt
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 발행증권·권리자 집계, 실명·계좌 제외 · CEO-027·028·031
-- 오류: 공통 + COMMON 해당 코드 (04 참조)
+- 오류: 400 COMMON-001(id 형식·asOf 형식), 401 AUTH-003·004·005(AUTH-004는 토큰의 사용자가 없을 때 포함), 403 AUTH-002(비활성 계정), 404 COMMON-004(없는 대상·다른 기업의 사업, 같은 본문), 500 COMMON-999(Broker 설정·응답 계약 오류), 503 COMMON-009(Broker 일시 장애). 확인 순서와 Broker 응답 분류는 위 "Broker 내부 HTTP 인증"을 따른다.
 
 ### CEO-018 · GET /api/v1/securities/{id}/rights-summary
 
@@ -273,7 +275,7 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 응답: securityId, lifecycleStatus, outstandingQuantity, holderCount, confirmedAt
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 발행증권·권리자 집계, 실명·계좌 제외 · CEO-027·028·031
-- 오류: 공통 + COMMON 해당 코드 (04 참조)
+- 오류: 400 COMMON-001(id 형식·asOf 형식), 401 AUTH-003·004·005(AUTH-004는 토큰의 사용자가 없을 때 포함), 403 AUTH-002(비활성 계정), 404 COMMON-004(없는 대상·다른 기업의 사업, 같은 본문), 500 COMMON-999(Broker 설정·응답 계약 오류), 503 COMMON-009(Broker 일시 장애). 확인 순서와 Broker 응답 분류는 위 "Broker 내부 HTTP 인증"을 따른다.
 
 ### CEO-019 · GET /api/v1/securities/{id}/rights-events
 
@@ -283,7 +285,7 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 응답: {items, page, size, totalCount}. 각 항목은 eventType, aggregateQuantity, recordedAt을 반환합니다.
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 권리변동 이력·체결과 이전 확정 구분 · CEO-029·030
-- 오류: 공통 + COMMON 해당 코드 (04 참조)
+- 오류: 400 COMMON-001(id 형식·from·to·eventType·page·size 형식, from ≥ to, size 1~100 밖), 401 AUTH-003·004·005(AUTH-004는 토큰의 사용자가 없을 때 포함), 403 AUTH-002(비활성 계정), 404 COMMON-004(없는 대상·다른 기업의 사업, 같은 본문), 500 COMMON-999(Broker 설정·응답 계약 오류), 503 COMMON-009(Broker 일시 장애). 확인 순서와 Broker 응답 분류는 위 "Broker 내부 HTTP 인증"을 따른다.
 
 ### CEO-020 · GET /api/v1/securities/{id}/trading-summary
 
@@ -293,7 +295,7 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 응답: tradeCount, tradedQuantity, confirmedQuantity
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 권리변동 이력·체결과 이전 확정 구분 · CEO-029·030
-- 오류: 공통 + COMMON 해당 코드 (04 참조)
+- 오류: 400 COMMON-001(id 형식·from·to·eventType 형식, from ≥ to), 401 AUTH-003·004·005(AUTH-004는 토큰의 사용자가 없을 때 포함), 403 AUTH-002(비활성 계정), 404 COMMON-004(없는 대상·다른 기업의 사업, 같은 본문), 500 COMMON-999(Broker 설정·응답 계약 오류), 503 COMMON-009(Broker 일시 장애). 확인 순서와 Broker 응답 분류는 위 "Broker 내부 HTTP 인증"을 따른다.
 
 ### CEO-021 · POST /api/v1/projects/{id}/performance-reports
 
@@ -343,7 +345,7 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 응답: status, outstandingQuantity, extinguishedQuantity, reconciledAt?
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 최종 정산·권리 소멸 집계 · CEO-037
-- 오류: 공통 + COMMON 해당 코드 (04 참조)
+- 오류: 400 COMMON-001(id 형식), 401 AUTH-003·004·005(AUTH-004는 토큰의 사용자가 없을 때 포함), 403 AUTH-002(비활성 계정), 404 COMMON-004(없는 대상·다른 기업의 사업, 같은 본문), 500 COMMON-999(Broker 설정·응답 계약 오류), 503 COMMON-009(Broker 일시 장애). 확인 순서와 Broker 응답 분류는 위 "Broker 내부 HTTP 인증"을 따른다.
 
 ### CEO-026 · POST /api/v1/auth/signup
 

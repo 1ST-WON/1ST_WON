@@ -20,6 +20,8 @@
       "get": {
         "operationId": "issuerAllocation",
         "summary": "공모 배정·납입 집계",
+        "x-api-id": "CEO-014",
+        "description": "검증·처리: 요청자(토큰 sub)가 있고 ACTIVE인지 먼저 확인한다(Broker 호출 전). 그다음 Broker 내부 API로 공모의 사업 ID를 확인하고, 그 사업이 Issuer에 있고 요청자가 그 기업의 멤버인지 확인한 뒤 X-Issuer-Project-Id를 실어 Broker 집계를 조회한다. 읽기 전용\nBroker 응답 분류: 상태 코드를 먼저 보고 2xx일 때만 본문을 읽는다. 404 → 404 COMMON-004. 404가 아닌 4xx·리다이렉트(토큰·요청 오류) → 500 COMMON-999. 5xx·429·연결 실패·시간 초과·2xx 본문 읽기 중 I/O 실패 → 503 COMMON-009. 본문 없음·JSON이 아닌 Content-Type·JSON 파싱 실패·필수 필드 없음 → 500 COMMON-999. 서비스 토큰이 없거나 32자 미만이거나 헤더에 쓸 수 없는 문자가 있으면 Broker를 부르지 않고 500 COMMON-999. 제한 시간(기본 연결 3초·읽기 5초)은 Broker 호출마다 적용되고 한 요청에 최대 2회 호출한다\n접근: 없는 공모, Issuer에 없는 사업, 다른 기업의 사업은 같은 404 COMMON-004\n인증·접근: aud=issuer 토큰 필요\n참조: issuer.users; issuer.projects; issuer.company_members; Broker /api/v1/internal/issuer/**",
         "parameters": [
           {
             "name": "id",
@@ -66,19 +68,64 @@
             }
           },
           "400": {
-            "description": "잘못된 요청"
+            "description": "COMMON-001 입력값 오류(id가 UUID 형식이 아님)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           },
           "401": {
-            "description": "인증 필요"
+            "description": "AUTH-003 토큰 없음, AUTH-004 잘못된 토큰 또는 해당 사용자 없음, AUTH-005 토큰 만료. WWW-Authenticate: Bearer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           },
           "403": {
-            "description": "권한 없음"
+            "description": "AUTH-002 비활성 계정(Broker를 부르지 않음)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           },
           "404": {
-            "description": "리소스를 찾을 수 없음"
+            "description": "COMMON-004 없는 공모·Issuer에 없는 사업·다른 기업의 사업(같은 본문)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "COMMON-999 Broker 설정 오류(서비스 토큰 없음·형식 오류·거절, 4xx) 또는 응답 계약 오류(본문 없음·JSON 아님·파싱 실패·필수 필드 없음)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Broker 연동 불가"
+            "description": "COMMON-009 Broker 일시 장애(5xx·429·연결 실패·시간 초과·본문 읽기 중 I/O 실패)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           }
         }
       }
@@ -87,6 +134,8 @@
       "get": {
         "operationId": "issuerIssuance",
         "summary": "최초 발행 대사 결과",
+        "x-api-id": "CEO-015",
+        "description": "검증·처리: 요청자(토큰 sub)가 있고 ACTIVE인지 먼저 확인한다(Broker 호출 전). 그다음 Broker 내부 API로 종목의 사업 ID를 확인하고, 그 사업이 Issuer에 있고 요청자가 그 기업의 멤버인지 확인한 뒤 X-Issuer-Project-Id를 실어 Broker 집계를 조회한다. 읽기 전용\nBroker 응답 분류: 상태 코드를 먼저 보고 2xx일 때만 본문을 읽는다. 404 → 404 COMMON-004. 404가 아닌 4xx·리다이렉트(토큰·요청 오류) → 500 COMMON-999. 5xx·429·연결 실패·시간 초과·2xx 본문 읽기 중 I/O 실패 → 503 COMMON-009. 본문 없음·JSON이 아닌 Content-Type·JSON 파싱 실패·필수 필드 없음 → 500 COMMON-999. 서비스 토큰이 없거나 32자 미만이거나 헤더에 쓸 수 없는 문자가 있으면 Broker를 부르지 않고 500 COMMON-999. 제한 시간(기본 연결 3초·읽기 5초)은 Broker 호출마다 적용되고 한 요청에 최대 2회 호출한다\n접근: 없는 종목, Issuer에 없는 사업, 다른 기업의 사업은 같은 404 COMMON-004\n인증·접근: aud=issuer 토큰 필요\n참조: issuer.users; issuer.projects; issuer.company_members; Broker /api/v1/internal/issuer/**",
         "parameters": [
           {
             "name": "id",
@@ -130,19 +179,64 @@
             }
           },
           "400": {
-            "description": "잘못된 요청"
+            "description": "COMMON-001 입력값 오류(id가 UUID 형식이 아님)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           },
           "401": {
-            "description": "인증 필요"
+            "description": "AUTH-003 토큰 없음, AUTH-004 잘못된 토큰 또는 해당 사용자 없음, AUTH-005 토큰 만료. WWW-Authenticate: Bearer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           },
           "403": {
-            "description": "권한 없음"
+            "description": "AUTH-002 비활성 계정(Broker를 부르지 않음)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           },
           "404": {
-            "description": "리소스를 찾을 수 없음"
+            "description": "COMMON-004 없는 종목·Issuer에 없는 사업·다른 기업의 사업(같은 본문)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "COMMON-999 Broker 설정 오류(서비스 토큰 없음·형식 오류·거절, 4xx) 또는 응답 계약 오류(본문 없음·JSON 아님·파싱 실패·필수 필드 없음)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Broker 연동 불가"
+            "description": "COMMON-009 Broker 일시 장애(5xx·429·연결 실패·시간 초과·본문 읽기 중 I/O 실패)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           }
         }
       }
@@ -151,6 +245,8 @@
       "get": {
         "operationId": "issuerFunding",
         "summary": "조달금 정산 집계",
+        "x-api-id": "CEO-016",
+        "description": "검증·처리: 요청자(토큰 sub)가 있고 ACTIVE인지 먼저 확인한다(Broker 호출 전). 그다음 Broker 내부 API로 종목의 사업 ID를 확인하고, 그 사업이 Issuer에 있고 요청자가 그 기업의 멤버인지 확인한 뒤 X-Issuer-Project-Id를 실어 Broker 집계를 조회한다. 읽기 전용\nBroker 응답 분류: 상태 코드를 먼저 보고 2xx일 때만 본문을 읽는다. 404 → 404 COMMON-004. 404가 아닌 4xx·리다이렉트(토큰·요청 오류) → 500 COMMON-999. 5xx·429·연결 실패·시간 초과·2xx 본문 읽기 중 I/O 실패 → 503 COMMON-009. 본문 없음·JSON이 아닌 Content-Type·JSON 파싱 실패·필수 필드 없음 → 500 COMMON-999. 서비스 토큰이 없거나 32자 미만이거나 헤더에 쓸 수 없는 문자가 있으면 Broker를 부르지 않고 500 COMMON-999. 제한 시간(기본 연결 3초·읽기 5초)은 Broker 호출마다 적용되고 한 요청에 최대 2회 호출한다\n접근: 없는 종목, Issuer에 없는 사업, 다른 기업의 사업은 같은 404 COMMON-004\n인증·접근: aud=issuer 토큰 필요\n참조: issuer.users; issuer.projects; issuer.company_members; Broker /api/v1/internal/issuer/**",
         "parameters": [
           {
             "name": "id",
@@ -198,19 +294,64 @@
             }
           },
           "400": {
-            "description": "잘못된 요청"
+            "description": "COMMON-001 입력값 오류(id가 UUID 형식이 아님)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           },
           "401": {
-            "description": "인증 필요"
+            "description": "AUTH-003 토큰 없음, AUTH-004 잘못된 토큰 또는 해당 사용자 없음, AUTH-005 토큰 만료. WWW-Authenticate: Bearer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           },
           "403": {
-            "description": "권한 없음"
+            "description": "AUTH-002 비활성 계정(Broker를 부르지 않음)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           },
           "404": {
-            "description": "리소스를 찾을 수 없음"
+            "description": "COMMON-004 없는 종목·Issuer에 없는 사업·다른 기업의 사업(같은 본문)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "COMMON-999 Broker 설정 오류(서비스 토큰 없음·형식 오류·거절, 4xx) 또는 응답 계약 오류(본문 없음·JSON 아님·파싱 실패·필수 필드 없음)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Broker 연동 불가"
+            "description": "COMMON-009 Broker 일시 장애(5xx·429·연결 실패·시간 초과·본문 읽기 중 I/O 실패)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           }
         }
       }
@@ -219,6 +360,8 @@
       "get": {
         "operationId": "issuerOverview",
         "summary": "종목 유통 현황",
+        "x-api-id": "CEO-017",
+        "description": "검증·처리: 요청자(토큰 sub)가 있고 ACTIVE인지 먼저 확인한다(Broker 호출 전). 그다음 Broker 내부 API로 종목의 사업 ID를 확인하고, 그 사업이 Issuer에 있고 요청자가 그 기업의 멤버인지 확인한 뒤 X-Issuer-Project-Id를 실어 Broker 집계를 조회한다. 읽기 전용\nBroker 응답 분류: 상태 코드를 먼저 보고 2xx일 때만 본문을 읽는다. 404 → 404 COMMON-004. 404가 아닌 4xx·리다이렉트(토큰·요청 오류) → 500 COMMON-999. 5xx·429·연결 실패·시간 초과·2xx 본문 읽기 중 I/O 실패 → 503 COMMON-009. 본문 없음·JSON이 아닌 Content-Type·JSON 파싱 실패·필수 필드 없음 → 500 COMMON-999. 서비스 토큰이 없거나 32자 미만이거나 헤더에 쓸 수 없는 문자가 있으면 Broker를 부르지 않고 500 COMMON-999. 제한 시간(기본 연결 3초·읽기 5초)은 Broker 호출마다 적용되고 한 요청에 최대 2회 호출한다\n접근: 없는 종목, Issuer에 없는 사업, 다른 기업의 사업은 같은 404 COMMON-004\n인증·접근: aud=issuer 토큰 필요\n참조: issuer.users; issuer.projects; issuer.company_members; Broker /api/v1/internal/issuer/**",
         "parameters": [
           {
             "name": "id",
@@ -281,19 +424,64 @@
             }
           },
           "400": {
-            "description": "잘못된 요청"
+            "description": "COMMON-001 입력값 오류(id가 UUID 형식이 아님·asOf 형식)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           },
           "401": {
-            "description": "인증 필요"
+            "description": "AUTH-003 토큰 없음, AUTH-004 잘못된 토큰 또는 해당 사용자 없음, AUTH-005 토큰 만료. WWW-Authenticate: Bearer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           },
           "403": {
-            "description": "권한 없음"
+            "description": "AUTH-002 비활성 계정(Broker를 부르지 않음)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           },
           "404": {
-            "description": "리소스를 찾을 수 없음"
+            "description": "COMMON-004 없는 종목·Issuer에 없는 사업·다른 기업의 사업(같은 본문)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "COMMON-999 Broker 설정 오류(서비스 토큰 없음·형식 오류·거절, 4xx) 또는 응답 계약 오류(본문 없음·JSON 아님·파싱 실패·필수 필드 없음)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Broker 연동 불가"
+            "description": "COMMON-009 Broker 일시 장애(5xx·429·연결 실패·시간 초과·본문 읽기 중 I/O 실패)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           }
         }
       }
@@ -302,6 +490,8 @@
       "get": {
         "operationId": "issuerRights",
         "summary": "권리자 집계",
+        "x-api-id": "CEO-018",
+        "description": "검증·처리: 요청자(토큰 sub)가 있고 ACTIVE인지 먼저 확인한다(Broker 호출 전). 그다음 Broker 내부 API로 종목의 사업 ID를 확인하고, 그 사업이 Issuer에 있고 요청자가 그 기업의 멤버인지 확인한 뒤 X-Issuer-Project-Id를 실어 Broker 집계를 조회한다. 읽기 전용\nBroker 응답 분류: 상태 코드를 먼저 보고 2xx일 때만 본문을 읽는다. 404 → 404 COMMON-004. 404가 아닌 4xx·리다이렉트(토큰·요청 오류) → 500 COMMON-999. 5xx·429·연결 실패·시간 초과·2xx 본문 읽기 중 I/O 실패 → 503 COMMON-009. 본문 없음·JSON이 아닌 Content-Type·JSON 파싱 실패·필수 필드 없음 → 500 COMMON-999. 서비스 토큰이 없거나 32자 미만이거나 헤더에 쓸 수 없는 문자가 있으면 Broker를 부르지 않고 500 COMMON-999. 제한 시간(기본 연결 3초·읽기 5초)은 Broker 호출마다 적용되고 한 요청에 최대 2회 호출한다\n접근: 없는 종목, Issuer에 없는 사업, 다른 기업의 사업은 같은 404 COMMON-004\n인증·접근: aud=issuer 토큰 필요\n참조: issuer.users; issuer.projects; issuer.company_members; Broker /api/v1/internal/issuer/**",
         "parameters": [
           {
             "name": "id",
@@ -364,19 +554,64 @@
             }
           },
           "400": {
-            "description": "잘못된 요청"
+            "description": "COMMON-001 입력값 오류(id가 UUID 형식이 아님·asOf 형식)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           },
           "401": {
-            "description": "인증 필요"
+            "description": "AUTH-003 토큰 없음, AUTH-004 잘못된 토큰 또는 해당 사용자 없음, AUTH-005 토큰 만료. WWW-Authenticate: Bearer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           },
           "403": {
-            "description": "권한 없음"
+            "description": "AUTH-002 비활성 계정(Broker를 부르지 않음)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           },
           "404": {
-            "description": "리소스를 찾을 수 없음"
+            "description": "COMMON-004 없는 종목·Issuer에 없는 사업·다른 기업의 사업(같은 본문)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "COMMON-999 Broker 설정 오류(서비스 토큰 없음·형식 오류·거절, 4xx) 또는 응답 계약 오류(본문 없음·JSON 아님·파싱 실패·필수 필드 없음)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Broker 연동 불가"
+            "description": "COMMON-009 Broker 일시 장애(5xx·429·연결 실패·시간 초과·본문 읽기 중 I/O 실패)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           }
         }
       }
@@ -385,6 +620,8 @@
       "get": {
         "operationId": "issuerEvents",
         "summary": "권리 변동 이력",
+        "x-api-id": "CEO-019",
+        "description": "검증·처리: 요청자(토큰 sub)가 있고 ACTIVE인지 먼저 확인한다(Broker 호출 전). 그다음 Broker 내부 API로 종목의 사업 ID를 확인하고, 그 사업이 Issuer에 있고 요청자가 그 기업의 멤버인지 확인한 뒤 X-Issuer-Project-Id를 실어 Broker 집계를 조회한다. 읽기 전용\nBroker 응답 분류: 상태 코드를 먼저 보고 2xx일 때만 본문을 읽는다. 404 → 404 COMMON-004. 404가 아닌 4xx·리다이렉트(토큰·요청 오류) → 500 COMMON-999. 5xx·429·연결 실패·시간 초과·2xx 본문 읽기 중 I/O 실패 → 503 COMMON-009. 본문 없음·JSON이 아닌 Content-Type·JSON 파싱 실패·필수 필드 없음 → 500 COMMON-999. 서비스 토큰이 없거나 32자 미만이거나 헤더에 쓸 수 없는 문자가 있으면 Broker를 부르지 않고 500 COMMON-999. 제한 시간(기본 연결 3초·읽기 5초)은 Broker 호출마다 적용되고 한 요청에 최대 2회 호출한다\n접근: 없는 종목, Issuer에 없는 사업, 다른 기업의 사업은 같은 404 COMMON-004\n인증·접근: aud=issuer 토큰 필요\n참조: issuer.users; issuer.projects; issuer.company_members; Broker /api/v1/internal/issuer/**",
         "parameters": [
           {
             "name": "id",
@@ -508,19 +745,64 @@
             }
           },
           "400": {
-            "description": "잘못된 요청"
+            "description": "COMMON-001 입력값 오류(id가 UUID 형식이 아님·from·to·eventType·page·size 형식, from ≥ to, size 1~100 밖)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           },
           "401": {
-            "description": "인증 필요"
+            "description": "AUTH-003 토큰 없음, AUTH-004 잘못된 토큰 또는 해당 사용자 없음, AUTH-005 토큰 만료. WWW-Authenticate: Bearer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           },
           "403": {
-            "description": "권한 없음"
+            "description": "AUTH-002 비활성 계정(Broker를 부르지 않음)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           },
           "404": {
-            "description": "리소스를 찾을 수 없음"
+            "description": "COMMON-004 없는 종목·Issuer에 없는 사업·다른 기업의 사업(같은 본문)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "COMMON-999 Broker 설정 오류(서비스 토큰 없음·형식 오류·거절, 4xx) 또는 응답 계약 오류(본문 없음·JSON 아님·파싱 실패·필수 필드 없음)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Broker 연동 불가"
+            "description": "COMMON-009 Broker 일시 장애(5xx·429·연결 실패·시간 초과·본문 읽기 중 I/O 실패)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           }
         }
       }
@@ -529,6 +811,8 @@
       "get": {
         "operationId": "issuerTrading",
         "summary": "체결·확정 이전 집계",
+        "x-api-id": "CEO-020",
+        "description": "검증·처리: 요청자(토큰 sub)가 있고 ACTIVE인지 먼저 확인한다(Broker 호출 전). 그다음 Broker 내부 API로 종목의 사업 ID를 확인하고, 그 사업이 Issuer에 있고 요청자가 그 기업의 멤버인지 확인한 뒤 X-Issuer-Project-Id를 실어 Broker 집계를 조회한다. 읽기 전용\nBroker 응답 분류: 상태 코드를 먼저 보고 2xx일 때만 본문을 읽는다. 404 → 404 COMMON-004. 404가 아닌 4xx·리다이렉트(토큰·요청 오류) → 500 COMMON-999. 5xx·429·연결 실패·시간 초과·2xx 본문 읽기 중 I/O 실패 → 503 COMMON-009. 본문 없음·JSON이 아닌 Content-Type·JSON 파싱 실패·필수 필드 없음 → 500 COMMON-999. 서비스 토큰이 없거나 32자 미만이거나 헤더에 쓸 수 없는 문자가 있으면 Broker를 부르지 않고 500 COMMON-999. 제한 시간(기본 연결 3초·읽기 5초)은 Broker 호출마다 적용되고 한 요청에 최대 2회 호출한다\n접근: 없는 종목, Issuer에 없는 사업, 다른 기업의 사업은 같은 404 COMMON-004\n인증·접근: aud=issuer 토큰 필요\n참조: issuer.users; issuer.projects; issuer.company_members; Broker /api/v1/internal/issuer/**",
         "parameters": [
           {
             "name": "id",
@@ -600,19 +884,64 @@
             }
           },
           "400": {
-            "description": "잘못된 요청"
+            "description": "COMMON-001 입력값 오류(id가 UUID 형식이 아님·from·to·eventType 형식, from ≥ to)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           },
           "401": {
-            "description": "인증 필요"
+            "description": "AUTH-003 토큰 없음, AUTH-004 잘못된 토큰 또는 해당 사용자 없음, AUTH-005 토큰 만료. WWW-Authenticate: Bearer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           },
           "403": {
-            "description": "권한 없음"
+            "description": "AUTH-002 비활성 계정(Broker를 부르지 않음)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           },
           "404": {
-            "description": "리소스를 찾을 수 없음"
+            "description": "COMMON-004 없는 종목·Issuer에 없는 사업·다른 기업의 사업(같은 본문)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "COMMON-999 Broker 설정 오류(서비스 토큰 없음·형식 오류·거절, 4xx) 또는 응답 계약 오류(본문 없음·JSON 아님·파싱 실패·필수 필드 없음)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Broker 연동 불가"
+            "description": "COMMON-009 Broker 일시 장애(5xx·429·연결 실패·시간 초과·본문 읽기 중 I/O 실패)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           }
         }
       }
@@ -621,6 +950,8 @@
       "get": {
         "operationId": "issuerCloseout",
         "summary": "사업 종료 대사 결과",
+        "x-api-id": "CEO-025",
+        "description": "검증·처리: 요청자(토큰 sub)가 있고 ACTIVE인지 먼저 확인한다(Broker 호출 전). 그다음 Broker 내부 API로 종목의 사업 ID를 확인하고, 그 사업이 Issuer에 있고 요청자가 그 기업의 멤버인지 확인한 뒤 X-Issuer-Project-Id를 실어 Broker 집계를 조회한다. 읽기 전용\nBroker 응답 분류: 상태 코드를 먼저 보고 2xx일 때만 본문을 읽는다. 404 → 404 COMMON-004. 404가 아닌 4xx·리다이렉트(토큰·요청 오류) → 500 COMMON-999. 5xx·429·연결 실패·시간 초과·2xx 본문 읽기 중 I/O 실패 → 503 COMMON-009. 본문 없음·JSON이 아닌 Content-Type·JSON 파싱 실패·필수 필드 없음 → 500 COMMON-999. 서비스 토큰이 없거나 32자 미만이거나 헤더에 쓸 수 없는 문자가 있으면 Broker를 부르지 않고 500 COMMON-999. 제한 시간(기본 연결 3초·읽기 5초)은 Broker 호출마다 적용되고 한 요청에 최대 2회 호출한다\n접근: 없는 종목, Issuer에 없는 사업, 다른 기업의 사업은 같은 404 COMMON-004\n인증·접근: aud=issuer 토큰 필요\n참조: issuer.users; issuer.projects; issuer.company_members; Broker /api/v1/internal/issuer/**",
         "parameters": [
           {
             "name": "id",
@@ -668,19 +999,64 @@
             }
           },
           "400": {
-            "description": "잘못된 요청"
+            "description": "COMMON-001 입력값 오류(id가 UUID 형식이 아님)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           },
           "401": {
-            "description": "인증 필요"
+            "description": "AUTH-003 토큰 없음, AUTH-004 잘못된 토큰 또는 해당 사용자 없음, AUTH-005 토큰 만료. WWW-Authenticate: Bearer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           },
           "403": {
-            "description": "권한 없음"
+            "description": "AUTH-002 비활성 계정(Broker를 부르지 않음)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           },
           "404": {
-            "description": "리소스를 찾을 수 없음"
+            "description": "COMMON-004 없는 종목·Issuer에 없는 사업·다른 기업의 사업(같은 본문)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "COMMON-999 Broker 설정 오류(서비스 토큰 없음·형식 오류·거절, 4xx) 또는 응답 계약 오류(본문 없음·JSON 아님·파싱 실패·필수 필드 없음)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Broker 연동 불가"
+            "description": "COMMON-009 Broker 일시 장애(5xx·429·연결 실패·시간 초과·본문 읽기 중 I/O 실패)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           }
         }
       }
