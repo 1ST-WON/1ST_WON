@@ -1,6 +1,7 @@
 name: pending-checks
 # 검사할 파일이 아직 없어 미뤄 둔 검사(ADR-81)를 잊지 않도록, 대상 파일이 처음 들어오면 PR에 알림 댓글을 단다.
 # 머지는 막지 않는다. 필수 체크에도 넣지 않는다.
+# #29·#31은 도입하지 않기로 정리(ADR-90)
 on:
   pull_request:
     types: [opened, synchronize, reopened]
@@ -21,13 +22,9 @@ jobs:
             const PENDING = [
               { label: 'Dockerfile', issue: '28', checks: 'hadolint',
                 match: (f) => path.basename(f) === 'Dockerfile', doneWord: 'hadolint' },
-              { label: 'DB 마이그레이션', issue: '29', checks: 'SQLFluff, 마이그레이션 수정 금지·순서, 위험 SQL 경고',
-                match: (f) => f.startsWith('infra/flyway/sql/') && f.endsWith('.sql'), doneWord: 'sqlfluff' },
               { label: '백엔드 코드', issue: '30', checks: 'ArchUnit(금액 타입·레이어), JaCoCo',
                 match: (f) => /^backend\/(issuer|broker|mts)\/src\/main\/java\//.test(f), doneWord: 'archunit' },
-              { label: 'API 명세(springdoc)', issue: '31', checks: 'openapi.json 최신 검사',
-                match: (f, patch) => /^backend\/(?:(issuer|broker|mts)\/)?build\.gradle\.kts$/.test(f) && /springdoc/.test(patch ?? ''), doneWord: 'openapi.json' },
-              { label: 'Solidity', issue: '32', checks: 'EVM 호환성 + 테스트넷 배포 검증, Slither, solhint',
+              { label: 'Solidity', issue: '32', checks: 'Slither(도입 여부는 contract 담당 판단)',
                 match: (f) => f.startsWith('contracts/') && f.endsWith('.sol'), doneWord: 'slither' },
             ];
 

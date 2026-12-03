@@ -8,6 +8,7 @@ plugins {
 }
 
 val javaVersion = libs.versions.java.get()
+val jacocoVersion = libs.versions.jacoco.get()
 
 allprojects {
     group = "com.woncoin"
@@ -20,6 +21,7 @@ allprojects {
 subprojects {
     apply(plugin = "java")
     apply(plugin = "com.diffplug.spotless")
+    apply(plugin = "jacoco")
 
     extensions.configure<JavaPluginExtension> {
         toolchain {
@@ -53,6 +55,25 @@ subprojects {
 
     tasks.withType<Test>().configureEach {
         useJUnitPlatform()
+        finalizedBy("jacocoTestReport")
+    }
+
+    extensions.configure<JacocoPluginExtension> {
+        toolVersion = jacocoVersion
+    }
+
+    // 커버리지는 기록용이라 기준치는 두지 않는다. 로직이 없는 DTO·설정·부트 클래스는 숫자를 흐려서 뺀다.
+    val mainClasses = the<SourceSetContainer>()["main"].output.classesDirs
+    tasks.named<JacocoReport>("jacocoTestReport") {
+        reports {
+            xml.required = true
+            html.required = true
+        }
+        classDirectories.setFrom(
+            mainClasses.asFileTree.matching {
+                exclude("**/dto/**", "**/config/**", "**/*Config.class", "**/*Config$*.class", "**/*Application.class", "**/*Application$*.class")
+            }
+        )
     }
 }
 

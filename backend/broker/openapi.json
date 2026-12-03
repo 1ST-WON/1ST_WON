@@ -26,6 +26,25 @@
         "x-api-id": "SEC-042",
         "parameters": [
           {
+    "/api/v1/securities/{id}/issuances": {
+      "post": {
+        "operationId": "createIssuance",
+        "summary": "최초 발행 작업 생성",
+        "x-api-id": "SEC-019",
+        "tags": [
+          "최초 발행"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
             "name": "Idempotency-Key",
             "in": "header",
             "required": true,
@@ -69,6 +88,59 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetail"
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "작업 접수",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "issuanceId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "approvedTotal": {
+                      "type": "string",
+                      "pattern": "^[0-9]+$"
+                    },
+                    "allocationHash": {
+                      "type": "string",
+                      "pattern": "^0x[0-9a-fA-F]{64}$"
+                    },
+                    "phase": {
+                      "type": "string"
+                    },
+                    "operationIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "ledgerStatus": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "issuanceId",
+                    "approvedTotal",
+                    "allocationHash",
+                    "phase",
+                    "operationIds",
+                    "ledgerStatus"
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -155,6 +227,188 @@
           "종목 관리"
         ],
         "x-api-id": "SEC-051",
+                "type": "object",
+                "properties": {
+                  "registrationId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "allocationRunId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "registrationId",
+                  "allocationRunId"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/issuances/{id}": {
+      "get": {
+        "operationId": "getIssuance",
+        "summary": "최초 발행 진행 조회",
+        "x-api-id": "SEC-020",
+        "tags": [
+          "최초 발행"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "조회 성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "issuanceId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "approvedTotal": {
+                      "type": "string",
+                      "pattern": "^[0-9]+$"
+                    },
+                    "allocationHash": {
+                      "type": "string",
+                      "pattern": "^0x[0-9a-fA-F]{64}$"
+                    },
+                    "phase": {
+                      "type": "string"
+                    },
+                    "operationIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "ledgerStatus": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "issuanceId",
+                    "approvedTotal",
+                    "allocationHash",
+                    "phase",
+                    "operationIds",
+                    "ledgerStatus"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/issuances/{id}/owner-approvals": {
+      "post": {
+        "operationId": "approveIssuance",
+        "summary": "Owner 승인 거래 등록",
+        "x-api-id": "SEC-021",
+        "tags": [
+          "최초 발행"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "작업 접수",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "issuanceId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "ownerApprovalTxHash": {
+                      "type": "string",
+                      "pattern": "^0x[0-9a-fA-F]{64}$"
+                    }
+                  },
+                  "required": [
+                    "issuanceId",
+                    "status",
+                    "ownerApprovalTxHash"
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "txHash": {
+                    "type": "string",
+                    "pattern": "^0x[0-9a-fA-F]{64}$"
+                  }
+                },
+                "required": [
+                  "txHash"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/issuances/{id}/manifest": {
+      "get": {
+        "operationId": "getIssuanceManifest",
+        "summary": "발행 명세 조회",
+        "x-api-id": "SEC-054",
+        "tags": [
+          "최초 발행"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -188,6 +442,52 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+            "description": "조회 성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "workKey": {
+                      "type": "string",
+                      "pattern": "^0x[0-9a-fA-F]{64}$"
+                    },
+                    "tokenAddress": {
+                      "type": "string"
+                    },
+                    "approvedTotal": {
+                      "type": "string",
+                      "pattern": "^[0-9]+$"
+                    },
+                    "addresses": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "amounts": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[0-9]+$"
+                      }
+                    },
+                    "allocationHash": {
+                      "type": "string",
+                      "pattern": "^0x[0-9a-fA-F]{64}$"
+                    }
+                  },
+                  "required": [
+                    "workKey",
+                    "tokenAddress",
+                    "approvedTotal",
+                    "addresses",
+                    "amounts",
+                    "allocationHash"
+                  ]
+                }
+              }
+            }
           }
         }
       }

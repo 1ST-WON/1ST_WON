@@ -9,12 +9,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.woncoin.broker.blockchain.BlockchainQueryErrorCode;
 import com.woncoin.broker.blockchain.dto.OperationStatus.ChainStatus;
 import com.woncoin.broker.blockchain.dto.TransactionAttempt.SubmissionStatus;
+import com.woncoin.broker.blockchain.service.SettlementReconciliation.ChainBalances;
+import com.woncoin.broker.blockchain.service.SettlementReconciliation.LedgerBalances;
+import com.woncoin.broker.blockchain.service.SettlementReconciliation.Outcome;
+import com.woncoin.broker.blockchain.service.SettlementReconciliation.VerifiedTransfer;
 import com.woncoin.broker.global.support.IntegrationTestSupport;
 import com.woncoin.common.exception.BusinessException;
 import com.woncoin.common.security.JwtTokenProvider;
 import java.math.BigInteger;
 import java.nio.file.Files;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,10 +38,59 @@ class BlockchainQueryIntegrationTest extends IntegrationTestSupport {
   private static final String TX = "0x" + "b".repeat(64);
 
   @Autowired private BlockchainQueryService queries;
+  @Autowired private SettlementReconciliation reconciliation;
   @Autowired private JdbcTemplate jdbc;
   @Autowired private MockMvc mvc;
   @Autowired private JwtTokenProvider tokens;
   @MockitoBean private SepoliaRpc rpc;
+
+  @Test
+  void 장부_복구_스냅샷을_재요청해도_같은_증빙을_사용한다() throws Exception {
+    // given
+    seed();
+    UUID operation =
+        insertId(
+            """
+            INSERT INTO broker.chain_operations
+              (security_id, operation_type, business_id, work_key, payload_hash, chain_id, phase)
+            VALUES (?, 'EXECUTION', gen_random_uuid(), '0x' || repeat('1', 64),
+                    '0x' || repeat('2', 64), 11155111, 'TRANSFER') RETURNING id
+            """,
+            SECURITY);
+    UUID buyer =
+        insertId(
+            """
+            INSERT INTO broker.securities_accounts (investor_id, institution_id)
+            SELECT investor_id, institution_id FROM broker.securities_accounts WHERE id = ?
+            RETURNING id
+            """,
+            ACCOUNT);
+    var transfer =
+        new VerifiedTransfer(operation, SECURITY, BLOCK, ACCOUNT, buyer, BigInteger.ONE, true);
+    var chain =
+        new ChainBalances(
+            BLOCK, 100, BigInteger.ONE, BigInteger.ZERO, Map.of(buyer, BigInteger.ONE));
+    var ledger = new LedgerBalances(BLOCK, 7, Map.of(ACCOUNT, BigInteger.ONE));
+    given(rpc.finalizedBlockNumber(BLOCK)).willReturn(BigInteger.valueOf(100));
+
+    // when
+    var captured = reconciliation.capture(transfer, chain, ledger);
+    var repeated = reconciliation.capture(transfer, chain, ledger);
+    var snapshot = queries.getLedgerSnapshot(SECURITY, BLOCK, null);
+
+    // then
+    assertThat(captured.outcome()).isEqualTo(Outcome.RETRY_LEDGER_ONLY);
+    assertThat(repeated.snapshotId()).isEqualTo(captured.snapshotId());
+    assertThat(snapshot.balances())
+        .extracting("pendingDbDelta")
+        .containsExactlyInAnyOrder("-1", "1");
+    assertThat(
+            jdbc.queryForList(
+                "SELECT status FROM broker.reconciliation_cases WHERE operation_id = ?",
+                String.class,
+                operation))
+        .containsExactly("RETRY_PENDING");
+  }
 
   @Test
   void 제출_전_거절과_리버트와_결과_불명을_구분하고_해시로_역조회한다() throws Exception {

@@ -17,6 +17,7 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
@@ -98,7 +99,37 @@ class SepoliaRpc {
     return requested.number();
   }
 
-  private void confirmNetwork() {
+  BigInteger allowance(long chainId, String token, String owner, String spender, String blockHash) {
+    if (chainId != chainId()) {
+      throw new BusinessException(CHAIN_MISMATCH);
+    }
+    Object selector = "latest";
+    if (blockHash == null) {
+      confirmNetwork();
+    } else {
+      finalizedBlockNumber(blockHash);
+      selector = Map.of("blockHash", blockHash, "requireCanonical", true);
+    }
+    String data = "0xdd62ed3e" + addressWord(owner) + addressWord(spender);
+    JsonNode result =
+        rpc(
+            "eth_call",
+            Map.of("to", "0x" + addressWord(token).substring(24), "data", data),
+            selector);
+    if (!result.stringValue("").matches("0x[0-9a-fA-F]{64}")) {
+      throw new BusinessException(RPC_UNAVAILABLE);
+    }
+    return quantity(result);
+  }
+
+  private String addressWord(String address) {
+    if (address == null || !address.matches("0x[0-9a-fA-F]{40}")) {
+      throw new BusinessException(RPC_UNAVAILABLE);
+    }
+    return "0".repeat(24) + address.substring(2).toLowerCase(Locale.ROOT);
+  }
+
+  void confirmNetwork() {
     if (!BigInteger.valueOf(chainId()).equals(quantity(rpc("eth_chainId")))) {
       throw new BusinessException(CHAIN_MISMATCH);
     }
@@ -116,7 +147,7 @@ class SepoliaRpc {
     return new Block(quantity(result.path("number")), hash.toLowerCase(Locale.ROOT));
   }
 
-  private BigInteger quantity(JsonNode node) {
+  BigInteger quantity(JsonNode node) {
     String hex = node.stringValue("");
     if (!hex.matches("0x[0-9a-fA-F]{1,64}")) {
       throw new BusinessException(RPC_UNAVAILABLE);
@@ -124,7 +155,7 @@ class SepoliaRpc {
     return new BigInteger(hex.substring(2), 16);
   }
 
-  private JsonNode rpc(String method, Object... parameters) {
+  JsonNode rpc(String method, Object... parameters) {
     try {
       URI endpoint = URI.create(environment.getProperty("BLOCKCHAIN_RPC_URL", ""));
       if (!"https".equalsIgnoreCase(endpoint.getScheme())

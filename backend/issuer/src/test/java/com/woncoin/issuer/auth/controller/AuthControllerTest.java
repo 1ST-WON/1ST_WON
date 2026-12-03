@@ -4,6 +4,7 @@ import static com.woncoin.common.exception.ProblemExpectations.expectProblem;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.never;
@@ -19,8 +20,11 @@ import com.woncoin.common.exception.BusinessException;
 import com.woncoin.common.security.AuthErrorCode;
 import com.woncoin.issuer.auth.dto.LoginRequest;
 import com.woncoin.issuer.auth.dto.LoginResponse;
+import com.woncoin.issuer.auth.dto.MeResponse;
 import com.woncoin.issuer.auth.dto.RegisterRequest;
 import com.woncoin.issuer.auth.dto.RegisterResponse;
+import com.woncoin.issuer.auth.entity.UserRole;
+import com.woncoin.issuer.auth.entity.UserStatus;
 import com.woncoin.issuer.auth.service.AuthService;
 import com.woncoin.issuer.global.security.SecurityTestConfig;
 import com.woncoin.issuer.global.security.TestTokens;
@@ -48,6 +52,7 @@ class AuthControllerTest {
 
   private static final String LOGIN_URL = "/api/v1/issuer/auth/login";
   private static final String LOGOUT_URL = "/api/v1/issuer/auth/logout";
+  private static final String ME_URL = "/api/v1/issuer/auth/me";
   private static final String REGISTER_URL = "/api/v1/issuer/auth/register";
   private static final String VALID_BODY = "{\"loginId\":\"ceo01\",\"password\":\"password1\"}";
 
@@ -285,7 +290,7 @@ class AuthControllerTest {
   void 회원가입에_성공하면_201과_userId_loginId만_돌려준다() throws Exception {
     // given
     given(authService.register(new RegisterRequest("ceo01", "password1")))
-        .willReturn(new RegisterResponse(1L, "ceo01"));
+        .willReturn(new RegisterResponse("1", "ceo01"));
 
     // when
     ResultActions result = register(VALID_BODY);
@@ -295,14 +300,15 @@ class AuthControllerTest {
         .andExpect(status().isCreated())
         .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
         .andExpect(header().doesNotExist(HttpHeaders.LOCATION))
-        .andExpect(content().json("{\"userId\":1,\"loginId\":\"ceo01\"}", JsonCompareMode.STRICT));
+        .andExpect(
+            content().json("{\"userId\":\"1\",\"loginId\":\"ceo01\"}", JsonCompareMode.STRICT));
   }
 
   @ParameterizedTest
   @MethodSource("boundaryValidRegisterRequests")
   void loginId와_password가_허용_경계_안이면_회원가입된다(String loginId, String password) throws Exception {
     // given
-    given(authService.register(any())).willReturn(new RegisterResponse(1L, loginId));
+    given(authService.register(any())).willReturn(new RegisterResponse("1", loginId));
 
     // when
     ResultActions result = register(body(loginId, password));
@@ -451,7 +457,7 @@ class AuthControllerTest {
   @Test
   void 토큰_없이_회원가입하면_201이고_토큰을_발급하지_않는다() throws Exception {
     // given
-    given(authService.register(any())).willReturn(new RegisterResponse(1L, "ceo01"));
+    given(authService.register(any())).willReturn(new RegisterResponse("1", "ceo01"));
 
     // when
     ResultActions result = register(VALID_BODY);
@@ -468,7 +474,7 @@ class AuthControllerTest {
   @MethodSource("badRegisterTokens")
   void 만료되거나_위조된_토큰을_붙여도_회원가입은_201이다(String token) throws Exception {
     // given
-    given(authService.register(any())).willReturn(new RegisterResponse(1L, "ceo01"));
+    given(authService.register(any())).willReturn(new RegisterResponse("1", "ceo01"));
 
     // when
     ResultActions result =
@@ -499,6 +505,141 @@ class AuthControllerTest {
 
     // then
     expectProblem(result, 401, "AUTH-003");
+  }
+
+  @Test
+  void 정상_토큰으로_내_정보를_조회하면_200과_문자열_userId_role_status를_돌려준다() throws Exception {
+    // given
+    String token = meToken();
+    given(authService.me(42L)).willReturn(new MeResponse("42", UserRole.USER, UserStatus.ACTIVE));
+
+    // when
+    ResultActions result = me("Bearer " + token);
+
+    // then
+    result
+        .andExpect(status().isOk())
+        .andExpect(
+            content()
+                .json(
+                    "{\"userId\":\"42\",\"role\":\"USER\",\"status\":\"ACTIVE\"}",
+                    JsonCompareMode.STRICT));
+    then(authService).should(times(1)).me(42L);
+  }
+
+  @Test
+  void 토큰_없이_내_정보를_조회하면_401_AUTH_003이고_서비스를_부르지_않는다() throws Exception {
+    // given
+    String url = ME_URL;
+
+    // when
+    ResultActions result = mockMvc.perform(get(url));
+
+    // then
+    expectProblem(result, 401, "AUTH-003")
+        .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"));
+    then(authService).should(never()).me(anyLong());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"Basic dXNlcjpwYXNz", "Token abc"})
+  void Bearer가_아닌_형식으로_내_정보를_조회하면_401_AUTH_003이다(String authorization) throws Exception {
+    // given
+    String header = authorization;
+
+    // when
+    ResultActions result = me(header);
+
+    // then
+    expectProblem(result, 401, "AUTH-003");
+    then(authService).should(never()).me(anyLong());
+  }
+
+  @ParameterizedTest
+  @MethodSource("invalidMeTokens")
+  void 서명_알고리즘_형식이_잘못된_토큰으로_내_정보를_조회하면_401_AUTH_004다(String token) throws Exception {
+    // given
+    String header = "Bearer " + token;
+
+    // when
+    ResultActions result = me(header);
+
+    // then
+    expectProblem(result, 401, "AUTH-004")
+        .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"));
+    then(authService).should(never()).me(anyLong());
+  }
+
+  static Stream<String> invalidMeTokens() {
+    return Stream.of(
+        TestTokens.hs256(TestTokens.validClaims().build(), TestTokens.OTHER_SECRET),
+        TestTokens.unsigned(TestTokens.validClaims().build()),
+        TestTokens.rs256(TestTokens.validClaims().build()),
+        "not-a-jwt");
+  }
+
+  @Test
+  void 만료된_토큰으로_내_정보를_조회하면_401_AUTH_005다() throws Exception {
+    // given
+    String header = "Bearer " + TestTokens.expiredBy(Duration.ofSeconds(1));
+
+    // when
+    ResultActions result = me(header);
+
+    // then
+    expectProblem(result, 401, "AUTH-005");
+    then(authService).should(never()).me(anyLong());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"broker", "mts"})
+  void aud가_다른_서비스인_토큰으로_내_정보를_조회하면_401_AUTH_004다(String audience) throws Exception {
+    // given
+    String token =
+        TestTokens.hs256(TestTokens.validClaims().audience(audience).build(), TestTokens.SECRET);
+
+    // when
+    ResultActions result = me("Bearer " + token);
+
+    // then
+    expectProblem(result, 401, "AUTH-004");
+    then(authService).should(never()).me(anyLong());
+  }
+
+  @Test
+  void 내_정보_조회에서_비활성_사용자면_403_AUTH_002다() throws Exception {
+    // given
+    String token = meToken();
+    given(authService.me(42L)).willThrow(new BusinessException(AuthErrorCode.INACTIVE_ACCOUNT));
+
+    // when
+    ResultActions result = me("Bearer " + token);
+
+    // then
+    expectProblem(result, 403, "AUTH-002")
+        .andExpect(header().doesNotExist(HttpHeaders.WWW_AUTHENTICATE));
+  }
+
+  @Test
+  void 내_정보_조회에서_사용자가_없으면_401_AUTH_004다() throws Exception {
+    // given
+    String token = meToken();
+    given(authService.me(42L)).willThrow(new BusinessException(AuthErrorCode.INVALID_TOKEN));
+
+    // when
+    ResultActions result = me("Bearer " + token);
+
+    // then
+    expectProblem(result, 401, "AUTH-004")
+        .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"));
+  }
+
+  private static String meToken() {
+    return TestTokens.hs256(TestTokens.validClaims().subject("42").build(), TestTokens.SECRET);
+  }
+
+  private ResultActions me(String authorization) throws Exception {
+    return mockMvc.perform(get(ME_URL).header(HttpHeaders.AUTHORIZATION, authorization));
   }
 
   private ResultActions register(String body) throws Exception {
