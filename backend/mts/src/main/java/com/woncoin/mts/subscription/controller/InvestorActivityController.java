@@ -2,6 +2,7 @@ package com.woncoin.mts.subscription.controller;
 
 import com.woncoin.common.exception.BusinessException;
 import com.woncoin.common.exception.CommonErrorCode;
+import com.woncoin.common.mts.InvestorReadiness.*;
 import com.woncoin.mts.global.client.BrokerInvestorClient;
 import com.woncoin.mts.subscription.dto.InvestorActivity.*;
 import jakarta.validation.Valid;
@@ -10,6 +11,7 @@ import jakarta.validation.constraints.Min;
 import java.net.URI;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -21,15 +23,43 @@ import org.springframework.web.bind.annotation.*;
 public class InvestorActivityController {
   private final BrokerInvestorClient broker;
 
+  @GetMapping("/accounts")
+  public Account account(@AuthenticationPrincipal Jwt jwt) {
+    return broker.account(jwt.getSubject());
+  }
+
+  @PostMapping("/accounts")
+  public ResponseEntity<Account> open(
+      @AuthenticationPrincipal Jwt jwt,
+      @RequestHeader(value = "Idempotency-Key", required = false) String key) {
+    return ResponseEntity.accepted()
+        .location(URI.create("/api/v1/accounts"))
+        .body(broker.open(jwt.getSubject(), requireKey(key)));
+  }
+
+  @PostMapping("/offerings/{id}/disclosure-acknowledgments")
+  @ResponseStatus(HttpStatus.CREATED)
+  public DisclosureAcknowledged acknowledge(
+      @AuthenticationPrincipal Jwt jwt,
+      @PathVariable UUID id,
+      @RequestHeader(value = "Idempotency-Key", required = false) String key,
+      @Valid @RequestBody DisclosureRequest request) {
+    return broker.acknowledge(jwt.getSubject(), requireKey(key), id, request);
+  }
+
+  @PostMapping("/order-validations")
+  public OrderValidation validateOrder(
+      @AuthenticationPrincipal Jwt jwt, @Valid @RequestBody OrderValidationRequest request) {
+    return broker.validateOrder(jwt.getSubject(), request);
+  }
+
   @PostMapping("/offerings/{id}/subscriptions")
   public ResponseEntity<Applied> apply(
       @AuthenticationPrincipal Jwt jwt,
       @PathVariable UUID id,
       @RequestHeader(value = "Idempotency-Key", required = false) String key,
       @Valid @RequestBody Apply request) {
-    if (key == null || key.isBlank() || key.length() > 255)
-      throw new BusinessException(CommonErrorCode.INVALID_INPUT);
-    var response = broker.apply(jwt.getSubject(), key, id, request);
+    var response = broker.apply(jwt.getSubject(), requireKey(key), id, request);
     return ResponseEntity.created(URI.create("/api/v1/subscriptions/" + response.subscriptionId()))
         .body(response);
   }
@@ -56,5 +86,11 @@ public class InvestorActivityController {
       @RequestParam(defaultValue = "0") @Min(0) int page,
       @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
     return broker.extinguishments(jwt.getSubject(), securityId, page, size);
+  }
+
+  private static String requireKey(String key) {
+    if (key == null || key.isBlank() || key.length() > 255)
+      throw new BusinessException(CommonErrorCode.INVALID_INPUT);
+    return key;
   }
 }

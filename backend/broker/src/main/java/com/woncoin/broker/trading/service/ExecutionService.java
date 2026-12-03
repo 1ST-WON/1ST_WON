@@ -17,7 +17,6 @@ import com.woncoin.common.exception.BusinessException;
 import com.woncoin.common.exception.ErrorCode;
 import java.math.BigDecimal;
 import java.math.BigInteger;
-import java.math.RoundingMode;
 import java.util.List;
 import java.util.UUID;
 import lombok.Getter;
@@ -119,11 +118,7 @@ public class ExecutionService implements ReservedExecutions {
     }
 
     BigDecimal gross = price.multiply(new BigDecimal(quantity));
-    BigDecimal fee =
-        gross
-            .multiply(BigDecimal.valueOf(security.feeRateBps()))
-            .movePointLeft(4)
-            .setScale(0, RoundingMode.DOWN);
+    BigDecimal fee = TradeFee.calculate(gross, security.feeRateBps());
     BigDecimal cash = gross.add(fee);
     if (cash.compareTo(MAX_WON) > 0) {
       throw new BusinessException(Failure.CASH_SHORT);
