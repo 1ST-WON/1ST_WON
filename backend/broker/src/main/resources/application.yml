@@ -18,3 +18,9 @@ jwt:
 
 server:
   port: ${BROKER_PORT:8082}
+
+blockchain:
+  dispatch:
+    enabled: ${BLOCKCHAIN_DISPATCH_ENABLED:false}
+    poll-delay: ${BLOCKCHAIN_DISPATCH_POLL_DELAY:10s}
+    lock-at-most: ${BLOCKCHAIN_DISPATCH_LOCK_AT_MOST:PT5M}

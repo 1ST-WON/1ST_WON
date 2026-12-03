@@ -191,3 +191,7 @@ nonce 조회나 초안 생성 실패는 거래 시도 행 없이 `broker.chain_o
 | `broker.performance_reports` | 독립 테이블 또는 외부 논리 참조 |
 | `broker.redemption_manifest_lines` | `(account_id) → broker.securities_accounts(id)`<br>`(closeout_id) → broker.closeouts(id)` |
 | `broker.report_document_refs` | `(report_id) → broker.performance_reports(id)` |
+
+## Broker 전송 Worker (#104)
+
+`chain_attempts` 1건에 미확정 서명 원문(`chain_dispatch_envelopes`)을 최대 1건 연결한다. 시도와 원문을 함께 커밋한 뒤 제출하며 정규 블록 확정 시 원문을 제거한다. `shedlock`은 Worker 실행 잠금을 보관한다.
