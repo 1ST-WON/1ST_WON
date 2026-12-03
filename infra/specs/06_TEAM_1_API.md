@@ -202,10 +202,12 @@ BROKER_TRADING_SUPPORT_APPROVALS='{"95000000-0000-4000-8000-000000000023":"DEMO-
 
 - 서비스/담당: Broker / Broker + 팀원 1 · P1 · v2 추가
 - 목적: 업무 종목 생성
-- 요청: offeringId, securityCode, name
+- 요청: offeringId, securityCode(최대 100자), name(최대 200자). Idempotency-Key 헤더 필수.
 - 응답: securityId, lifecycleStatus, version
 - 성공 HTTP: 201
-- 처리/요구사항 근거: 승인 공모; 공급량 0; 종목당 1회
+- 처리/요구사항 근거: 공모 상태가 FILING_APPROVED, PUBLISHED, OPEN, CLOSED, ALLOCATED, PAYMENT_CONFIRMED 중 하나일 때 생성 · P-15
+- 초기 상태: PREPARING, NOT_OPEN, version 0, 공급량 0좌. 시연 매매 수수료율은 20bps(매수·매도 각 0.2%)를 저장한다.
+- 유일성: 공모당 종목 하나, 종목 코드는 유일. 중복 공모 또는 종목 코드는 409.
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
 
 ### SEC-043 · POST /api/v1/securities/{id}/chain-registrations
@@ -282,10 +284,10 @@ BROKER_TRADING_SUPPORT_APPROVALS='{"95000000-0000-4000-8000-000000000023":"DEMO-
 
 - 서비스/담당: Broker / Broker + 팀원 1 · P1 · v2 추가
 - 목적: 종목 목록
-- 요청: lifecycleStatus?
-- 응답: securityId, securityCode, name, lifecycleStatus, tradingStatus, version
+- 요청: lifecycleStatus?, page?(기본 0), size?(기본 20, 1~100)
+- 응답: items, page, size, totalCount. items 요소는 securityId, securityCode, name, lifecycleStatus, tradingStatus, version.
 - 성공 HTTP: 200
-- 처리/요구사항 근거: 직원
+- 처리/요구사항 근거: 활성 Broker 직원. 종목 코드 오름차순으로 정렬한다.
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
 
 ### SEC-051 · GET /api/v1/securities/{id}
@@ -295,7 +297,7 @@ BROKER_TRADING_SUPPORT_APPROVALS='{"95000000-0000-4000-8000-000000000023":"DEMO-
 - 요청: —
 - 응답: securityId, securityCode, name, lifecycleStatus, tradingStatus, version
 - 성공 HTTP: 200
-- 처리/요구사항 근거: 직원
+- 처리/요구사항 근거: 활성 Broker 직원. 종목을 찾을 수 없으면 404.
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
 
 ### SEC-052 · GET /api/v1/securities/{id}/chain-registration
