@@ -19,7 +19,6 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.web3j.crypto.Hash;
 import tools.jackson.databind.JsonNode;
 
 @Component
@@ -27,9 +26,8 @@ import tools.jackson.databind.JsonNode;
 @ConditionalOnProperty(name = "blockchain.dispatch.enabled", havingValue = "true")
 @Slf4j
 public class CloseoutWorker {
-  private static final String REDEEMED =
-      Hash.sha3String("RedemptionCompleted(bytes32,bytes32,uint256)");
-  private static final String TRANSFER = Hash.sha3String("Transfer(address,address,uint256)");
+  private static final String REDEEMED = IssuanceChain.REDEMPTION_COMPLETED_TOPIC;
+  private static final String TRANSFER = IssuanceChain.TRANSFER_TOPIC;
   private static final String ZERO = "0x" + "0".repeat(64);
   private final CloseoutRepository repository;
   private final CloseoutService service;

@@ -20,6 +20,11 @@ import tools.jackson.databind.JsonNode;
 @Component
 @RequiredArgsConstructor
 public class IssuanceChain {
+  public static final String ALLOCATION_ISSUED_TOPIC =
+      Hash.sha3String("AllocationIssued(bytes32,bytes32,uint256)");
+  public static final String REDEMPTION_COMPLETED_TOPIC =
+      Hash.sha3String("RedemptionCompleted(bytes32,bytes32,uint256)");
+  public static final String TRANSFER_TOPIC = Hash.sha3String("Transfer(address,address,uint256)");
   private final SepoliaRpc rpc;
 
   private static DynamicArray<Address> addresses(List<String> addresses) {
