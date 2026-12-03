@@ -6,6 +6,7 @@ import com.woncoin.common.security.IssuedToken;
 import com.woncoin.common.security.JwtTokenProvider;
 import com.woncoin.issuer.auth.dto.LoginRequest;
 import com.woncoin.issuer.auth.dto.LoginResponse;
+import com.woncoin.issuer.auth.dto.MeResponse;
 import com.woncoin.issuer.auth.dto.RegisterRequest;
 import com.woncoin.issuer.auth.dto.RegisterResponse;
 import com.woncoin.issuer.auth.entity.User;
@@ -54,6 +55,18 @@ public class AuthService {
     return new LoginResponse(token.value(), token.expiresAt());
   }
 
+  @Transactional(readOnly = true)
+  public MeResponse me(long userId) {
+    User user =
+        userRepository
+            .findById(userId)
+            .orElseThrow(() -> new BusinessException(AuthErrorCode.INVALID_TOKEN));
+    if (!user.isActive()) {
+      throw new BusinessException(AuthErrorCode.INACTIVE_ACCOUNT);
+    }
+    return new MeResponse(user.getId().toString(), user.getRole(), user.getStatus());
+  }
+
   @Transactional
   public RegisterResponse register(RegisterRequest request) {
     if (userRepository.existsByLoginId(request.loginId())) {
@@ -70,7 +83,7 @@ public class AuthService {
     // 미리 조회는 빠른 거절용이다. 동시 요청은 둘 다 통과할 수 있어 중복의 최종 판정은 DB UNIQUE 제약이 한다.
     try {
       User saved = userRepository.saveAndFlush(user);
-      return new RegisterResponse(saved.getId(), saved.getLoginId());
+      return new RegisterResponse(saved.getId().toString(), saved.getLoginId());
     } catch (DataIntegrityViolationException e) {
       if (violates(e, LOGIN_ID_UNIQUE_CONSTRAINT)) {
         throw new BusinessException(AuthErrorCode.DUPLICATE_LOGIN_ID, e);

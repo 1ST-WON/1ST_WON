@@ -59,7 +59,7 @@ class AuthRegisterIntegrationTest extends IntegrationTestSupport {
     // then
     result.andExpect(status().isCreated());
     Map<String, Object> row = userRow("ceo01");
-    assertThat(row.get("id")).isEqualTo(userId(result));
+    assertThat(userId(result)).isEqualTo(row.get("id").toString());
     assertThat(row.get("role")).isEqualTo("USER");
     assertThat(row.get("status")).isEqualTo("ACTIVE");
   }
@@ -77,7 +77,8 @@ class AuthRegisterIntegrationTest extends IntegrationTestSupport {
     // then
     result.andExpect(status().isCreated());
     Map<String, Object> row = userRow("ceo01");
-    assertThat(row.get("id")).isEqualTo(1L).isEqualTo(userId(result));
+    assertThat(row.get("id")).isEqualTo(1L);
+    assertThat(userId(result)).isEqualTo("1");
     assertThat(row.get("role")).isEqualTo("USER");
     assertThat(row.get("status")).isEqualTo("ACTIVE");
   }
@@ -99,7 +100,7 @@ class AuthRegisterIntegrationTest extends IntegrationTestSupport {
   @Test
   void 가입한_계정으로_로그인하면_200이고_토큰의_sub가_userId_role이_USER다() throws Exception {
     // given
-    long userId = userId(register(BODY).andExpect(status().isCreated()));
+    String userId = userId(register(BODY).andExpect(status().isCreated()));
 
     // when
     ResultActions result = login(BODY);
@@ -107,7 +108,7 @@ class AuthRegisterIntegrationTest extends IntegrationTestSupport {
     // then
     result.andExpect(status().isOk());
     Jwt jwt = jwtDecoder.decode(JsonPath.read(content(result), "$.accessToken"));
-    assertThat(jwt.getSubject()).isEqualTo(String.valueOf(userId));
+    assertThat(jwt.getSubject()).isEqualTo(userId);
     assertThat(jwt.getClaimAsString("role")).isEqualTo("USER");
   }
 
@@ -228,8 +229,8 @@ class AuthRegisterIntegrationTest extends IntegrationTestSupport {
         "SELECT count(*) FROM issuer.users WHERE login_id = ?", Integer.class, loginId);
   }
 
-  private static long userId(ResultActions result) throws Exception {
-    return ((Number) JsonPath.read(content(result), "$.userId")).longValue();
+  private static String userId(ResultActions result) throws Exception {
+    return JsonPath.read(content(result), "$.userId");
   }
 
   private static String content(ResultActions result) throws Exception {
