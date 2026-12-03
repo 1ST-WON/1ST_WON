@@ -210,6 +210,24 @@ class CompanyRegistrationIntegrationTest extends IntegrationTestSupport {
     return Stream.of(null, "", "   ", "k".repeat(256));
   }
 
+  @ParameterizedTest
+  @MethodSource("nulBodies")
+  void 문자열에_NUL_문자가_있으면_400_COMMON_001이고_DB가_바뀌지_않는다(String body) throws Exception {
+    // given
+    long userId = createUser("ceo01", "ACTIVE");
+
+    // when
+    ResultActions result = register(userId, "key-1", body);
+
+    // then
+    expectProblem(result, 400, "COMMON-001");
+    assertCounts(0, 0, 0);
+  }
+
+  static Stream<String> nulBodies() {
+    return Stream.of(body("1234567890", "원\\u0000코인"), body("123456789\\u0000", "원코인"));
+  }
+
   @Test
   void 같은_키_같은_본문이_동시에_오면_둘_다_201이고_같은_companyId다() throws Exception {
     // given

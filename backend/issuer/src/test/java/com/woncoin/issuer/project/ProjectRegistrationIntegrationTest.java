@@ -10,19 +10,25 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.jayway.jsonpath.JsonPath;
 import com.woncoin.common.security.JwtTokenProvider;
 import com.woncoin.issuer.auth.repository.UserRepository;
+import com.woncoin.issuer.company.repository.CompanyRepository;
 import com.woncoin.issuer.global.support.IntegrationTestSupport;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -32,6 +38,7 @@ import org.mockito.stubbing.Answer;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -44,7 +51,10 @@ class ProjectRegistrationIntegrationTest extends IntegrationTestSupport {
   @Autowired private MockMvc mockMvc;
   @Autowired private JwtTokenProvider jwtTokenProvider;
 
+  @Autowired private JdbcTemplate issuerJdbc;
+
   @MockitoSpyBean private UserRepository userRepository;
+  @MockitoSpyBean private CompanyRepository companyRepository;
 
   @Test
   void 승인된_기업의_멤버가_등록하면_201이고_DRAFT_사업과_멱등_기록이_저장된다() throws Exception {
@@ -214,12 +224,79 @@ class ProjectRegistrationIntegrationTest extends IntegrationTestSupport {
   }
 
   @Test
+  void 등록_뒤_멤버에서_빠진_사용자가_같은_키_같은_본문으로_다시_보내면_404_COMMON_004다() throws Exception {
+    // given
+    long userId = createUser("ceo01", "ACTIVE");
+    UUID companyId = createCompany("1234567890", "APPROVED", userId);
+    register(userId, "key-1", body(companyId, "1000")).andExpect(status().isCreated());
+    removeMember(companyId, userId);
+
+    // when
+    ResultActions retry = register(userId, "key-1", body(companyId, "1000"));
+
+    // then
+    expectProblem(retry, 404, "COMMON-004");
+    assertCounts(1, 1);
+  }
+
+  @Test
+  void 등록_뒤_기업이_반려돼도_같은_키_같은_본문이면_처음_결과_201을_돌려준다() throws Exception {
+    // given
+    long userId = createUser("ceo01", "ACTIVE");
+    UUID companyId = createCompany("1234567890", "APPROVED", userId);
+    String firstId =
+        projectId(
+            register(userId, "key-1", body(companyId, "1000")).andExpect(status().isCreated()));
+    ADMIN_JDBC.update("UPDATE issuer.companies SET status = 'REJECTED' WHERE id = ?", companyId);
+
+    // when
+    ResultActions retry = register(userId, "key-1", body(companyId, "1000"));
+
+    // then
+    retry.andExpect(status().isCreated());
+    assertThat(projectId(retry)).isEqualTo(firstId);
+    assertCounts(1, 1);
+  }
+
+  @Test
+  void 멤버에서_빠진_뒤_같은_키에_다른_본문이면_멤버_확인이_먼저라_404_COMMON_004다() throws Exception {
+    // given
+    long userId = createUser("ceo01", "ACTIVE");
+    UUID companyId = createCompany("1234567890", "APPROVED", userId);
+    register(userId, "key-1", body(companyId, "1000")).andExpect(status().isCreated());
+    removeMember(companyId, userId);
+
+    // when
+    ResultActions retry = register(userId, "key-1", body(companyId, "2000"));
+
+    // then
+    expectProblem(retry, 404, "COMMON-004");
+    assertCounts(1, 1);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"WattON Biz", "소상공인 전력관리기기", "외주 생산"})
+  void 문자열_필드에_NUL_문자가_있으면_400_COMMON_001이고_DB가_바뀌지_않는다(String value) throws Exception {
+    // given
+    long userId = createUser("ceo01", "ACTIVE");
+    UUID companyId = createCompany("1234567890", "APPROVED", userId);
+    String body = body(companyId, "1000").replace("\"" + value + "\"", "\"" + value + "\\u0000\"");
+
+    // when
+    ResultActions result = register(userId, "key-1", body);
+
+    // then
+    expectProblem(result, 400, "COMMON-001");
+    assertCounts(0, 0);
+  }
+
+  @Test
   void 같은_키_같은_본문이_동시에_오면_둘_다_201이고_같은_projectId다() throws Exception {
     // given
     long userId = createUser("ceo01", "ACTIVE");
     UUID companyId = createCompany("1234567890", "APPROVED", userId);
     CyclicBarrier beforeLock = new CyclicBarrier(2);
-    Answer<?> real = mockingDetails(userRepository).getMockCreationSettings().getDefaultAnswer();
+    Answer<?> real = realAnswer(userRepository);
     willAnswer(
             invocation -> {
               beforeLock.await(10, TimeUnit.SECONDS);
@@ -265,20 +342,29 @@ class ProjectRegistrationIntegrationTest extends IntegrationTestSupport {
     // given
     long userId = createUser("ceo01", "ACTIVE");
     UUID companyId = createCompany("1234567890", "APPROVED", userId);
+    AtomicInteger registerPid = new AtomicInteger();
+    CountDownLatch beforeRead = new CountDownLatch(1);
+    Answer<?> real = realAnswer(companyRepository);
+    willAnswer(
+            invocation -> {
+              registerPid.set(backendPid());
+              beforeRead.countDown();
+              return real.answer(invocation);
+            })
+        .given(companyRepository)
+        .findStatusByIdForShare(companyId);
     ExecutorService executor = Executors.newSingleThreadExecutor();
     Future<ResultActions> request;
-    boolean waited;
+    boolean blocked;
     try (Connection admin = ADMIN_JDBC.getDataSource().getConnection()) {
       admin.setAutoCommit(false);
-      try (PreparedStatement reject =
-          admin.prepareStatement("UPDATE issuer.companies SET status = 'REJECTED' WHERE id = ?")) {
-        reject.setObject(1, companyId);
-        reject.executeUpdate();
-      }
+      int adminPid = backendPid(admin);
+      reject(admin, companyId);
 
       // when
       request = executor.submit(() -> register(userId, "key-1", body(companyId, "1000")));
-      waited = awaitLockWaiters(1);
+      assertThat(beforeRead.await(10, TimeUnit.SECONDS)).isTrue();
+      blocked = awaitBlockedBy(registerPid.get(), adminPid);
       admin.commit();
     }
     ResultActions result;
@@ -289,9 +375,71 @@ class ProjectRegistrationIntegrationTest extends IntegrationTestSupport {
     }
 
     // then
-    assertThat(waited).isTrue();
+    assertThat(blocked).isTrue();
     expectProblem(result, 422, "COMMON-007");
     assertCounts(0, 0);
+  }
+
+  @Test
+  void 등록이_기업을_공유_잠금으로_읽은_뒤에는_반려가_등록_커밋까지_기다리고_사업은_DRAFT로_남는다() throws Exception {
+    // given
+    long userId = createUser("ceo01", "ACTIVE");
+    UUID companyId = createCompany("1234567890", "APPROVED", userId);
+    AtomicInteger registerPid = new AtomicInteger();
+    AtomicInteger rejectPid = new AtomicInteger();
+    CountDownLatch held = new CountDownLatch(1);
+    CountDownLatch release = new CountDownLatch(1);
+    CountDownLatch rejectStarted = new CountDownLatch(1);
+    Answer<?> real = realAnswer(companyRepository);
+    willAnswer(
+            invocation -> {
+              Object status = real.answer(invocation);
+              registerPid.set(backendPid());
+              held.countDown();
+              release.await(10, TimeUnit.SECONDS);
+              return status;
+            })
+        .given(companyRepository)
+        .findStatusByIdForShare(companyId);
+    ExecutorService executor = Executors.newFixedThreadPool(2);
+    ResultActions result;
+    boolean blocked;
+    try {
+      // when
+      Future<ResultActions> request =
+          executor.submit(() -> register(userId, "key-1", body(companyId, "1000")));
+      assertThat(held.await(10, TimeUnit.SECONDS)).isTrue();
+      Future<?> rejection =
+          executor.submit(() -> {
+            try (Connection admin = ADMIN_JDBC.getDataSource().getConnection()) {
+              admin.setAutoCommit(false);
+              rejectPid.set(backendPid(admin));
+              rejectStarted.countDown();
+              reject(admin, companyId);
+              admin.commit();
+            }
+            return null;
+          });
+      assertThat(rejectStarted.await(10, TimeUnit.SECONDS)).isTrue();
+      blocked = awaitBlockedBy(rejectPid.get(), registerPid.get());
+      release.countDown();
+      result = request.get(30, TimeUnit.SECONDS);
+      rejection.get(30, TimeUnit.SECONDS);
+    } finally {
+      release.countDown();
+      executor.shutdownNow();
+    }
+
+    // then
+    assertThat(blocked).isTrue();
+    result.andExpect(status().isCreated());
+    assertThat(ADMIN_JDBC.queryForObject("SELECT status FROM issuer.projects", String.class))
+        .isEqualTo("DRAFT");
+    assertThat(
+            ADMIN_JDBC.queryForObject(
+                "SELECT status FROM issuer.companies WHERE id = ?", String.class, companyId))
+        .isEqualTo("REJECTED");
+    assertCounts(1, 1);
   }
 
   private long createUser(String loginId, String status) {
@@ -315,6 +463,38 @@ class ProjectRegistrationIntegrationTest extends IntegrationTestSupport {
         companyId,
         ownerId);
     return companyId;
+  }
+
+  private int backendPid() {
+    return issuerJdbc.queryForObject("SELECT pg_backend_pid()", Integer.class);
+  }
+
+  private static int backendPid(Connection connection) throws SQLException {
+    try (Statement statement = connection.createStatement();
+        ResultSet row = statement.executeQuery("SELECT pg_backend_pid()")) {
+      row.next();
+      return row.getInt(1);
+    }
+  }
+
+  private static void reject(Connection connection, UUID companyId) throws SQLException {
+    try (PreparedStatement reject =
+        connection.prepareStatement(
+            "UPDATE issuer.companies SET status = 'REJECTED' WHERE id = ?")) {
+      reject.setObject(1, companyId);
+      reject.executeUpdate();
+    }
+  }
+
+  private static Answer<?> realAnswer(Object spy) {
+    return mockingDetails(spy).getMockCreationSettings().getDefaultAnswer();
+  }
+
+  private void removeMember(UUID companyId, long userId) {
+    ADMIN_JDBC.update(
+        "DELETE FROM issuer.company_members WHERE company_id = ? AND user_id = ?",
+        companyId,
+        userId);
   }
 
   private void addMember(UUID companyId, long userId) {

@@ -37,6 +37,8 @@ public class ProjectService {
     if (!user.isActive()) {
       throw new BusinessException(AuthErrorCode.INACTIVE_ACCOUNT);
     }
+    // 멤버에서 빠진 사용자가 저장된 응답을 다시 받지 못하도록 멱등 기록을 보기 전에 소속부터 확인한다.
+    companyAccessService.requireMember(userId, request.companyId());
     return idempotencyService.execute(
         String.valueOf(userId),
         ROUTE,
@@ -44,11 +46,10 @@ public class ProjectService {
         request,
         HttpStatus.CREATED,
         ProjectRegistrationResponse.class,
-        () -> create(userId, request));
+        () -> create(request));
   }
 
-  private ProjectRegistrationResponse create(long userId, CreateProjectRequest request) {
-    companyAccessService.requireMember(userId, request.companyId());
+  private ProjectRegistrationResponse create(CreateProjectRequest request) {
     companyAccessService.requireApproved(request.companyId());
     Project project =
         projectRepository.saveAndFlush(

@@ -45,4 +45,20 @@ public abstract class IntegrationTestSupport extends PostgresIntegrationSupport 
     }
     return false;
   }
+
+  // 대기 세션 수만 세면 다른 테스트 연결의 대기와 구분되지 않아, 어느 세션이 누구에게 막혔는지 특정한다.
+  protected static boolean awaitBlockedBy(int waiterPid, int blockerPid)
+      throws InterruptedException {
+    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+    while (System.nanoTime() < deadline) {
+      Boolean blocked =
+          ADMIN_JDBC.queryForObject(
+              "SELECT ? = ANY(pg_blocking_pids(?))", Boolean.class, blockerPid, waiterPid);
+      if (Boolean.TRUE.equals(blocked)) {
+        return true;
+      }
+      Thread.sleep(50);
+    }
+    return false;
+  }
 }

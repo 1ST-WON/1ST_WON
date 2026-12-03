@@ -18,6 +18,7 @@ const serviceKeys = {
     "BROKER_DB_USER",
     "BROKER_DB_PASSWORD",
     "BROKER_PORT",
+    "MTS_BROKER_SERVICE_TOKEN",
     "BROKER_TRADING_SUPPORT_APPROVALS",
     "ISSUER_API_URL",
     "MTS_API_URL",
@@ -26,7 +27,13 @@ const serviceKeys = {
     "BLOCKCHAIN_CONTRACT_ADDRESS",
     "BLOCKCHAIN_OPERATOR_ADDRESS",
   ],
-  mts: ["MTS_DB_USER", "MTS_DB_PASSWORD", "MTS_PORT", "BROKER_API_URL"],
+  mts: [
+    "MTS_DB_USER",
+    "MTS_DB_PASSWORD",
+    "MTS_PORT",
+    "BROKER_API_URL",
+    "MTS_BROKER_SERVICE_TOKEN",
+  ],
 };
 
 if (!Object.hasOwn(serviceKeys, service)) {

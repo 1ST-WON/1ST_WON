@@ -95,11 +95,11 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 
 - 서비스/담당: Issuer / Issuer · P2 · v1
 - 목적: 승인된 기업의 신규 사업과 자금 사용 목적을 등록합니다.
-- 요청: companyId(UUID), name(공백이 아닌 1~100자), summary·fundingPurpose(공백이 아닌 1~2000자), businessCost(원 단위 양의 정수 문자열, `^[1-9][0-9]{0,18}$`, JSON 숫자 불가). Idempotency-Key 헤더 필수(1~255자).
+- 요청: companyId(UUID), name(공백이 아닌 1~100자), summary·fundingPurpose(공백이 아닌 1~2000자, 문자열 필드에 NUL 문자 불가), businessCost(원 단위 양의 정수 문자열, `^[1-9][0-9]{0,18}$`, JSON 숫자 불가). Idempotency-Key 헤더 필수(1~255자).
 - 응답: projectId(UUID 문자열), status
 - 성공 HTTP: 201
-- 처리/요구사항 근거: 승인 기업의 사업 등록 · CEO-006. 요청자가 companyId 기업의 멤버이고 기업이 APPROVED일 때만 DRAFT로 저장한다. 사용자 행을 잠그며 상태를 확인하고, 기업 상태는 공유 잠금으로 읽어 커밋 전 승인 취소를 막는다. 거절된 요청은 멱등 기록에 남기지 않는다.
-- 오류: 400 COMMON-001(입력값·멱등 키), 401 AUTH-003·004·005, 403 AUTH-002(비활성 계정), 404 COMMON-004(멤버가 아닌 기업·없는 기업, 같은 본문), 409 COMMON-006(같은 멱등 키에 다른 본문), 422 COMMON-007(기업이 PENDING·REJECTED)
+- 처리/요구사항 근거: 승인 기업의 사업 등록 · CEO-006. 요청자가 companyId 기업의 멤버이고 기업이 APPROVED일 때만 DRAFT로 저장한다. 처리 순서는 사용자 행 잠금·상태 → 멤버 확인 → 멱등 처리 → (새 요청만) 기업 승인 확인 → 저장이다. 기업 상태는 공유 잠금으로 읽어 커밋 전 승인 취소를 막는다. 멤버에서 빠진 뒤의 재요청은 본문과 관계없이 404이고, 처음 201 뒤 기업이 반려돼도 같은 키·본문 재요청은 처음 결과를 돌려준다. 거절된 요청은 멱등 기록에 남기지 않는다.
+- 오류: 400 COMMON-001(입력값·멱등 키), 401 AUTH-003·004·005, 403 AUTH-002(비활성 계정), 404 COMMON-004(멤버가 아닌 기업·없는 기업, 같은 본문), 409 COMMON-006(같은 멱등 키에 다른 본문), 415 COMMON-002(JSON이 아닌 요청 형식), 422 COMMON-007(기업이 PENDING·REJECTED). 오류 코드는 [04_ERROR_CODE](04_ERROR_CODE.md)의 "현재 구현" 표 기준이다.
 
 ### CEO-003 · POST /api/v1/projects/{id}/documents
 
@@ -1161,6 +1161,12 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 성공 HTTP: 201
 - 처리/요구사항 근거: 설명서 확인과 청약 자격 점검 · MTS-007
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+#### MTS 청약·소멸 Broker 내부 연동 (#117)
+
+MTS-006·007·008·022는 기존 MTS 투자자 JWT로 인증한다. MTS는 JWT subject를 `X-Mts-User-Id`로 전달하고, Broker 내부의 같은 경로에 `/api/v1/internal/mts` 접두사를 사용한다. 서버 간 요청은 `MTS_BROKER_SERVICE_TOKEN`을 Bearer 토큰으로 사용한다. 토큰은 MTS와 Broker 서버에만 설정한다. Broker가 계좌 소유권과 업무 조건을 검증하고 청약과 증거금 예약을 한 트랜잭션에 적용한다. MTS-006 성공 시 `Location`은 본인 청약 상세를 가리킨다.
+
+MTS-007·022 목록 기본값은 `page=0`과 `size=20`이다. MTS-008은 경로 ID로 조회한다. 배정·납입 전에는 관련 필드가 null이며, 소멸 이력은 소각과 계좌부 대사가 완료된 건만 반환한다.
 
 ### MTS-006 · POST /api/v1/offerings/{id}/subscriptions
 
