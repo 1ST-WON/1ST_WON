@@ -115,21 +115,23 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 
 - 서비스/담당: Issuer / Issuer · P2 · v1
 - 목적: 소속 기업이 등록한 사업을 목록으로 확인합니다.
-- 요청: status?
-- 응답: projectId, name, status, offeringId?, securityId?
+- 요청: 쿼리 status?(ProjectStatus 값만, 대소문자 구분), page?(0 이상, 기본 0), size?(1~100, 기본 20)
+- 제한: page × size가 2147483647(Integer.MAX_VALUE)을 넘으면 400 COMMON-001
+- 입력 규칙: 쿼리 파라미터에서만 읽고 같은 이름의 HTTP 헤더는 무시한다. 빈 값(page=, size=, status=)은 지정하지 않은 것과 같다(기본값 0·20, 필터 없음). 앞뒤 공백을 지우지 않아 공백이 섞인 값(" DRAFT", " 1")은 400이다. page·size는 부호 없는 10진수만 받는다(+1, 01 불가). 같은 이름이 두 번 이상 오면 400이다
+- 응답: { items[{projectId, name, status, offeringId, securityId}], page, size, totalCount }. offeringId·securityId는 공모·증권 기능 전까지 null
 - 성공 HTTP: 200
-- 처리/요구사항 근거: 자기 사업 목록·상세 · CEO-010
-- 오류: 공통 + COMMON 해당 코드 (04 참조)
+- 처리/요구사항 근거: 자기 사업 목록·상세 · CEO-010. 요청자가 ACTIVE인지 확인한 뒤, 요청자가 멤버인 모든 기업의 사업을 페이징한다(company_id IN 요청자의 company_members). 쿼리는 사용자 확인 1회, 목록 1회, 필요하면 카운트 1회다(가져온 행이 size보다 적으면 카운트를 생략한다. 단, 첫 페이지가 아닌데 0건이면 카운트한다). 남의 기업 사업은 items와 totalCount 모두에서 빠지고, 소속 기업이 없으면 빈 목록이다. 정렬은 name, id 오름차순(created_at 도입 후 변경, ADR-92). 읽기 전용, 잠금 없음.
+- 오류: 400 COMMON-001(status가 ProjectStatus 값이 아님, page 음수·정수 아님, size 1~100 밖·정수 아님, page × size가 Integer.MAX_VALUE 초과, 공백이 섞인 값, 같은 이름 중복), 401 AUTH-003·004·005(AUTH-004는 토큰의 사용자가 없을 때 포함), 403 AUTH-002(비활성 계정). 오류 코드는 [04_ERROR_CODE](04_ERROR_CODE.md)의 "현재 구현" 표 기준이다.
 
 ### CEO-005 · GET /api/v1/projects/{id}
 
 - 서비스/담당: Issuer / Issuer · P2 · v1
 - 목적: 특정 사업의 진행 상태와 연결된 공모·증권을 확인합니다.
-- 요청: —
-- 응답: projectId, name, status, offeringId?, securityId?
+- 요청: 경로 id(UUID)
+- 응답: projectId, companyId, name, summary, fundingPurpose, businessCost(원 단위 정수 문자열), status, offeringId, securityId. offeringId·securityId는 공모·증권 기능 전까지 null
 - 성공 HTTP: 200
-- 처리/요구사항 근거: 자기 사업 목록·상세 · CEO-010
-- 오류: 공통 + COMMON 해당 코드 (04 참조)
+- 처리/요구사항 근거: 자기 사업 목록·상세 · CEO-010. 요청자가 ACTIVE인지 확인한 뒤 사업을 조회하고, 요청자가 그 사업 기업의 멤버인지 확인한다. 없는 사업과 멤버가 아닌 기업의 사업은 같은 404로 존재 여부를 숨긴다. 본문은 같고 instance에는 각 요청 경로가 들어간다. 읽기 전용, 잠금 없음.
+- 오류: 400 COMMON-001(id가 UUID 형식이 아님), 401 AUTH-003·004·005(AUTH-004는 토큰의 사용자가 없을 때 포함), 403 AUTH-002(비활성 계정), 404 COMMON-004(없는 사업·멤버가 아닌 기업의 사업, 본문은 같고 instance에는 각 요청 경로). 오류 코드는 [04_ERROR_CODE](04_ERROR_CODE.md)의 "현재 구현" 표 기준이다.
 
 ### CEO-006 · POST /api/v1/projects/{id}/review-requests
 

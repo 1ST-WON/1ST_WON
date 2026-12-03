@@ -1,0 +1,371 @@
+package com.woncoin.issuer.project;
+
+import static com.woncoin.common.exception.ProblemExpectations.expectProblem;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.jayway.jsonpath.JsonPath;
+import com.woncoin.common.security.JwtTokenProvider;
+import com.woncoin.issuer.global.support.IntegrationTestSupport;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.test.json.JsonCompareMode;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+class ProjectQueryIntegrationTest extends IntegrationTestSupport {
+
+  private static final String URL = "/api/v1/projects";
+
+  @Autowired private MockMvc mockMvc;
+  @Autowired private JwtTokenProvider jwtTokenProvider;
+
+  @Test
+  void 소속_기업들의_사업만_페이지와_totalCount에_들어가고_타사_사업은_빠진다() throws Exception {
+    // given
+    long me = createUser("ceo01", "ACTIVE");
+    List<String> foreign = createMixedProjects(me);
+
+    // when
+    String first = body(perform(me, get(URL).param("page", "0").param("size", "2")));
+    String last = body(perform(me, get(URL).param("page", "2").param("size", "2")));
+
+    // then
+    assertThat(JsonPath.<List<String>>read(first, "$.items[*].name")).containsExactly("B0", "B1");
+    assertThat(JsonPath.<List<String>>read(last, "$.items[*].name")).containsExactly("B4", "B5");
+    assertThat(JsonPath.<List<String>>read(first, "$.items[*].projectId"))
+        .doesNotContainAnyElementsOf(foreign);
+    assertThat(JsonPath.<Integer>read(first, "$.totalCount")).isEqualTo(6);
+    assertThat(JsonPath.<Integer>read(last, "$.totalCount")).isEqualTo(6);
+  }
+
+  @Test
+  void 소속_기업이_없으면_빈_목록이다() throws Exception {
+    // given
+    long me = createUser("ceo01", "ACTIVE");
+    long other = createUser("ceo02", "ACTIVE");
+    createProject(createCompany("1111111111", other), "A", "DRAFT");
+
+    // when
+    ResultActions result = perform(me, get(URL));
+
+    // then
+    result
+        .andExpect(status().isOk())
+        .andExpect(
+            content()
+                .json(
+                    "{\"items\":[],\"page\":0,\"size\":20,\"totalCount\":0}",
+                    JsonCompareMode.STRICT));
+  }
+
+  @Test
+  void status를_주면_소속_기업의_그_상태_사업만_페이지와_totalCount에_들어간다() throws Exception {
+    // given
+    long me = createUser("ceo01", "ACTIVE");
+    createMixedProjects(me);
+
+    // when
+    String first =
+        body(perform(me, get(URL).param("status", "DRAFT").param("page", "0").param("size", "2")));
+    String second =
+        body(perform(me, get(URL).param("status", "DRAFT").param("page", "1").param("size", "2")));
+
+    // then
+    assertThat(JsonPath.<List<String>>read(first, "$.items[*].name")).containsExactly("B1", "B2");
+    assertThat(JsonPath.<List<String>>read(second, "$.items[*].name")).containsExactly("B3", "B4");
+    assertThat(JsonPath.<Integer>read(first, "$.totalCount")).isEqualTo(5);
+    assertThat(JsonPath.<Integer>read(second, "$.totalCount")).isEqualTo(5);
+  }
+
+  @Test
+  void 세_건을_size_2로_나누면_이름_순으로_페이지_0은_2건_1은_1건_2는_0건이고_totalCount는_3이다() throws Exception {
+    // given
+    long me = createUser("ceo01", "ACTIVE");
+    UUID company = createCompany("1111111111", me);
+    String c = createProject(company, "C", "DRAFT");
+    String a = createProject(company, "A", "DRAFT");
+    String b = createProject(company, "B", "DRAFT");
+
+    // when
+    List<String> pages =
+        List.of(
+            body(perform(me, get(URL).param("page", "0").param("size", "2"))),
+            body(perform(me, get(URL).param("page", "1").param("size", "2"))),
+            body(perform(me, get(URL).param("page", "2").param("size", "2"))));
+
+    // then
+    assertThat(JsonPath.<List<String>>read(pages.get(0), "$.items[*].projectId"))
+        .containsExactly(a, b);
+    assertThat(JsonPath.<List<String>>read(pages.get(1), "$.items[*].projectId"))
+        .containsExactly(c);
+    assertThat(JsonPath.<List<String>>read(pages.get(2), "$.items[*].projectId")).isEmpty();
+    for (int page = 0; page < 3; page++) {
+      assertThat(JsonPath.<Integer>read(pages.get(page), "$.page")).isEqualTo(page);
+      assertThat(JsonPath.<Integer>read(pages.get(page), "$.size")).isEqualTo(2);
+      assertThat(JsonPath.<Integer>read(pages.get(page), "$.totalCount")).isEqualTo(3);
+    }
+  }
+
+  @Test
+  void page와_size의_곱이_int_범위_안이면_범위_밖_페이지는_200_빈_목록이다() throws Exception {
+    // given
+    long me = createUser("ceo01", "ACTIVE");
+    createProject(createCompany("1111111111", me), "A", "DRAFT");
+
+    // when
+    ResultActions result = perform(me, get(URL).param("page", "21474836").param("size", "100"));
+
+    // then
+    result
+        .andExpect(status().isOk())
+        .andExpect(
+            content()
+                .json(
+                    "{\"items\":[],\"page\":21474836,\"size\":100,\"totalCount\":1}",
+                    JsonCompareMode.STRICT));
+  }
+
+  @Test
+  void 이름이_같으면_id_순으로_정렬한다() throws Exception {
+    // given
+    long me = createUser("ceo01", "ACTIVE");
+    UUID company = createCompany("1111111111", me);
+    String larger = createProject(company, "A", "DRAFT", "ffffffff-ffff-4fff-8fff-ffffffffffff");
+    String smaller = createProject(company, "A", "DRAFT", "00000000-0000-4000-8000-000000000000");
+
+    // when
+    ResultActions result = perform(me, get(URL));
+
+    // then
+    assertThat(JsonPath.<List<String>>read(body(result), "$.items[*].projectId"))
+        .containsExactly(smaller, larger);
+  }
+
+  @Test
+  void 목록_항목은_정해진_필드만_있고_연결_ID는_null이다() throws Exception {
+    // given
+    long me = createUser("ceo01", "ACTIVE");
+    String projectId = createProject(createCompany("1111111111", me), "A", "DRAFT");
+
+    // when
+    ResultActions result = perform(me, get(URL));
+
+    // then
+    result
+        .andExpect(status().isOk())
+        .andExpect(
+            content()
+                .json(
+                    "{\"items\":[{\"projectId\":\""
+                        + projectId
+                        + "\",\"name\":\"A\",\"status\":\"DRAFT\",\"offeringId\":null,\"securityId\":null}]"
+                        + ",\"page\":0,\"size\":20,\"totalCount\":1}",
+                    JsonCompareMode.STRICT));
+  }
+
+  @Test
+  void 내_사업_상세는_200이고_추가_필드와_문자열_businessCost를_돌려준다() throws Exception {
+    // given
+    long me = createUser("ceo01", "ACTIVE");
+    UUID company = createCompany("1111111111", me);
+    String projectId = createProject(company, "A", "APPROVED");
+
+    // when
+    ResultActions result = perform(me, get(URL + "/" + projectId));
+
+    // then
+    result
+        .andExpect(status().isOk())
+        .andExpect(
+            content()
+                .json(
+                    "{\"projectId\":\""
+                        + projectId
+                        + "\",\"companyId\":\""
+                        + company
+                        + "\",\"name\":\"A\",\"summary\":\"요약\",\"fundingPurpose\":\"외주 생산\""
+                        + ",\"businessCost\":\"9999999999999999999\",\"status\":\"APPROVED\""
+                        + ",\"offeringId\":null,\"securityId\":null}",
+                    JsonCompareMode.STRICT));
+  }
+
+  @Test
+  void 남의_사업_상세와_없는_사업_상세는_같은_404_COMMON_004_본문이다() throws Exception {
+    // given
+    long me = createUser("ceo01", "ACTIVE");
+    long other = createUser("ceo02", "ACTIVE");
+    createCompany("1111111111", me);
+    String foreign = createProject(createCompany("2222222222", other), "A", "DRAFT");
+
+    String foreignPath = URL + "/" + foreign;
+    String missingPath = URL + "/" + UUID.randomUUID();
+
+    // when
+    ResultActions notMember = perform(me, get(foreignPath));
+    ResultActions missing = perform(me, get(missingPath));
+
+    // then
+    expectProblem(notMember, 404, "COMMON-004");
+    expectProblem(missing, 404, "COMMON-004");
+    Map<String, Object> notMemberBody = JsonPath.read(body(notMember), "$");
+    Map<String, Object> missingBody = JsonPath.read(body(missing), "$");
+    assertThat(notMemberBody).containsEntry("instance", foreignPath);
+    assertThat(missingBody).containsEntry("instance", missingPath);
+    notMemberBody.remove("instance");
+    missingBody.remove("instance");
+    assertThat(missingBody).isEqualTo(notMemberBody);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"", "/00000000-0000-4000-8000-000000000000"})
+  void 비활성_사용자가_조회하면_403_AUTH_002다(String path) throws Exception {
+    // given
+    long me = createUser("ceo01", "INACTIVE");
+    createProject(
+        createCompany("1111111111", me), "A", "DRAFT", "00000000-0000-4000-8000-000000000000");
+
+    // when
+    ResultActions result = perform(me, get(URL + path));
+
+    // then
+    expectProblem(result, 403, "AUTH-002");
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"", "/00000000-0000-4000-8000-000000000000"})
+  void 토큰의_사용자가_DB에_없으면_401_AUTH_004다(String path) throws Exception {
+    // given
+    long missingUser = 999999L;
+
+    // when
+    ResultActions result = perform(missingUser, get(URL + path));
+
+    // then
+    expectProblem(result, 401, "AUTH-004");
+  }
+
+  @Test
+  void 상세의_하위_경로는_정상_토큰이어도_403_COMMON_003이다() throws Exception {
+    // given
+    long me = createUser("ceo01", "ACTIVE");
+    String projectId = createProject(createCompany("1111111111", me), "A", "DRAFT");
+
+    // when
+    ResultActions result = perform(me, get(URL + "/" + projectId + "/documents"));
+
+    // then
+    expectProblem(result, 403, "COMMON-003");
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {URL, URL + "/00000000-0000-4000-8000-000000000000"})
+  void HEAD_요청은_정상_토큰이어도_403이다(String path) throws Exception {
+    // given
+    long me = createUser("ceo01", "ACTIVE");
+
+    // when
+    ResultActions result = perform(me, head(path));
+
+    // then
+    result.andExpect(status().isForbidden());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"POST", "PATCH"})
+  void 상세_경로의_POST_PATCH는_정상_토큰이어도_403_COMMON_003이다(String method) throws Exception {
+    // given
+    long me = createUser("ceo01", "ACTIVE");
+    String projectId = createProject(createCompany("1111111111", me), "A", "DRAFT");
+
+    // when
+    ResultActions result =
+        perform(
+            me,
+            request(HttpMethod.valueOf(method), URL + "/" + projectId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}"));
+
+    // then
+    expectProblem(result, 403, "COMMON-003");
+  }
+
+  private List<String> createMixedProjects(long me) {
+    long other = createUser("ceo02", "ACTIVE");
+    UUID first = createCompany("1111111111", me);
+    UUID second = createCompany("2222222222", me);
+    UUID foreignCompany = createCompany("3333333333", other);
+    createProject(first, "B0", "APPROVED");
+    createProject(first, "B1", "DRAFT");
+    createProject(second, "B2", "DRAFT");
+    createProject(first, "B3", "DRAFT");
+    createProject(second, "B4", "DRAFT");
+    createProject(first, "B5", "DRAFT");
+    return List.of(
+        createProject(foreignCompany, "A0", "DRAFT"),
+        createProject(foreignCompany, "B15", "DRAFT"),
+        createProject(foreignCompany, "B35", "DRAFT"));
+  }
+
+  private long createUser(String loginId, String status) {
+    return ADMIN_JDBC.queryForObject(
+        "INSERT INTO issuer.users (login_id, role, status) VALUES (?, 'USER', ?) RETURNING id",
+        Long.class,
+        loginId,
+        status);
+  }
+
+  private UUID createCompany(String businessNumber, long ownerId) {
+    UUID companyId =
+        ADMIN_JDBC.queryForObject(
+            "INSERT INTO issuer.companies (business_number, name, status) VALUES (?, '원코인', 'APPROVED')"
+                + " RETURNING id",
+            UUID.class,
+            businessNumber);
+    ADMIN_JDBC.update(
+        "INSERT INTO issuer.company_members (company_id, user_id, role) VALUES (?, ?, 'OWNER')",
+        companyId,
+        ownerId);
+    return companyId;
+  }
+
+  private String createProject(UUID companyId, String name, String status) {
+    return createProject(companyId, name, status, UUID.randomUUID().toString());
+  }
+
+  private String createProject(UUID companyId, String name, String status, String id) {
+    ADMIN_JDBC.update(
+        "INSERT INTO issuer.projects"
+            + " (id, company_id, name, summary, funding_purpose, business_cost, status)"
+            + " VALUES (?::uuid, ?, ?, '요약', '외주 생산', 9999999999999999999, ?)",
+        id,
+        companyId,
+        name,
+        status);
+    return id;
+  }
+
+  private ResultActions perform(long userId, MockHttpServletRequestBuilder request)
+      throws Exception {
+    return mockMvc.perform(
+        request.header(
+            HttpHeaders.AUTHORIZATION, "Bearer " + jwtTokenProvider.issue(userId, "USER").value()));
+  }
+
+  private static String body(ResultActions result) throws Exception {
+    return result.andReturn().getResponse().getContentAsString();
+  }
+}
