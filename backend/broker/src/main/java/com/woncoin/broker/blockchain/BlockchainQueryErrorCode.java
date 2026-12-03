@@ -13,7 +13,8 @@ public enum BlockchainQueryErrorCode implements ErrorCode {
   BLOCK_NOT_FINALIZED(HttpStatus.UNPROCESSABLE_ENTITY, "COMMON-007", "정규 체인의 확정 블록을 지정하세요."),
   RPC_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "BC-001", "블록체인 네트워크 조회에 실패했습니다."),
   CHAIN_MISMATCH(HttpStatus.SERVICE_UNAVAILABLE, "BC-002", "Sepolia 체인 ID가 일치하지 않습니다."),
-  OPERATOR_UNCONFIGURED(HttpStatus.SERVICE_UNAVAILABLE, "COMMON-009", "운영 계정 주소가 설정되지 않았습니다.");
+  OPERATOR_UNCONFIGURED(HttpStatus.SERVICE_UNAVAILABLE, "COMMON-009", "운영 계정 주소가 설정되지 않았습니다."),
+  TRADE_LOOKUP_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "COMMON-009", "거래 검증 조회를 사용할 수 없습니다.");
 
   private final HttpStatus status;
   private final String code;

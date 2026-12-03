@@ -59,4 +59,19 @@ public class DispatchRepository {
         .params(id.toString(), payload)
         .update();
   }
+
+  public Optional<StoredDispatch> findExecutionDispatch(String tradeId, String operationType) {
+    return jdbc.sql(
+            """
+            SELECT o.id, b.payload FROM broker.executions e
+            JOIN broker.chain_operations o ON o.business_id = e.id AND o.security_id = e.security_id
+            JOIN broker.integration_outboxes b ON b.aggregate_id = o.id::text
+            WHERE e.trade_id = ? AND o.operation_type = ? AND b.event_type = 'CHAIN_DISPATCH'
+            """)
+        .params(tradeId, operationType)
+        .query((row, index) -> new StoredDispatch(row.getObject(1, UUID.class), row.getString(2)))
+        .optional();
+  }
+
+  public record StoredDispatch(UUID operationId, String payload) {}
 }

@@ -4,6 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
 import com.woncoin.broker.blockchain.dto.DispatchRequest;
+import com.woncoin.broker.blockchain.service.SettlementDispatchPreflight.CurrentSettlementState;
+import com.woncoin.broker.blockchain.service.SettlementOperations.ReservedExecution;
+import com.woncoin.broker.blockchain.service.SettlementSigningGuard.Binding;
+import com.woncoin.broker.blockchain.service.SettlementSigningGuard.CurrentState;
+import com.woncoin.broker.blockchain.service.SettlementSigningGuard.Eligibility;
+import com.woncoin.broker.blockchain.service.SettlementSigningGuard.ExpectedSettlement;
+import com.woncoin.broker.blockchain.service.TransferApprovalOperations.ApprovalOrder;
 import com.woncoin.broker.global.support.IntegrationTestSupport;
 import com.woncoin.common.exception.BusinessException;
 import java.math.BigInteger;
@@ -11,10 +18,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.env.MockEnvironment;
@@ -31,6 +40,98 @@ class DispatchWorkerIntegrationTest extends IntegrationTestSupport {
   @Autowired JdbcClient query;
   @Autowired ObjectMapper mapper;
   @Autowired TransactionTemplate db;
+  @Autowired SettlementDispatchPreflight settlementPreflight;
+  @Autowired TradeDispatchAdapter trades;
+
+  @Test
+  void 매도_승인은_투자자_매핑으로_공통_전송에_등록한다() throws Exception {
+    // given
+    jdbc.execute(Files.readString(localSeedDir().resolve("broker_demo.sql")));
+    UUID security = UUID.fromString("92000000-0000-4000-8000-000000000010");
+    var seller = new Binding(UUID.randomUUID(), "0x" + "1".repeat(40));
+    String token = "0x" + "2".repeat(40);
+    String settlement = "0x" + "3".repeat(40);
+    var order =
+        new ApprovalOrder(
+            UUID.randomUUID(), security, 11_155_111, seller, token, settlement, BigInteger.ONE);
+
+    // when
+    UUID id = trades.requestSellerApproval(order, BigInteger.ONE);
+    UUID duplicate = trades.requestSellerApproval(order, BigInteger.ONE);
+    String payload =
+        jdbc.queryForObject(
+            "SELECT payload FROM broker.integration_outboxes WHERE aggregate_id=?",
+            String.class,
+            id.toString());
+    var call = mapper.readValue(payload, DispatchRequest.class).calls().getFirst();
+
+    // then
+    assertThat(duplicate).isEqualTo(id);
+    assertThat(call.role()).isEqualTo(DispatchRequest.Role.INVESTOR);
+    assertThat(call.phase()).isEqualTo(DispatchRequest.Phase.APPROVE_ALLOWANCE);
+    assertThat(call.walletBindingId()).isEqualTo(seller.id());
+    assertThat(call.target()).isEqualTo(token);
+    assertThat(call.data())
+        .isEqualTo("0x095ea7b3" + "0".repeat(24) + settlement.substring(2) + "0".repeat(63) + "1");
+  }
+
+  @Test
+  void 같은_체결은_같은_공통_작업을_반환하고_매핑_변경시_서명하지_않는다() throws Exception {
+    // given
+    jdbc.execute(Files.readString(localSeedDir().resolve("broker_demo.sql")));
+    UUID security = UUID.fromString("92000000-0000-4000-8000-000000000010");
+    var execution =
+        new ReservedExecution(
+            UUID.randomUUID(),
+            "trade",
+            security,
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            BigInteger.ONE);
+    var seller = new Binding(UUID.randomUUID(), "0x" + "1".repeat(40));
+    var buyer = new Binding(UUID.randomUUID(), "0x" + "2".repeat(40));
+    String operator = "0x" + "3".repeat(40);
+    String token = "0x" + "4".repeat(40);
+    String settlement = "0x" + "5".repeat(40);
+    String block = "0x" + "6".repeat(64);
+    var expected =
+        new ExpectedSettlement(operator, token, settlement, seller, buyer, BigInteger.ONE);
+    var replacement = new Binding(UUID.randomUUID(), seller.address());
+    CurrentSettlementState state =
+        (executionId, securityId, original) ->
+            new CurrentState(
+                token,
+                settlement,
+                new Eligibility(replacement, block, true, false),
+                new Eligibility(buyer, block, true, false),
+                true,
+                BigInteger.ONE);
+    var factory = new StaticListableBeanFactory();
+    factory.addBean("currentSettlementState", state);
+    var preflight =
+        new SettlementDispatchPreflight(
+            new SettlementSigningGuard(), factory.getBeanProvider(CurrentSettlementState.class));
+    var signer = mock(DispatchSigner.class);
+    var rpc = mock(SepoliaRpc.class);
+    var worker = new DispatchWorker(jdbc, db, mapper, signer, rpc, preflight);
+    when(signer.sender(any())).thenReturn(operator);
+
+    // when
+    var pending = trades.registerOnce(execution, expected);
+    var duplicate = trades.registerOnce(execution, expected);
+    worker.poll();
+
+    // then
+    assertThat(duplicate).isEqualTo(pending);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT status FROM broker.chain_operations WHERE id=?",
+                String.class,
+                pending.operationId()))
+        .isEqualTo("ON_HOLD");
+    verify(signer, never()).sign(any(), any());
+    verify(rpc, never()).rpc(eq("eth_sendRawTransaction"), any());
+  }
 
   @ParameterizedTest
   @ValueSource(booleans = {true, false})
@@ -49,7 +150,9 @@ class DispatchWorkerIntegrationTest extends IntegrationTestSupport {
             .withProperty("BLOCKCHAIN_OPERATOR_KEYSTORE_PATH", dir.resolve(path).toString())
             .withProperty("BLOCKCHAIN_OPERATOR_KEYSTORE_PASSWORD", password);
     var rpc = mock(SepoliaRpc.class);
-    var worker = new DispatchWorker(jdbc, db, mapper, new DispatchSigner(env, query, rpc), rpc);
+    var worker =
+        new DispatchWorker(
+            jdbc, db, mapper, new DispatchSigner(env, query, rpc), rpc, settlementPreflight);
     UUID security = UUID.fromString("92000000-0000-4000-8000-000000000010");
     String target = "0x" + "1".repeat(40);
     String block = "0x" + "2".repeat(64);

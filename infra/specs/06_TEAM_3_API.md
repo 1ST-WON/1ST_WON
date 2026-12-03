@@ -367,6 +367,7 @@ Owner 1명당 Operator 1명이며 Broker 업무 서명에는 단일 Operator 계
 - 성공 HTTP: 202
 - 처리/요구사항 근거: 검증·예약된 체결에서 주소와 수량 도출 → Operator settle → transferFrom · BC-02-16·20·24
 - Broker 내부 처리: 체결별로 기존 작업과 `workKey`를 재사용합니다. 전송 차례가 오면 서명 직전에 컨트랙트, 주소 매핑, 자격·거래 제한, 위임 한도를 재확인합니다. 같은 확정 거래의 `TradeSettled`와 `Transfer`를 체결 정보와 대조하며, 제출 결과가 불명확하면 기존 시도를 조회합니다.
+- 공통 전송 연동: `BC-006`은 투자자 서명과 매도자 매핑 ID를, `BC-007`은 Operator 서명과 접수 시 확정한 이전 정보를 공통 전송 작업에 전달합니다. 이전 상태 조회가 연결되기 전에는 이전 거래의 서명을 대기하고, 재검증에서 조건이 바뀌면 작업을 보류합니다.
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
 
 ### BC-001 · GET /api/v1/internal/blockchain/network-status
