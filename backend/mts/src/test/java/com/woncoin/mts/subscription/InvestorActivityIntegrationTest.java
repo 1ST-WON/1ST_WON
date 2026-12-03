@@ -1,0 +1,130 @@
+package com.woncoin.mts.subscription;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+import com.sun.net.httpserver.HttpServer;
+import com.woncoin.mts.global.support.IntegrationTestSupport;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+
+class InvestorActivityIntegrationTest extends IntegrationTestSupport {
+  private static final String TOKEN = "mts-test-service-token-for-local-http-only";
+  private static final AtomicReference<Seen> CAPTURED = new AtomicReference<>();
+  private static final HttpServer BROKER = startBroker();
+  @Autowired MockMvc mvc;
+
+  @DynamicPropertySource
+  static void brokerProperties(DynamicPropertyRegistry properties) {
+    properties.add("BROKER_API_URL", () -> "http://127.0.0.1:" + BROKER.getAddress().getPort());
+    properties.add("MTS_BROKER_SERVICE_TOKEN", () -> TOKEN);
+  }
+
+  @AfterAll
+  static void stopBroker() {
+    BROKER.stop(0);
+  }
+
+  @Test
+  void 청약은_로그인_ID와_멱등키를_Broker에_전달한다() throws Exception {
+    // given
+    UUID offering = UUID.randomUUID();
+    String body =
+        "{\"accountId\":\""
+            + UUID.randomUUID()
+            + "\",\"quantity\":\"2\",\"acknowledgmentId\":\""
+            + UUID.randomUUID()
+            + "\"}";
+    // when
+    var result =
+        mvc.perform(
+            post("/api/v1/offerings/{id}/subscriptions", offering)
+                .with(jwt().jwt(token -> token.subject("117")))
+                .header("X-Mts-User-Id", "999")
+                .header("Idempotency-Key", "order-1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body));
+    // then
+    result
+        .andExpect(status().isCreated())
+        .andExpect(header().exists("Location"))
+        .andExpect(jsonPath("$.requiredMargin").value("20000"));
+    var sent = CAPTURED.get();
+    assertThat(sent)
+        .isEqualTo(
+            new Seen(
+                "Bearer " + TOKEN,
+                "117",
+                "order-1",
+                "/api/v1/internal/mts/offerings/" + offering + "/subscriptions"));
+  }
+
+  @Test
+  void 투자자_인증과_멱등키가_필요하다() throws Exception {
+    // given
+    String body =
+        "{\"accountId\":\""
+            + UUID.randomUUID()
+            + "\",\"quantity\":\"2\",\"acknowledgmentId\":\""
+            + UUID.randomUUID()
+            + "\"}";
+    // when
+    var unauthenticated = mvc.perform(get("/api/v1/rights-extinguishments"));
+    var missingKey =
+        mvc.perform(
+            post("/api/v1/offerings/{id}/subscriptions", UUID.randomUUID())
+                .with(jwt().jwt(token -> token.subject("117")))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body));
+    // then
+    unauthenticated.andExpect(status().isUnauthorized());
+    missingKey.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("COMMON-001"));
+  }
+
+  private static HttpServer startBroker() {
+    try {
+      var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+      server.createContext(
+          "/api/v1/internal/mts",
+          exchange -> {
+            var headers = exchange.getRequestHeaders();
+            CAPTURED.set(
+                new Seen(
+                    headers.getFirst("Authorization"),
+                    headers.getFirst("X-Mts-User-Id"),
+                    headers.getFirst("Idempotency-Key"),
+                    exchange.getRequestURI().getPath()));
+            exchange.getRequestBody().readAllBytes();
+            byte[] body =
+                ("{\"subscriptionId\":\""
+                        + UUID.randomUUID()
+                        + "\",\"status\":\"VALID\",\"quantity\":\"2\",\"requiredMargin\":\"20000\"}")
+                    .getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(201, body.length);
+            try (var stream = exchange.getResponseBody()) {
+              stream.write(body);
+            }
+          });
+      server.start();
+      return server;
+    } catch (IOException e) {
+      throw new IllegalStateException("Test Broker failed to start", e);
+    }
+  }
+
+  private record Seen(String authorization, String actor, String key, String path) {}
+}

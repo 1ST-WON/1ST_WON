@@ -159,7 +159,7 @@ Owner 1명당 Operator 1명이며 Broker 업무 서명에는 단일 Operator 계
 
 | ID | Method | 경로 | 기능 | 개발 담당 | 우선순위 |
 |---|---|---|---|---|---|
-| CEO-004 | GET | /api/v1/projects | 소속 기업이 제출한 사업을 목록으로 확인합니다. | Issuer | P2 |
+| CEO-004 | GET | /api/v1/projects | 소속 기업이 등록한 사업을 목록으로 확인합니다. | Issuer | P2 |
 | CEO-005 | GET | /api/v1/projects/{id} | 특정 사업의 진행 상태와 연결된 공모·증권을 확인합니다. | Issuer | P2 |
 | CEO-006 | POST | /api/v1/projects/{id}/review-requests | 제출된 증빙을 기준으로 증권사에 사업 심사를 | Issuer | P2 |
 | CEO-007 | GET | /api/v1/projects/{id}/reviews | 사업 심사 결과와 승인·반려·보완 사유를 확인합니다. | Issuer | P2 |

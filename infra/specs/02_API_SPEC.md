@@ -45,7 +45,7 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 | CEO-001 | GET | /api/v1/companies/{companyId}/registration | 소속 기업의 승인·반려 상태와 사유를 확인합니다. | Issuer | P2 |
 | CEO-002 | POST | /api/v1/projects | 승인된 기업의 신규 사업과 자금 사용 목적을 등록합니다. | Issuer | P2 |
 | CEO-003 | POST | /api/v1/projects/{id}/documents | 사업 심사에 사용할 증빙 파일을 올리고 버전을 부여합니다. | Issuer | P2 |
-| CEO-004 | GET | /api/v1/projects | 소속 기업이 제출한 사업을 목록으로 확인합니다. | Issuer | P2 |
+| CEO-004 | GET | /api/v1/projects | 소속 기업이 등록한 사업을 목록으로 확인합니다. | Issuer | P2 |
 
 | ID | Method | 경로 | 기능 | 개발 담당 | 우선순위 |
 |---|---|---|---|---|---|
@@ -95,11 +95,11 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 
 - 서비스/담당: Issuer / Issuer · P2 · v1
 - 목적: 승인된 기업의 신규 사업과 자금 사용 목적을 등록합니다.
-- 요청: companyId, name, summary, fundingPurpose, businessCost
-- 응답: projectId, status
+- 요청: companyId(UUID), name(공백이 아닌 1~100자), summary·fundingPurpose(공백이 아닌 1~2000자, 문자열 필드에 NUL 문자 불가), businessCost(원 단위 양의 정수 문자열, `^[1-9][0-9]{0,18}$`, JSON 숫자 불가). Idempotency-Key 헤더 필수(1~255자).
+- 응답: projectId(UUID 문자열), status
 - 성공 HTTP: 201
-- 처리/요구사항 근거: 승인 기업의 사업 등록 · CEO-006
-- 오류: 공통 + COMMON 해당 코드 (04 참조)
+- 처리/요구사항 근거: 승인 기업의 사업 등록 · CEO-006. 요청자가 companyId 기업의 멤버이고 기업이 APPROVED일 때만 DRAFT로 저장한다. 처리 순서는 사용자 행 잠금·상태 → 멤버 확인 → 멱등 처리 → (새 요청만) 기업 승인 확인 → 저장이다. 기업 상태는 공유 잠금으로 읽어 커밋 전 승인 취소를 막는다. 멤버에서 빠진 뒤의 재요청은 본문과 관계없이 404이고, 처음 201 뒤 기업이 반려돼도 같은 키·본문 재요청은 처음 결과를 돌려준다. 거절된 요청은 멱등 기록에 남기지 않는다.
+- 오류: 400 COMMON-001(입력값·멱등 키), 401 AUTH-003·004·005, 403 AUTH-002(비활성 계정), 404 COMMON-004(멤버가 아닌 기업·없는 기업, 같은 본문), 409 COMMON-006(같은 멱등 키에 다른 본문), 415 COMMON-002(JSON이 아닌 요청 형식), 422 COMMON-007(기업이 PENDING·REJECTED). 오류 코드는 [04_ERROR_CODE](04_ERROR_CODE.md)의 "현재 구현" 표 기준이다.
 
 ### CEO-003 · POST /api/v1/projects/{id}/documents
 
@@ -114,22 +114,24 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 ### CEO-004 · GET /api/v1/projects
 
 - 서비스/담당: Issuer / Issuer · P2 · v1
-- 목적: 소속 기업이 제출한 사업을 목록으로 확인합니다.
-- 요청: status?
-- 응답: projectId, name, status, offeringId?, securityId?
+- 목적: 소속 기업이 등록한 사업을 목록으로 확인합니다.
+- 요청: 쿼리 status?(ProjectStatus 값만, 대소문자 구분), page?(0 이상, 기본 0), size?(1~100, 기본 20)
+- 제한: page × size가 2147483647(Integer.MAX_VALUE)을 넘으면 400 COMMON-001
+- 입력 규칙: 쿼리 파라미터에서만 읽고 같은 이름의 HTTP 헤더는 무시한다. 빈 값(page=, size=, status=)은 지정하지 않은 것과 같다(기본값 0·20, 필터 없음). 앞뒤 공백을 지우지 않아 공백이 섞인 값(" DRAFT", " 1")은 400이다. page·size는 부호 없는 10진수만 받는다(+1, 01 불가). 같은 이름이 두 번 이상 오면 400이다
+- 응답: { items[{projectId, name, status, offeringId, securityId}], page, size, totalCount }. offeringId·securityId는 공모·증권 기능 전까지 null
 - 성공 HTTP: 200
-- 처리/요구사항 근거: 자기 사업 목록·상세 · CEO-010
-- 오류: 공통 + COMMON 해당 코드 (04 참조)
+- 처리/요구사항 근거: 자기 사업 목록·상세 · CEO-010. 요청자가 ACTIVE인지 확인한 뒤, 요청자가 멤버인 모든 기업의 사업을 페이징한다(company_id IN 요청자의 company_members). 쿼리는 사용자 확인 1회, 목록 1회, 필요하면 카운트 1회다(가져온 행이 size보다 적으면 카운트를 생략한다. 단, 첫 페이지가 아닌데 0건이면 카운트한다). 남의 기업 사업은 items와 totalCount 모두에서 빠지고, 소속 기업이 없으면 빈 목록이다. 정렬은 name, id 오름차순(created_at 도입 후 변경, ADR-92). 읽기 전용, 잠금 없음.
+- 오류: 400 COMMON-001(status가 ProjectStatus 값이 아님, page 음수·정수 아님, size 1~100 밖·정수 아님, page × size가 Integer.MAX_VALUE 초과, 공백이 섞인 값, 같은 이름 중복), 401 AUTH-003·004·005(AUTH-004는 토큰의 사용자가 없을 때 포함), 403 AUTH-002(비활성 계정). 오류 코드는 [04_ERROR_CODE](04_ERROR_CODE.md)의 "현재 구현" 표 기준이다.
 
 ### CEO-005 · GET /api/v1/projects/{id}
 
 - 서비스/담당: Issuer / Issuer · P2 · v1
 - 목적: 특정 사업의 진행 상태와 연결된 공모·증권을 확인합니다.
-- 요청: —
-- 응답: projectId, name, status, offeringId?, securityId?
+- 요청: 경로 id(UUID)
+- 응답: projectId, companyId, name, summary, fundingPurpose, businessCost(원 단위 정수 문자열), status, offeringId, securityId. offeringId·securityId는 공모·증권 기능 전까지 null
 - 성공 HTTP: 200
-- 처리/요구사항 근거: 자기 사업 목록·상세 · CEO-010
-- 오류: 공통 + COMMON 해당 코드 (04 참조)
+- 처리/요구사항 근거: 자기 사업 목록·상세 · CEO-010. 요청자가 ACTIVE인지 확인한 뒤 사업을 조회하고, 요청자가 그 사업 기업의 멤버인지 확인한다. 없는 사업과 멤버가 아닌 기업의 사업은 같은 404로 존재 여부를 숨긴다. 본문은 같고 instance에는 각 요청 경로가 들어간다. 읽기 전용, 잠금 없음.
+- 오류: 400 COMMON-001(id가 UUID 형식이 아님), 401 AUTH-003·004·005(AUTH-004는 토큰의 사용자가 없을 때 포함), 403 AUTH-002(비활성 계정), 404 COMMON-004(없는 사업·멤버가 아닌 기업의 사업, 본문은 같고 instance에는 각 요청 경로). 오류 코드는 [04_ERROR_CODE](04_ERROR_CODE.md)의 "현재 구현" 표 기준이다.
 
 ### CEO-006 · POST /api/v1/projects/{id}/review-requests
 
@@ -211,6 +213,17 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 처리/요구사항 근거: 개인별 데이터 없이 누적 청약 추이 조회 · CEO-021 · 후속
 - 오류: 공통 + OFFER 해당 코드 (04 참조)
 
+### Broker 내부 HTTP 인증
+
+| 호출 서비스 | Broker 내부 경로 | Bearer 토큰 환경변수 | 업무 범위 확인 |
+| --- | --- | --- | --- |
+| MTS | `/api/v1/internal/mts/**` | `MTS_BROKER_SERVICE_TOKEN` | MTS가 투자자 JWT에서 구한 subject를 `X-Mts-User-Id`로 전달한다. Broker는 투자자 본인 계좌 범위에서 청약과 권리 소멸 이력을 처리한다. |
+| Issuer | `GET /api/v1/internal/issuer/**` | `ISSUER_BROKER_SERVICE_TOKEN` | Issuer가 Broker에서 공모·종목의 프로젝트 ID를 확인한 뒤 로그인 사용자의 기업 소속을 검증한다. 검증 후 `X-Issuer-Project-Id`를 전달하고 Broker도 리소스와 프로젝트가 일치하는지 확인한다. |
+
+- 토큰은 각각 최소 32자이며 서로 다른 값을 사용한다. 각 값은 호출 서비스와 Broker에만 같은 값으로 설정한다. 로컬은 루트 `.env`, 배포는 서버 환경변수를 사용한다. `.env.example`에는 변수 이름과 빈 값만 둔다.
+- Issuer는 CEO-014~020·025 집계만 반환한다. 권리 현황의 `asOf`는 대사 완료 스냅샷 시각에 적용한다. 권리 이벤트와 체결의 `from`은 포함하고 `to`는 제외한다. 공개 API에는 투자자 식별정보, 계좌, 지갑 주소를 반환하지 않는다.
+- Issuer의 Broker 연동이 불가능하면 `503 ISSUER-REPORT-001`을 반환한다. 잘못된 서비스 토큰 또는 서로 같은 토큰을 설정하면 Issuer 내부 호출이 거부된다.
+
 ### CEO-014 · GET /api/v1/offerings/{id}/allocation-results
 
 - 서비스/담당: Issuer / Issuer · P1 · v1
@@ -266,7 +279,7 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 서비스/담당: Issuer / Issuer · P1 · v1
 - 목적: 발행·이전·소멸에 따른 권리 수량 변경 이력을 집계로 확인합니다.
 - 요청: from?, to?, eventType?
-- 응답: eventType, aggregateQuantity, recordedAt
+- 응답: {items, page, size, totalCount}. 각 항목은 eventType, aggregateQuantity, recordedAt을 반환합니다.
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 권리변동 이력·체결과 이전 확정 구분 · CEO-029·030
 - 오류: 공통 + COMMON 해당 코드 (04 참조)
@@ -375,11 +388,11 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 
 - 서비스/담당: Issuer / Issuer · P2 · v2 추가
 - 목적: 기업 등록
-- 요청: businessNumber, name
-- 응답: companyId, status
+- 요청: businessNumber(숫자 10자리, 하이픈 불가, 체크섬 검증 없음), name(공백이 아닌 1~100자). Idempotency-Key 헤더 필수(1~255자).
+- 응답: companyId(UUID 문자열), status
 - 성공 HTTP: 201
-- 처리/요구사항 근거: 가입 후 기업 등록; PENDING; 소속 생성
-- 오류: 공통 + COMMON 해당 코드 (04 참조)
+- 처리/요구사항 근거: 가입 후 기업 등록; PENDING; 등록자를 OWNER로 소속 생성. 사용자당 소속 기업 최대 3개(기업 상태와 무관). 거절된 요청은 멱등 기록에 남기지 않는다.
+- 오류: 400 COMMON-001(입력값·멱등 키), 401 AUTH-003·004·005, 403 AUTH-002(비활성 계정), 409 COMPANY-001(사업자등록번호 중복)·COMPANY-002(기업 수 상한)·COMMON-006(같은 멱등 키에 다른 본문)
 
 ### CEO-031 · POST /api/v1/companies/{companyId}/documents
 
@@ -614,6 +627,13 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 마감·성립 판정·균등 배정 · SEC-014
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+#### Broker 공모·정산 구현 (#122)
+
+- 청약 마감 후 확인된 유효 청약을 배정한다. 모집·납입 미달 시 공모를 취소하고 예약 증거금 전액을 해제한다. 미배정분 환불은 예약 해제이며, 현금 원장에는 실제 납입 차감만 기록한다.
+- 전자등록은 확정 납입 결과만 접수하고 승인 좌수와 납입 좌수를 대조한다.
+- 모의 조달금 지급은 발행 및 계좌부 대사 완료 후 기존 지급 기록에 원화 지급액을 저장한다. SEC-022는 지급 기록의 조회 경로(`GET /api/v1/securities/{id}/funding-payouts/{payoutId}`)를 Location으로 반환한다. 발행 수수료는 시연 계약 기준 2%다.
+- SEC-031은 기준 시각 이전에 저장된 대사 일치 스냅샷과 장부 버전을 고정한다. 시연 투자자 배분율은 40%다. 응답의 `issuerAmount`는 원화 문자열이며, 분배 재원에서 투자자별 절사 후 지급 합계를 뺀 금액이다. 권리자 좌수가 0이면 `ON_HOLD`, 기업 귀속액은 null이다. 전체 투자자 분배액이 0원이면 지급 없이 완료한다.
 
 ### SEC-015 · POST /api/v1/offerings/{id}/allocation-runs
 
@@ -903,10 +923,10 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 
 - 서비스/담당: Broker / Broker + 팀원 1 · P1 · v2 추가
 - 목적: Owner 배포 결과 등록
-- 요청: factorySalt, tokenAddress, contractAddresses, creationTxHash, setupTxHashes[]
+- 요청: factorySalt, tokenAddress, contractAddresses, creationTxHash, setupTxHashes[]. Idempotency-Key 헤더 필수.
 - 응답: registrationId, operationId, status
-- 성공 HTTP: 202
-- 처리/요구사항 근거: 팀원1; Owner 키 서버 금지
+- 성공 HTTP: 202. Location은 같은 종목의 SEC-052 경로.
+- 처리/요구사항 근거: Owner 수동 배포 결과를 접수하고 검증 작업과 원본 데이터를 같은 트랜잭션에 저장한 뒤 202를 반환한다. 저장된 원본으로 재시작 후 검증을 이어간다. Owner 개인키는 서버에 두지 않는다.
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
 
 ### SEC-044 · POST /api/v1/securities/{id}/identity-registrations
@@ -994,8 +1014,8 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 서비스/담당: Broker / Broker + 팀원 1 · P1 · v2 추가
 - 목적: 컨트랙트 등록 조회
 - 요청: —
-- 응답: registrations[], status
-- 성공 HTTP: 200
+- 응답: operationId, operationStatus, registrations[], status, failureCode?. registrations[]의 각 요소는 registrationId, contractType, contractAddress, status, deploymentTxHash?, verifiedBlockHash?를 반환한다.
+- 성공 HTTP: 200. 해당 종목의 등록 요청이 아직 없으면 404.
 - 처리/요구사항 근거: 팀원1
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
 
@@ -1163,6 +1183,12 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 성공 HTTP: 201
 - 처리/요구사항 근거: 설명서 확인과 청약 자격 점검 · MTS-007
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+#### MTS 청약·소멸 Broker 내부 연동 (#117)
+
+MTS-006·007·008·022는 기존 MTS 투자자 JWT로 인증한다. MTS는 JWT subject를 `X-Mts-User-Id`로 전달하고, Broker 내부의 같은 경로에 `/api/v1/internal/mts` 접두사를 사용한다. 서버 간 요청은 `MTS_BROKER_SERVICE_TOKEN`을 Bearer 토큰으로 사용한다. 토큰은 MTS와 Broker 서버에만 설정한다. Broker가 계좌 소유권과 업무 조건을 검증하고 청약과 증거금 예약을 한 트랜잭션에 적용한다. MTS-006 성공 시 `Location`은 본인 청약 상세를 가리킨다.
+
+MTS-007·022 목록 기본값은 `page=0`과 `size=20`이다. MTS-008은 경로 ID로 조회한다. 배정·납입 전에는 관련 필드가 null이며, 소멸 이력은 소각과 계좌부 대사가 완료된 건만 반환한다.
 
 ### MTS-006 · POST /api/v1/offerings/{id}/subscriptions
 
@@ -1419,9 +1445,9 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 서비스/담당: Blockchain / 팀원 1 · P1 · v1
 - 목적: Owner가 생성·설정한 종목을 검증하고 업무 종목에 연결합니다.
 - 요청: securityId, factorySalt, tokenAddress, contractAddresses, creationTxHash, setupTxHashes[]
-- 응답: registrationId, phase, verifiedBlockHash?
-- 성공 HTTP: 202
-- 처리/요구사항 근거: TREX Factory와 코드·ABI·버전·0 decimals·역할 대조. Owner 수동 배포 결과 수용 · BC-00-04·05
+- 응답(내부 Java): registrationId, operationId, phase, verifiedBlockHash?
+- 성공: Broker 내부 Java 호출로 작업을 접수한다. 분리 배포 시 성공 HTTP는 202다.
+- 처리/요구사항 근거: 정규 확정 블록에서 TREX Factory의 생성 이벤트와 salt, 컨트랙트 코드·ABI·버전·0 decimals·역할을 확인한다. 확인 기준 블록 해시와 배포 코드의 SHA-256을 저장하고 검증에 성공한 컨트랙트를 업무 종목에 연결한다. 확정 대기 및 검증 실패는 SEC-052로 조회한다. Owner 수동 배포 결과 수용 · BC-00-04·05
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
 
 ### BC-003 · POST /api/v1/internal/blockchain/identity-registrations

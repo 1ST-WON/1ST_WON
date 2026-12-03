@@ -4,6 +4,7 @@ import static com.woncoin.broker.blockchain.BlockchainQueryErrorCode.BLOCK_NOT_F
 import static com.woncoin.broker.blockchain.BlockchainQueryErrorCode.CHAIN_MISMATCH;
 import static com.woncoin.broker.blockchain.BlockchainQueryErrorCode.OPERATOR_UNCONFIGURED;
 import static com.woncoin.broker.blockchain.BlockchainQueryErrorCode.RPC_UNAVAILABLE;
+import static com.woncoin.broker.blockchain.ChainRegistrationErrorCode.INVALID_CONTRACT;
 
 import com.woncoin.broker.blockchain.dto.NetworkStatus;
 import com.woncoin.broker.blockchain.dto.NetworkStatus.OperatorFeeStatus;
@@ -135,7 +136,7 @@ class SepoliaRpc {
     }
   }
 
-  private Block block(String method, String selector) {
+  Block block(String method, String selector) {
     JsonNode result = rpc(method, selector, false);
     if (result.isNull()) {
       return null;
@@ -155,7 +156,15 @@ class SepoliaRpc {
     return new BigInteger(hex.substring(2), 16);
   }
 
+  String registrationCall(String address, String calldata, String block) {
+    return rpc(true, "eth_call", Map.of("to", address, "data", calldata), block).stringValue("");
+  }
+
   JsonNode rpc(String method, Object... parameters) {
+    return rpc(false, method, parameters);
+  }
+
+  private JsonNode rpc(boolean registrationCall, String method, Object... parameters) {
     try {
       URI endpoint = URI.create(environment.getProperty("BLOCKCHAIN_RPC_URL", ""));
       if (!"https".equalsIgnoreCase(endpoint.getScheme())
@@ -175,6 +184,18 @@ class SepoliaRpc {
         throw new BusinessException(RPC_UNAVAILABLE);
       }
       JsonNode reply = mapper.readTree(response.body());
+      if (reply != null
+          && registrationCall
+          && "2.0".equals(reply.path("jsonrpc").stringValue(""))
+          && reply.path("id").intValue(-1) == body.id()
+          && (reply.path("error").path("code").intValue(0) == 3
+              || reply
+                  .path("error")
+                  .path("message")
+                  .stringValue("")
+                  .startsWith("execution reverted"))) {
+        throw new BusinessException(INVALID_CONTRACT);
+      }
       if (reply == null
           || !"2.0".equals(reply.path("jsonrpc").stringValue(""))
           || reply.path("id").intValue(-1) != body.id()
@@ -194,5 +215,5 @@ class SepoliaRpc {
 
   private record RpcRequest(String jsonrpc, int id, String method, List<Object> params) {}
 
-  private record Block(BigInteger number, String hash) {}
+  record Block(BigInteger number, String hash) {}
 }

@@ -1,0 +1,147 @@
+package com.woncoin.mts.global.client;
+
+import com.woncoin.common.exception.BusinessException;
+import com.woncoin.common.exception.ErrorCode;
+import com.woncoin.mts.subscription.dto.InvestorActivity.*;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.time.Duration;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+import tools.jackson.databind.ObjectMapper;
+
+@Component
+public class BrokerInvestorClient {
+  private static final String PREFIX = "/api/v1/internal/mts";
+  private final RestClient broker;
+  private final String token;
+
+  public BrokerInvestorClient(
+      @Value("${BROKER_API_URL:http://localhost:8082}") String url,
+      @Value("${MTS_BROKER_SERVICE_TOKEN:}") String token,
+      ObjectMapper mapper) {
+    URI endpoint = URI.create(url);
+    if (!("http".equals(endpoint.getScheme()) || "https".equals(endpoint.getScheme()))
+        || endpoint.getHost() == null
+        || endpoint.getUserInfo() != null
+        || endpoint.getQuery() != null
+        || endpoint.getFragment() != null
+        || !java.util.Set.of("", "/").contains(endpoint.getPath())) {
+      throw new IllegalArgumentException("Invalid Broker API URL");
+    }
+    this.token = token;
+    var factory =
+        new JdkClientHttpRequestFactory(
+            HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(3))
+                .followRedirects(HttpClient.Redirect.NEVER)
+                .build());
+    factory.setReadTimeout(Duration.ofSeconds(5));
+    broker =
+        RestClient.builder()
+            .baseUrl(url)
+            .requestFactory(factory)
+            .defaultStatusHandler(
+                status -> !status.is2xxSuccessful(),
+                (request, response) -> {
+                  HttpStatus status = HttpStatus.resolve(response.getStatusCode().value());
+                  if (status == null
+                      || !status.is4xxClientError()
+                      || status == HttpStatus.UNAUTHORIZED) throw unavailable();
+                  String code;
+                  try {
+                    code = mapper.readTree(response.getBody()).path("code").stringValue("");
+                  } catch (IOException | tools.jackson.core.JacksonException e) {
+                    throw unavailable();
+                  }
+                  if (!code.matches("(COMMON|OFFER)-[0-9]{3}")) throw unavailable();
+                  throw new BusinessException(
+                      new RemoteError(status, code, "Broker가 요청을 처리할 수 없습니다."));
+                })
+            .build();
+  }
+
+  public Applied apply(String actor, String key, UUID offering, Apply data) {
+    return read(() ->
+        authorize(broker.post().uri(PREFIX + "/offerings/{id}/subscriptions", offering), actor)
+            .header("Idempotency-Key", key)
+            .body(data)
+            .retrieve()
+            .body(Applied.class));
+  }
+
+  public Subscription find(String actor, UUID id) {
+    return read(() ->
+        authorize(broker.get().uri(PREFIX + "/subscriptions/{id}", id), actor)
+            .retrieve()
+            .body(Subscription.class));
+  }
+
+  public Page<Subscription> list(String actor, UUID offering, Status status, int page, int size) {
+    return read(() ->
+        authorize(
+                broker
+                    .get()
+                    .uri(builder ->
+                        builder
+                            .path(PREFIX + "/subscriptions")
+                            .queryParamIfPresent("offeringId", Optional.ofNullable(offering))
+                            .queryParamIfPresent("status", Optional.ofNullable(status))
+                            .queryParam("page", page)
+                            .queryParam("size", size)
+                            .build()),
+                actor)
+            .retrieve()
+            .body(new ParameterizedTypeReference<Page<Subscription>>() {}));
+  }
+
+  public Page<Extinguishment> extinguishments(String actor, UUID security, int page, int size) {
+    return read(() ->
+        authorize(
+                broker
+                    .get()
+                    .uri(builder ->
+                        builder
+                            .path(PREFIX + "/rights-extinguishments")
+                            .queryParamIfPresent("securityId", Optional.ofNullable(security))
+                            .queryParam("page", page)
+                            .queryParam("size", size)
+                            .build()),
+                actor)
+            .retrieve()
+            .body(new ParameterizedTypeReference<Page<Extinguishment>>() {}));
+  }
+
+  private <T extends RestClient.RequestHeadersSpec<?>> T authorize(T request, String actor) {
+    request.headers(headers -> headers.setBearerAuth(token)).header("X-Mts-User-Id", actor);
+    return request;
+  }
+
+  private <T> T read(java.util.function.Supplier<T> operation) {
+    if (token.length() < 32) throw unavailable();
+    try {
+      T result = operation.get();
+      if (result == null) throw unavailable();
+      return result;
+    } catch (RestClientException e) {
+      throw unavailable();
+    }
+  }
+
+  private static BusinessException unavailable() {
+    return new BusinessException(
+        new RemoteError(
+            HttpStatus.SERVICE_UNAVAILABLE, "COMMON-009", "Broker 연동 서비스에 연결할 수 없습니다."));
+  }
+
+  private record RemoteError(HttpStatus getStatus, String getCode, String getDetail)
+      implements ErrorCode {}
+}

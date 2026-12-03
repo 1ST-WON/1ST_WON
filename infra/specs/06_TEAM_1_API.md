@@ -164,10 +164,9 @@ BROKER_TRADING_SUPPORT_APPROVALS='{"95000000-0000-4000-8000-000000000023":"DEMO-
 - 서비스/담당: Blockchain / 팀원 1 · P1 · v1
 - 목적: Owner가 생성·설정한 종목을 검증하고 업무 종목에 연결합니다.
 - 요청: securityId, factorySalt, tokenAddress, contractAddresses, creationTxHash, setupTxHashes[]
-- 응답: registrationId, phase, verifiedBlockHash?
-- 성공 HTTP: 202
-
-- 처리/요구사항 근거: TREX Factory와 코드·ABI·버전·0 decimals·역할 대조. Owner 수동 배포 결과 수용 · BC-00-04·05
+- 응답(내부 Java): registrationId, operationId, phase, verifiedBlockHash?
+- 성공: Broker 내부 Java 호출로 작업을 접수한다. 분리 배포 시 성공 HTTP는 202다.
+- 처리/요구사항 근거: 정규 확정 블록에서 TREX Factory의 생성 이벤트와 salt, 컨트랙트 코드·ABI·버전·0 decimals·역할을 확인한다. 확인 기준 블록 해시와 배포 코드의 SHA-256을 저장하고 검증에 성공한 컨트랙트를 업무 종목에 연결한다. 확정 대기 및 검증 실패는 SEC-052로 조회한다. Owner 수동 배포 결과 수용 · BC-00-04·05
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
 
 ### BC-003 · POST /api/v1/internal/blockchain/identity-registrations
@@ -216,11 +215,16 @@ BROKER_TRADING_SUPPORT_APPROVALS='{"95000000-0000-4000-8000-000000000023":"DEMO-
 
 - 서비스/담당: Broker / Broker + 팀원 1 · P1 · v2 추가
 - 목적: Owner 배포 결과 등록
-- 요청: factorySalt, tokenAddress, contractAddresses, creationTxHash, setupTxHashes[]
+- 요청: factorySalt, tokenAddress, contractAddresses, creationTxHash, setupTxHashes[]. Idempotency-Key 헤더 필수.
 - 응답: registrationId, operationId, status
-- 성공 HTTP: 202
-- 처리/요구사항 근거: 팀원1; Owner 키 서버 금지
+- 성공 HTTP: 202. Location은 같은 종목의 SEC-052 경로.
+- 처리/요구사항 근거: Owner 수동 배포 결과를 접수한다. 대표 등록 행과 검증 작업, 검증 원본(`broker.chain_registration_requests`)을 한 트랜잭션으로 저장한 뒤 202를 반환한다. 재시작 후 DB에 저장된 생성·설정 해시로 검증을 이어간다. 검증 결과는 기존 컨트랙트 등록·역할 테이블에 기록한다.
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+- 계약 주소: `contractAddresses`는 `identityRegistry`, `identityRegistryStorage`, `trustedIssuersRegistry`, `claimTopicsRegistry`, `compliance`, `initialIssuance`, `tradeSettlement`, `finalRedemption` 키를 갖는다. 토큰은 `tokenAddress`에 전달한다.
+- 설정 해시: `setupTxHashes`에는 Owner가 제출한 업무 컨트랙트 3개의 직접 생성 거래 해시와, 별도로 제출한 종목 컨트랙트 설정 거래 해시를 담는다. 모든 증빙은 정규 확정 블록에서 확인한다.
+- 검증 설정: Broker에 확인된 공개 `BLOCKCHAIN_TREX_FACTORY_ADDRESS`, `BLOCKCHAIN_OWNER_ADDRESS`, `BLOCKCHAIN_OPERATOR_ADDRESS`를 등록한다. 공개 주소가 준비되기 전에는 접수된 작업을 보존한다. `BLOCKCHAIN_REGISTRATION_POLL_INTERVAL_MS`로 재검증 주기를 설정한다. 검증은 RPC 조회로 수행하며 작업 행 잠금으로 같은 작업의 중복 처리를 막는다.
+- 증빙: TREX Factory의 생성 이벤트와 salt 조회 결과, 사용 중인 T-REX 4.1.3, 공급량 0 및 정수 좌수, 컨트랙트 연결과 역할을 대조한다. 배포 코드의 SHA-256과 확인 기준 블록 해시를 보존한다.
 
 ### SEC-044 · POST /api/v1/securities/{id}/identity-registrations
 
@@ -307,8 +311,8 @@ BROKER_TRADING_SUPPORT_APPROVALS='{"95000000-0000-4000-8000-000000000023":"DEMO-
 - 서비스/담당: Broker / Broker + 팀원 1 · P1 · v2 추가
 - 목적: 컨트랙트 등록 조회
 - 요청: —
-- 응답: registrations[], status
-- 성공 HTTP: 200
+- 응답: operationId, operationStatus, registrations[], status, failureCode?. registrations[]의 각 요소는 registrationId, contractType, contractAddress, status, deploymentTxHash?, verifiedBlockHash?를 반환한다.
+- 성공 HTTP: 200. 해당 종목의 등록 요청이 아직 없으면 404.
 - 처리/요구사항 근거: 팀원1
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
 

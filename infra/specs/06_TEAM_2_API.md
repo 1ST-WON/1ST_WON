@@ -86,6 +86,8 @@ Owner 1명당 Operator 1명이며 Broker 업무 서명에는 단일 Operator 계
 |---|---|---|---|---|---|
 | SEC-058 | GET | /api/v1/electronic-registrations/{id} | 전자등록 결과 | Broker | P1 |
 
+CEO-014~020·025의 Issuer → Broker 인증, 환경변수와 프로젝트 범위 검증은 [공통 API 명세의 Broker 내부 HTTP 인증](02_API_SPEC.md#broker-내부-http-인증)을 따른다.
+
 ### CEO-014 · GET /api/v1/offerings/{id}/allocation-results
 
 - 서비스/담당: Issuer / Issuer · P1 · v1
@@ -142,7 +144,7 @@ Owner 1명당 Operator 1명이며 Broker 업무 서명에는 단일 Operator 계
 - 서비스/담당: Issuer / Issuer · P1 · v1
 - 목적: 발행·이전·소멸에 따른 권리 수량 변경 이력을 집계로 확인합니다.
 - 요청: from?, to?, eventType?
-- 응답: eventType, aggregateQuantity, recordedAt
+- 응답: {items, page, size, totalCount}. 각 항목은 eventType, aggregateQuantity, recordedAt을 반환합니다.
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 권리변동 이력·체결과 이전 확정 구분 · CEO-029·030
 - 오류: 공통 + COMMON 해당 코드 (04 참조)
@@ -196,6 +198,13 @@ Owner 1명당 Operator 1명이며 Broker 업무 서명에는 단일 Operator 계
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 마감·성립 판정·균등 배정 · SEC-014
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+#### Broker 공모·정산 구현 (#122)
+
+- 청약 마감 후 확인된 유효 청약을 배정한다. 모집·납입 미달 시 공모를 취소하고 예약 증거금 전액을 해제한다. 미배정분 환불은 예약 해제이며, 현금 원장에는 실제 납입 차감만 기록한다.
+- 전자등록은 확정 납입 결과만 접수하고 승인 좌수와 납입 좌수를 대조한다.
+- 모의 조달금 지급은 발행 및 계좌부 대사 완료 후 기존 지급 기록에 원화 지급액을 저장한다. SEC-022는 지급 기록의 조회 경로(`GET /api/v1/securities/{id}/funding-payouts/{payoutId}`)를 Location으로 반환한다. 발행 수수료는 시연 계약 기준 2%다.
+- SEC-031은 기준 시각 이전에 저장된 대사 일치 스냅샷과 장부 버전을 고정한다. 시연 투자자 배분율은 40%다. 응답의 `issuerAmount`는 원화 문자열이며, 분배 재원에서 투자자별 절사 후 지급 합계를 뺀 금액이다. 권리자 좌수가 0이면 `ON_HOLD`, 기업 귀속액은 null이다. 전체 투자자 분배액이 0원이면 지급 없이 완료한다.
 
 ### SEC-015 · POST /api/v1/offerings/{id}/allocation-runs
 
