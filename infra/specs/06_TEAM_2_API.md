@@ -84,6 +84,8 @@ Owner 1명당 Operator 1명이며 Broker 업무 서명에는 단일 Operator 계
 |---|---|---|---|---|---|
 | SEC-058 | GET | /api/v1/electronic-registrations/{id} | 전자등록 결과 | Broker | P1 |
 
+CEO-014~020·025의 Issuer → Broker 인증, 환경변수와 프로젝트 범위 검증은 [공통 API 명세의 Broker 내부 HTTP 인증](02_API_SPEC.md#broker-내부-http-인증)을 따른다.
+
 ### CEO-014 · GET /api/v1/offerings/{id}/allocation-results
 
 - 서비스/담당: Issuer / Issuer · P1 · v1
@@ -140,7 +142,7 @@ Owner 1명당 Operator 1명이며 Broker 업무 서명에는 단일 Operator 계
 - 서비스/담당: Issuer / Issuer · P1 · v1
 - 목적: 발행·이전·소멸에 따른 권리 수량 변경 이력을 집계로 확인합니다.
 - 요청: from?, to?, eventType?
-- 응답: eventType, aggregateQuantity, recordedAt
+- 응답: {items, page, size, totalCount}. 각 항목은 eventType, aggregateQuantity, recordedAt을 반환합니다.
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 권리변동 이력·체결과 이전 확정 구분 · CEO-029·030
 - 오류: 공통 + COMMON 해당 코드 (04 참조)

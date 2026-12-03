@@ -211,6 +211,17 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 처리/요구사항 근거: 개인별 데이터 없이 누적 청약 추이 조회 · CEO-021 · 후속
 - 오류: 공통 + OFFER 해당 코드 (04 참조)
 
+### Broker 내부 HTTP 인증
+
+| 호출 서비스 | Broker 내부 경로 | Bearer 토큰 환경변수 | 업무 범위 확인 |
+| --- | --- | --- | --- |
+| MTS | `/api/v1/internal/mts/**` | `MTS_BROKER_SERVICE_TOKEN` | MTS가 투자자 JWT에서 구한 subject를 `X-Mts-User-Id`로 전달한다. Broker는 투자자 본인 계좌 범위에서 청약과 권리 소멸 이력을 처리한다. |
+| Issuer | `GET /api/v1/internal/issuer/**` | `ISSUER_BROKER_SERVICE_TOKEN` | Issuer가 Broker에서 공모·종목의 프로젝트 ID를 확인한 뒤 로그인 사용자의 기업 소속을 검증한다. 검증 후 `X-Issuer-Project-Id`를 전달하고 Broker도 리소스와 프로젝트가 일치하는지 확인한다. |
+
+- 토큰은 각각 최소 32자이며 서로 다른 값을 사용한다. 각 값은 호출 서비스와 Broker에만 같은 값으로 설정한다. 로컬은 루트 `.env`, 배포는 서버 환경변수를 사용한다. `.env.example`에는 변수 이름과 빈 값만 둔다.
+- Issuer는 CEO-014~020·025 집계만 반환한다. 권리 현황의 `asOf`는 대사 완료 스냅샷 시각에 적용한다. 권리 이벤트와 체결의 `from`은 포함하고 `to`는 제외한다. 공개 API에는 투자자 식별정보, 계좌, 지갑 주소를 반환하지 않는다.
+- Issuer의 Broker 연동이 불가능하면 `503 ISSUER-REPORT-001`을 반환한다. 잘못된 서비스 토큰 또는 서로 같은 토큰을 설정하면 Issuer 내부 호출이 거부된다.
+
 ### CEO-014 · GET /api/v1/offerings/{id}/allocation-results
 
 - 서비스/담당: Issuer / Issuer · P1 · v1
@@ -266,7 +277,7 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 서비스/담당: Issuer / Issuer · P1 · v1
 - 목적: 발행·이전·소멸에 따른 권리 수량 변경 이력을 집계로 확인합니다.
 - 요청: from?, to?, eventType?
-- 응답: eventType, aggregateQuantity, recordedAt
+- 응답: {items, page, size, totalCount}. 각 항목은 eventType, aggregateQuantity, recordedAt을 반환합니다.
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 권리변동 이력·체결과 이전 확정 구분 · CEO-029·030
 - 오류: 공통 + COMMON 해당 코드 (04 참조)
