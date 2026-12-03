@@ -253,6 +253,66 @@ class BrokerDomainMigrationTest extends PostgresIntegrationSupport {
         .isEqualTo("100");
   }
 
+  @Test
+  void 배포_검증_입력을_작업과_등록_행에_연결하고_설정_해시를_순서대로_보존한다() throws SQLException {
+    // given
+    String operation =
+        scalar(
+            """
+            WITH registration AS (
+              INSERT INTO broker.contract_registrations
+                (security_id, chain_id, contract_type, contract_address, abi_version)
+              VALUES (%s, 11155111, 'TOKEN', '0x' || repeat('1', 40), '4.1.3')
+              RETURNING id, security_id, chain_id
+            )
+            INSERT INTO broker.chain_operations
+              (security_id, operation_type, business_id, work_key, payload_hash, chain_id)
+            SELECT security_id, 'REGISTRATION', id, '0x' || repeat('2', 64),
+                   '0x' || repeat('3', 64), chain_id FROM registration
+            RETURNING id
+            """
+                .formatted(SECURITY));
+    String insert =
+        """
+        INSERT INTO broker.chain_registration_requests
+          (operation_id, registration_id, factory_salt, token_address, contract_addresses,
+           creation_tx_hash, setup_tx_hashes)
+        SELECT id, business_id, 'test-salt', '0x' || repeat('1', 40),
+               jsonb_build_object('identityRegistry', '0x' || repeat('4', 40)),
+               '0x' || repeat('5', 64), %s
+        FROM broker.chain_operations WHERE id = '%s'
+        """;
+    String setup = "jsonb_build_array('0x' || repeat('6', 64), '0x' || repeat('7', 64))";
+    // when
+    rejects(insert.formatted("'[123]'::jsonb", operation), "23514");
+    rejects(insert.formatted("'[null]'::jsonb", operation), "23514");
+    rejects(insert.formatted("'[\"not-a-hash\"]'::jsonb", operation), "23514");
+    rejects(
+        insert
+            .formatted(setup, operation)
+            .replace(
+                "'identityRegistry', '0x' || repeat('4', 40)",
+                "'identityRegistry', 'invalid-address'"),
+        "23514");
+    sql.executeUpdate(insert.formatted(setup, operation));
+    // then
+    assertThat(
+            scalar(
+                """
+                SELECT concat_ws(',', r.factory_salt, r.creation_tx_hash,
+                    r.setup_tx_hashes ->> 0, r.setup_tx_hashes ->> 1)
+                FROM broker.chain_registration_requests r
+                JOIN broker.chain_operations o ON o.id = r.operation_id
+                JOIN broker.contract_registrations c ON c.id = r.registration_id
+                WHERE o.id = '%s' AND c.id = o.business_id AND c.status = 'PENDING'
+                """
+                    .formatted(operation)))
+        .isEqualTo(
+            "test-salt,0x" + "5".repeat(64) + ",0x" + "6".repeat(64) + ",0x" + "7".repeat(64));
+    rejects(insert.formatted(setup, operation), "23505");
+    rejects("UPDATE broker.chain_registration_requests SET factory_salt = 'other'", "42501");
+  }
+
   private String scalar(String query) throws SQLException {
     try (var rows = sql.executeQuery(query)) {
       assertThat(rows.next()).isTrue();
