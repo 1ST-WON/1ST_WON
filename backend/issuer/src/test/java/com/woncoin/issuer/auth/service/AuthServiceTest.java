@@ -17,6 +17,7 @@ import com.woncoin.common.security.IssuedToken;
 import com.woncoin.common.security.JwtTokenProvider;
 import com.woncoin.issuer.auth.dto.LoginRequest;
 import com.woncoin.issuer.auth.dto.LoginResponse;
+import com.woncoin.issuer.auth.dto.MeResponse;
 import com.woncoin.issuer.auth.dto.RegisterRequest;
 import com.woncoin.issuer.auth.dto.RegisterResponse;
 import com.woncoin.issuer.auth.entity.User;
@@ -211,7 +212,7 @@ class AuthServiceTest {
     assertThat(saved.getValue().getRole()).isEqualTo(UserRole.USER);
     assertThat(saved.getValue().getStatus()).isEqualTo(UserStatus.ACTIVE);
     assertThat(saved.getValue().getPasswordHash()).isEqualTo(HASH);
-    assertThat(response).isEqualTo(new RegisterResponse(1L, LOGIN_ID));
+    assertThat(response).isEqualTo(new RegisterResponse("1", LOGIN_ID));
   }
 
   @Test
@@ -260,6 +261,42 @@ class AuthServiceTest {
 
     // then
     assertThat(thrown).isSameAs(violation);
+  }
+
+  @Test
+  void 내_정보_조회는_DB의_활성_사용자로_문자열_userId와_role_status를_돌려준다() {
+    // given
+    given(userRepository.findById(1L)).willReturn(Optional.of(user(UserStatus.ACTIVE, HASH)));
+
+    // when
+    MeResponse response = authService.me(1L);
+
+    // then
+    assertThat(response).isEqualTo(new MeResponse("1", UserRole.USER, UserStatus.ACTIVE));
+  }
+
+  @Test
+  void 내_정보_조회에서_DB의_사용자가_비활성이면_AUTH_002다() {
+    // given
+    given(userRepository.findById(1L)).willReturn(Optional.of(user(UserStatus.INACTIVE, HASH)));
+
+    // when
+    Throwable thrown = catchThrowable(() -> authService.me(1L));
+
+    // then
+    assertErrorCode(thrown, AuthErrorCode.INACTIVE_ACCOUNT);
+  }
+
+  @Test
+  void 내_정보_조회에서_토큰의_sub에_해당하는_사용자가_없으면_AUTH_004다() {
+    // given
+    given(userRepository.findById(999L)).willReturn(Optional.empty());
+
+    // when
+    Throwable thrown = catchThrowable(() -> authService.me(999L));
+
+    // then
+    assertErrorCode(thrown, AuthErrorCode.INVALID_TOKEN);
   }
 
   private static DataIntegrityViolationException constraintViolation(String constraintName) {
