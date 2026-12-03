@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 
 import com.woncoin.common.exception.BusinessException;
 import com.woncoin.common.exception.CommonErrorCode;
+import com.woncoin.issuer.global.support.StorageIntegrationTestSupport;
 import java.io.ByteArrayInputStream;
 import java.io.FilterInputStream;
 import java.io.InputStream;
@@ -13,22 +14,14 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 import java.util.concurrent.atomic.AtomicReference;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.MinIOContainer;
-import org.testcontainers.containers.Network;
-import org.testcontainers.containers.startupcheck.OneShotStartupCheckStrategy;
-import org.testcontainers.utility.DockerImageName;
-import org.testcontainers.utility.MountableFile;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.core.sync.RequestBody;
@@ -38,46 +31,21 @@ import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 
 // 버킷·앱 계정은 테스트가 만들지 않고 실제 infra/minio/init.sh 실행 결과를 쓴다.
-class S3ObjectStorageIntegrationTest {
+class S3ObjectStorageIntegrationTest extends StorageIntegrationTestSupport {
 
-  // infra/docker-compose.storage.yml의 이미지와 같은 digest다. 바꿀 때 함께 바꾼다.
-  private static final String MINIO_IMAGE =
-      "cgr.dev/chainguard/minio@sha256:0e37bf3b452dbea1f62d0782961a91304e051460f3b87cfd6bc65a5acdd66560";
-  private static final String ROOT_USER = "test-root";
-  private static final String ROOT_PASSWORD = "test-only-root-password";
-  private static final String BUCKET = "issuer-documents";
-  private static final String APP_ACCESS_KEY = "test-issuer-app";
-  private static final String APP_SECRET_KEY = "test-only-issuer-secret";
   private static final String OTHER_BUCKET = "other-bucket";
 
-  private static final Network NETWORK = Network.newNetwork();
-  private static final MinIOContainer MINIO =
-      new MinIOContainer(
-              DockerImageName.parse(MINIO_IMAGE).asCompatibleSubstituteFor("minio/minio"))
-          .withUserName(ROOT_USER)
-          .withPassword(ROOT_PASSWORD)
-          .withNetwork(NETWORK)
-          .withNetworkAliases("minio");
-
   private static final List<String> INIT_LOGS = new ArrayList<>();
-  private static S3Client admin;
 
+  // 지원 클래스가 처음 한 번 실행했으므로 같은 MinIO에 한 번 더 실행해 두 번째 실행도 성공하는지 본다.
   @BeforeAll
   static void initializeWithInitScriptTwice() {
-    MINIO.start();
+    INIT_LOGS.add(FIRST_INIT_LOG);
     INIT_LOGS.add(runInitScript());
-    INIT_LOGS.add(runInitScript());
-    admin = client(ROOT_USER, ROOT_PASSWORD);
-    admin.createBucket(request -> request.bucket(OTHER_BUCKET));
-  }
-
-  @AfterAll
-  static void close() {
-    if (admin != null) {
-      admin.close();
+    if (STORAGE_ADMIN.listBuckets().buckets().stream()
+        .noneMatch(bucket -> bucket.name().equals(OTHER_BUCKET))) {
+      STORAGE_ADMIN.createBucket(request -> request.bucket(OTHER_BUCKET));
     }
-    MINIO.stop();
-    NETWORK.close();
   }
 
   @Test
@@ -105,7 +73,8 @@ class S3ObjectStorageIntegrationTest {
           put(storage, key, content);
           return storage.get(key);
         });
-    String contentType = admin.headObject(request -> request.bucket(BUCKET).key(key)).contentType();
+    String contentType =
+        STORAGE_ADMIN.headObject(request -> request.bucket(BUCKET).key(key)).contentType();
     withAppStorage(storage -> {
       storage.delete(key);
       return null;
@@ -114,7 +83,9 @@ class S3ObjectStorageIntegrationTest {
     // then
     assertThat(read).isEqualTo(content);
     assertThat(contentType).isEqualTo("application/pdf");
-    assertThat(catchThrowable(() -> admin.headObject(request -> request.bucket(BUCKET).key(key))))
+    assertThat(
+            catchThrowable(
+                () -> STORAGE_ADMIN.headObject(request -> request.bucket(BUCKET).key(key))))
         .isInstanceOf(NoSuchKeyException.class);
   }
 
@@ -126,14 +97,14 @@ class S3ObjectStorageIntegrationTest {
     // when
     Throwable thrown =
         withStorage(
-            runner(MINIO.getS3URL(), OTHER_BUCKET, APP_ACCESS_KEY, APP_SECRET_KEY),
+            runner(storageEndpoint(), OTHER_BUCKET, APP_ACCESS_KEY, APP_SECRET_KEY),
             storage -> catchThrowable(() -> put(storage, key, randomBytes(16))));
 
     // then
     assertErrorCode(thrown, CommonErrorCode.INTERNAL_ERROR);
     assertThat(
             catchThrowable(
-                () -> admin.headObject(request -> request.bucket(OTHER_BUCKET).key(key))))
+                () -> STORAGE_ADMIN.headObject(request -> request.bucket(OTHER_BUCKET).key(key))))
         .isInstanceOf(NoSuchKeyException.class);
   }
 
@@ -151,14 +122,14 @@ class S3ObjectStorageIntegrationTest {
     // then
     assertThat(thrown)
         .isInstanceOfSatisfying(S3Exception.class, e -> assertThat(e.statusCode()).isEqualTo(403));
-    assertThat(admin.listBuckets().buckets()).noneMatch(b -> b.name().equals(bucket));
+    assertThat(STORAGE_ADMIN.listBuckets().buckets()).noneMatch(b -> b.name().equals(bucket));
   }
 
   @Test
   void 인증_없이_객체를_GET하면_403이다() throws Exception {
     // given
     String key = "company-documents/private.pdf";
-    admin.putObject(
+    STORAGE_ADMIN.putObject(
         request -> request.bucket(BUCKET).key(key), RequestBody.fromBytes(randomBytes(16)));
 
     // when
@@ -166,7 +137,7 @@ class S3ObjectStorageIntegrationTest {
     try (HttpClient client = HttpClient.newHttpClient()) {
       response =
           client.send(
-              HttpRequest.newBuilder(URI.create(MINIO.getS3URL() + "/" + BUCKET + "/" + key))
+              HttpRequest.newBuilder(URI.create(storageEndpoint() + "/" + BUCKET + "/" + key))
                   .GET()
                   .build(),
               HttpResponse.BodyHandlers.discarding());
@@ -180,7 +151,7 @@ class S3ObjectStorageIntegrationTest {
   void 비밀_키가_틀리면_설정_오류_500_COMMON_999다() {
     // given
     ApplicationContextRunner wrongSecret =
-        runner(MINIO.getS3URL(), BUCKET, APP_ACCESS_KEY, "wrong-secret-value");
+        runner(storageEndpoint(), BUCKET, APP_ACCESS_KEY, "wrong-secret-value");
 
     // when
     Throwable thrown =
@@ -197,7 +168,7 @@ class S3ObjectStorageIntegrationTest {
   void 버킷이_없으면_설정_오류_500_COMMON_999다() {
     // given
     ApplicationContextRunner missingBucket =
-        runner(MINIO.getS3URL(), "missing-bucket", ROOT_USER, ROOT_PASSWORD);
+        runner(storageEndpoint(), "missing-bucket", ROOT_USER, ROOT_PASSWORD);
 
     // when
     Throwable thrown =
@@ -307,28 +278,9 @@ class S3ObjectStorageIntegrationTest {
     assertThat(thrown).isInstanceOf(IllegalArgumentException.class);
   }
 
-  private static String runInitScript() {
-    Path initScript = Path.of(System.getProperty("woncoin.infra.dir"), "minio", "init.sh");
-    try (GenericContainer<?> init =
-        new GenericContainer<>(DockerImageName.parse(MINIO_IMAGE))
-            .withNetwork(NETWORK)
-            .withCopyFileToContainer(MountableFile.forHostPath(initScript), "/init/init.sh")
-            .withCreateContainerCmdModifier(cmd -> cmd.withEntrypoint("/bin/sh", "/init/init.sh"))
-            .withEnv("MINIO_ROOT_USER", ROOT_USER)
-            .withEnv("MINIO_ROOT_PASSWORD", ROOT_PASSWORD)
-            .withEnv("ISSUER_STORAGE_BUCKET", BUCKET)
-            .withEnv("ISSUER_STORAGE_ACCESS_KEY", APP_ACCESS_KEY)
-            .withEnv("ISSUER_STORAGE_SECRET_KEY", APP_SECRET_KEY)
-            .withStartupCheckStrategy(
-                new OneShotStartupCheckStrategy().withTimeout(Duration.ofSeconds(60)))) {
-      init.start();
-      return init.getLogs();
-    }
-  }
-
   private static S3Client client(String accessKey, String secretKey) {
     return S3Client.builder()
-        .endpointOverride(URI.create(MINIO.getS3URL()))
+        .endpointOverride(URI.create(storageEndpoint()))
         .region(Region.US_EAST_1)
         .forcePathStyle(true)
         .credentialsProvider(
@@ -337,7 +289,7 @@ class S3ObjectStorageIntegrationTest {
   }
 
   private static <T> T withAppStorage(StorageAction<T> action) {
-    return withStorage(runner(MINIO.getS3URL(), BUCKET, APP_ACCESS_KEY, APP_SECRET_KEY), action);
+    return withStorage(runner(storageEndpoint(), BUCKET, APP_ACCESS_KEY, APP_SECRET_KEY), action);
   }
 
   private static <T> T withStorage(ApplicationContextRunner runner, StorageAction<T> action) {

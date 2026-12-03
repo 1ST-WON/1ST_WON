@@ -7,6 +7,12 @@ spring:
     username: ${ISSUER_DB_USER:issuer_user}
     password: ${ISSUER_DB_PASSWORD}
 
+  # 증빙 파일 상한은 10MiB다. 요청 전체는 다른 파트와 multipart 경계를 담을 여유만 더 둔다.
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 11MB
+
   jpa:
     hibernate:
       ddl-auto: none
