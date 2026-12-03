@@ -87,6 +87,39 @@ class IdempotencyServiceTest {
     then(jdbc).shouldHaveNoInteractions();
   }
 
+  @ParameterizedTest
+  @MethodSource("invalidKeys")
+  void 키_형식만_먼저_검사해도_같은_COMMON_001이다(String key) {
+    // given
+    String invalidKey = key;
+
+    // when
+    Throwable thrown = catchThrowable(() -> IdempotencyService.requireValidKey(invalidKey));
+
+    // then
+    assertThat(thrown)
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            e -> assertThat(e.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT));
+  }
+
+  @ParameterizedTest
+  @MethodSource("validKeys")
+  void 키가_1자에서_255자면_먼저_검사를_통과한다(String key) {
+    // given
+    String validKey = key;
+
+    // when
+    Throwable thrown = catchThrowable(() -> IdempotencyService.requireValidKey(validKey));
+
+    // then
+    assertThat(thrown).isNull();
+  }
+
+  static Stream<String> validKeys() {
+    return Stream.of("k", " k ", "k".repeat(255));
+  }
+
   static Stream<String> invalidKeys() {
     return Stream.of(null, "", "   ", "k".repeat(256));
   }

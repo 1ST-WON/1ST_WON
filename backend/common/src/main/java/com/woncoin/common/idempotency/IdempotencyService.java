@@ -72,9 +72,7 @@ public class IdempotencyService {
       HttpStatus status,
       Class<T> type,
       Supplier<T> callback) {
-    if (key == null || key.isBlank() || key.length() > MAX_KEY_LENGTH) {
-      throw new BusinessException(INVALID_INPUT);
-    }
+    requireValidKey(key);
     try {
       String hash =
           HexFormat.of()
@@ -117,6 +115,13 @@ public class IdempotencyService {
       return result;
     } catch (NoSuchAlgorithmException | JacksonException exception) {
       throw new BusinessException(INTERNAL_ERROR, exception);
+    }
+  }
+
+  // 업로드처럼 트랜잭션 전에 되돌리기 어려운 일을 하는 요청은 키 형식을 먼저 확인할 수 있게 공개한다.
+  public static void requireValidKey(String key) {
+    if (key == null || key.isBlank() || key.length() > MAX_KEY_LENGTH) {
+      throw new BusinessException(INVALID_INPUT);
     }
   }
 

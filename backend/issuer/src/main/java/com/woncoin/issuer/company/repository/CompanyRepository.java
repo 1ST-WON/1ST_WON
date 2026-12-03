@@ -14,4 +14,11 @@ public interface CompanyRepository extends JpaRepository<Company, UUID> {
   // 상태 확인 뒤 커밋 전에 승인이 취소되지 않도록 공유 잠금으로 읽는다. 자식 행 INSERT의 FK 잠금(KEY SHARE)은 상태 변경을 막지 못한다.
   @Query(value = "SELECT status FROM issuer.companies WHERE id = :id FOR SHARE", nativeQuery = true)
   Optional<String> findStatusByIdForShare(@Param("id") UUID id);
+
+  // 같은 기업의 증빙 버전을 매기는 동안 다른 업로드가 끼어들지 않게 한다. FOR UPDATE가 아니라서 자식 행 INSERT의 FK 잠금(KEY SHARE)과는 겹치지
+  // 않는다.
+  @Query(
+      value = "SELECT id FROM issuer.companies WHERE id = :id FOR NO KEY UPDATE",
+      nativeQuery = true)
+  Optional<UUID> lockByIdForNoKeyUpdate(@Param("id") UUID id);
 }

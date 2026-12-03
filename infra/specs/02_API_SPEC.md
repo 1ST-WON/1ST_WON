@@ -105,11 +105,12 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 
 - 서비스/담당: Issuer / Issuer · P2 · v1
 - 목적: 사업 심사에 사용할 증빙 파일을 올리고 버전을 부여합니다.
-- 요청: file, documentType
-- 응답: documentId, version, uploadedAt
+- 요청: 경로 id(UUID), multipart/form-data 파트 file(파일 1개), documentType(BUSINESS_PLAN·COST_ESTIMATE·CONTRACT·OTHER). Idempotency-Key 헤더 필수(1~255자).
+- 입력 규칙: 파일 정책과 documentType 규칙은 CEO-031과 같다(허용 값만 다르다).
+- 응답: documentId(UUID 문자열), documentType, version(정수), uploadedAt(ISO 8601 UTC)
 - 성공 HTTP: 201
-- 처리/요구사항 근거: 증빙 버전과 저장소 참조 · CEO-007
-- 오류: 공통 + COMMON 해당 코드 (04 참조)
+- 처리/요구사항 근거: 증빙 버전과 저장소 참조 · CEO-007. 사업이 DRAFT·SUPPLEMENT_REQUIRED일 때만 받는다. 처리 순서는 CEO-031과 같다. 사전 확인은 사용자 존재·상태와 소속(사업이 있고 요청자가 그 기업의 멤버)만 본다. 사업 상태는 저장 트랜잭션의 멱등 처리 뒤 새 요청에서만 본다. 이때 사업 행을 FOR NO KEY UPDATE로 잠그면서 상태를 읽는다. 그래서 처음 201 뒤 사업이 제출돼도 같은 키·같은 파일 재요청은 처음 결과(201)를 돌려주고, 상태가 맞지 않는 새 요청은 업로드한 뒤 422이며 올린 파일은 정리한다. version은 같은 사업·같은 documentType마다 0부터 1씩 오른다. object_ref는 project-documents/{uuid}.{pdf|jpg|png}다.
+- 오류: 400 COMMON-001(파일·documentType·멱등 키·id 형식), 401 AUTH-003·004·005, 403 AUTH-002(비활성 계정), 404 COMMON-004(없는 사업·멤버가 아닌 기업의 사업, 본문은 같고 instance만 다름), 409 COMMON-006(같은 멱등 키에 다른 대상·documentType·파일), 415 COMMON-002(multipart가 아닌 요청), 422 COMMON-007(새 요청인데 사업이 DRAFT·SUPPLEMENT_REQUIRED가 아님. 같은 키 재요청은 처음 결과), 500 COMMON-999(저장소 설정 오류 등), 503 COMMON-009(저장소 일시 장애). 오류 코드는 [04_ERROR_CODE](04_ERROR_CODE.md)의 "현재 구현" 표 기준이다.
 
 ### CEO-004 · GET /api/v1/projects
 
@@ -398,11 +399,13 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 
 - 서비스/담당: Issuer / Issuer · P2 · v2 추가
 - 목적: 기업 증빙 등록
-- 요청: file, documentType
-- 응답: documentId, version
+- 요청: 경로 companyId(UUID), multipart/form-data 파트 file(파일 1개), documentType(BUSINESS_REGISTRATION·CORPORATE_REGISTRY·FINANCIAL_STATEMENT·OTHER). Idempotency-Key 헤더 필수(1~255자).
+- 입력 규칙: file·documentType은 multipart 파트에서만 읽고 각각 정확히 1개여야 한다(없거나 두 개 이상이면 400). 같은 이름의 쿼리 파라미터·HTTP 헤더는 무시하므로 documentType을 쿼리로만 보내면 파트가 없어 400이고, 파트와 쿼리에 모두 있으면 파트 값만 쓴다. documentType은 파일이 아닌 파트여야 하고, 대소문자를 구분하며 앞뒤 공백을 지우지 않는다.
+- 파일 정책: 1~10,485,760바이트(10MiB). 형식은 파일 앞부분 시그니처로만 판별한다(PDF `%PDF-`, JPG `FF D8 FF`, PNG `89 50 4E 47 0D 0A 1A 0A`). 확장자·Content-Type·파일명은 보지 않는다. 원본 파일명은 저장하지도 로그에 남기지도 않는다. 파일 내용은 시그니처만 검사하고 구조(PDF·이미지가 올바른지)는 검증하지 않는다. checksum은 SHA-256 소문자 16진수(0x 없음)다. 요청 전체는 11MB까지다.
+- 응답: documentId(UUID 문자열), documentType, version(정수), uploadedAt(ISO 8601 UTC)
 - 성공 HTTP: 201
-- 처리/요구사항 근거: 소속 확인; multipart
-- 오류: 공통 + COMMON 해당 코드 (04 참조)
+- 처리/요구사항 근거: 소속 확인; multipart. 기업 상태와 관계없이 멤버면 받는다. 처리 순서: ① 형식 검사와 checksum 계산 → ② 사전 확인(읽기 전용: 사용자 존재·상태, 소속) → ③ 저장소 업로드(트랜잭션·잠금 밖) → ④ 트랜잭션: 사용자 행 FOR UPDATE·상태 → 소속 → 멱등 처리 → (새 요청만) 기업 행 FOR NO KEY UPDATE → version = 같은 기업·같은 documentType의 최대값 + 1(처음은 0) → 저장 → ⑤ 정리: 업로드가 예외로 끝나면 그 키 삭제를 한 번 시도하고 원래 오류(503/500)를 그대로 응답한다. 저장 트랜잭션이 예외로 끝나거나 멱등 재생이라 올린 파일을 쓰지 않았으면, 새 읽기 트랜잭션으로 그 object_ref를 가리키는 문서 행이 있는지 확인해 없을 때만 삭제한다. 커밋 단계 예외는 실제로 커밋됐을 수 있어서다. 확인 조회가 실패하면 지우지 않는다. 삭제는 최선 노력이라 실패해도 응답은 바뀌지 않고 경고 로그에 키만 남긴다. 커밋 결과가 불명확하면 파일을 보존한다. ①·②에서 거절되면 업로드하지 않는다. 멱등 해시는 대상 ID·documentType·checksum·크기로 만들고 경로는 템플릿으로 기록한다. object_ref는 company-documents/{uuid}.{pdf|jpg|png}다. 거절된 요청은 멱등 기록에 남기지 않는다.
+- 오류: 400 COMMON-001(파일 없음·두 개·빈 파일·10MiB 초과·PDF/JPG/PNG가 아님, documentType 파트 없음·두 개·파일 파트·허용 값 아님, multipart 형식 오류(경계 누락 등), 멱등 키 없음·빈 값·255자 초과, companyId 형식), 401 AUTH-003·004·005, 403 AUTH-002(비활성 계정), 404 COMMON-004(멤버가 아닌 기업·없는 기업, 본문은 같고 instance만 다름), 409 COMMON-006(같은 멱등 키에 다른 대상·documentType·파일), 415 COMMON-002(multipart가 아닌 요청), 500 COMMON-999(저장소 설정 오류 등), 503 COMMON-009(저장소 일시 장애. 같은 키로 다시 보내면 된다). 오류 코드는 [04_ERROR_CODE](04_ERROR_CODE.md)의 "현재 구현" 표 기준이다.
 
 ### CEO-032 · POST /api/v1/projects/{id}/review-supplements
 
