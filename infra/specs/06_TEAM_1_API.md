@@ -268,21 +268,22 @@ BROKER_TRADING_SUPPORT_APPROVALS='{"95000000-0000-4000-8000-000000000023":"DEMO-
 
 - 서비스/담당: Broker / Broker + 팀원 1 · P1 · v2 추가
 - 목적: 모의 투자자 검증
-- 요청: verificationType, outcome, expiresAt?
+- 요청: verificationType, outcome(VERIFIED 또는 REJECTED), expiresAt?(미래 UTC 시각). Idempotency-Key 헤더 필수.
 - 응답: verificationRecordId, status
 - 성공 HTTP: 201
-- 처리/요구사항 근거: 직원; 실제 KYC 아님
+- 처리/요구사항 근거: 활성 Broker 직원이 기존 투자자의 모의 검증 결과를 처리자·처리 시각과 함께 Broker DB에 저장한다.
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
 
 ### SEC-049 · POST /api/v1/accounts/{id}/wallet-bindings
 
 - 서비스/담당: Broker / Broker + 팀원 1 · P1 · v2 추가
 - 목적: 데모 주소 매핑
-- 요청: chainId, walletAddress
+- 요청: chainId(Sepolia 11155111), walletAddress. Idempotency-Key 헤더 필수.
 - 응답: bindingId, status
 - 성공 HTTP: 202
-- 처리/요구사항 근거: 운영자; 키 소재 DB 금지; 주소 소유 검증
-- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+- 처리/요구사항 근거: `BROKER_WALLET_BINDING_OPERATOR_IDS`에 콤마로 지정된 활성 Broker 직원만 호출할 수 있다. 기존 활성 증권계좌에 설정한 암호화 데모 키스토어에서 확인한 주소와 요청 주소가 일치하면, 공개 주소를 소문자로 정규화하여 Broker DB에 저장한다. 계좌별 키스토어 경로와 비밀번호는 `BLOCKCHAIN_DEMO_ACCOUNT_<계좌 UUID를 대문자와 밑줄로 표기>_KEYSTORE_PATH` 및 `_KEYSTORE_PASSWORD`로 주입하며, 키 소재는 DB에 저장하지 않는다.
+- 중복: 같은 체인에서 활성 계좌 매핑 또는 활성 주소 매핑이 이미 존재하면 409. 동일 멱등 요청은 최초 응답을 반환한다.
+- 오류: 공통 + 주소 불일치 422 IDENTITY-005, 키스토어 이용 불가 503 COMMON-009 (04 참조)
 
 ### SEC-050 · GET /api/v1/securities
 
