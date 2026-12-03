@@ -213,6 +213,17 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 처리/요구사항 근거: 개인별 데이터 없이 누적 청약 추이 조회 · CEO-021 · 후속
 - 오류: 공통 + OFFER 해당 코드 (04 참조)
 
+### Broker 내부 HTTP 인증
+
+| 호출 서비스 | Broker 내부 경로 | Bearer 토큰 환경변수 | 업무 범위 확인 |
+| --- | --- | --- | --- |
+| MTS | `/api/v1/internal/mts/**` | `MTS_BROKER_SERVICE_TOKEN` | MTS가 투자자 JWT에서 구한 subject를 `X-Mts-User-Id`로 전달한다. Broker는 투자자 본인 계좌 범위에서 청약과 권리 소멸 이력을 처리한다. |
+| Issuer | `GET /api/v1/internal/issuer/**` | `ISSUER_BROKER_SERVICE_TOKEN` | Issuer가 Broker에서 공모·종목의 프로젝트 ID를 확인한 뒤 로그인 사용자의 기업 소속을 검증한다. 검증 후 `X-Issuer-Project-Id`를 전달하고 Broker도 리소스와 프로젝트가 일치하는지 확인한다. |
+
+- 토큰은 각각 최소 32자이며 서로 다른 값을 사용한다. 각 값은 호출 서비스와 Broker에만 같은 값으로 설정한다. 로컬은 루트 `.env`, 배포는 서버 환경변수를 사용한다. `.env.example`에는 변수 이름과 빈 값만 둔다.
+- Issuer는 CEO-014~020·025 집계만 반환한다. 권리 현황의 `asOf`는 대사 완료 스냅샷 시각에 적용한다. 권리 이벤트와 체결의 `from`은 포함하고 `to`는 제외한다. 공개 API에는 투자자 식별정보, 계좌, 지갑 주소를 반환하지 않는다.
+- Issuer의 Broker 연동이 불가능하면 `503 ISSUER-REPORT-001`을 반환한다. 잘못된 서비스 토큰 또는 서로 같은 토큰을 설정하면 Issuer 내부 호출이 거부된다.
+
 ### CEO-014 · GET /api/v1/offerings/{id}/allocation-results
 
 - 서비스/담당: Issuer / Issuer · P1 · v1
@@ -268,7 +279,7 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 서비스/담당: Issuer / Issuer · P1 · v1
 - 목적: 발행·이전·소멸에 따른 권리 수량 변경 이력을 집계로 확인합니다.
 - 요청: from?, to?, eventType?
-- 응답: eventType, aggregateQuantity, recordedAt
+- 응답: {items, page, size, totalCount}. 각 항목은 eventType, aggregateQuantity, recordedAt을 반환합니다.
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 권리변동 이력·체결과 이전 확정 구분 · CEO-029·030
 - 오류: 공통 + COMMON 해당 코드 (04 참조)
@@ -616,6 +627,13 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 마감·성립 판정·균등 배정 · SEC-014
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+#### Broker 공모·정산 구현 (#122)
+
+- 청약 마감 후 확인된 유효 청약을 배정한다. 모집·납입 미달 시 공모를 취소하고 예약 증거금 전액을 해제한다. 미배정분 환불은 예약 해제이며, 현금 원장에는 실제 납입 차감만 기록한다.
+- 전자등록은 확정 납입 결과만 접수하고 승인 좌수와 납입 좌수를 대조한다.
+- 모의 조달금 지급은 발행 및 계좌부 대사 완료 후 기존 지급 기록에 원화 지급액을 저장한다. SEC-022는 지급 기록의 조회 경로(`GET /api/v1/securities/{id}/funding-payouts/{payoutId}`)를 Location으로 반환한다. 발행 수수료는 시연 계약 기준 2%다.
+- SEC-031은 기준 시각 이전에 저장된 대사 일치 스냅샷과 장부 버전을 고정한다. 시연 투자자 배분율은 40%다. 응답의 `issuerAmount`는 원화 문자열이며, 분배 재원에서 투자자별 절사 후 지급 합계를 뺀 금액이다. 권리자 좌수가 0이면 `ON_HOLD`, 기업 귀속액은 null이다. 전체 투자자 분배액이 0원이면 지급 없이 완료한다.
 
 ### SEC-015 · POST /api/v1/offerings/{id}/allocation-runs
 

@@ -16,6 +16,675 @@
     }
   ],
   "paths": {
+    "/api/v1/offerings/{id}/allocation-results": {
+      "get": {
+        "operationId": "issuerAllocation",
+        "summary": "공모 배정·납입 집계",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "조회 성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "allocatedTotal": {
+                      "type": "string"
+                    },
+                    "validPaidQuantity": {
+                      "type": "string"
+                    },
+                    "failureReason": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "allocatedTotal",
+                    "validPaidQuantity",
+                    "failureReason"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "잘못된 요청"
+          },
+          "401": {
+            "description": "인증 필요"
+          },
+          "403": {
+            "description": "권한 없음"
+          },
+          "404": {
+            "description": "리소스를 찾을 수 없음"
+          },
+          "503": {
+            "description": "Broker 연동 불가"
+          }
+        }
+      }
+    },
+    "/api/v1/securities/{id}/issuance-results": {
+      "get": {
+        "operationId": "issuerIssuance",
+        "summary": "최초 발행 대사 결과",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "조회 성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "issuanceStatus": {
+                      "type": "string"
+                    },
+                    "issuedQuantity": {
+                      "type": "string"
+                    },
+                    "reconciledAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "issuanceStatus",
+                    "issuedQuantity",
+                    "reconciledAt"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "잘못된 요청"
+          },
+          "401": {
+            "description": "인증 필요"
+          },
+          "403": {
+            "description": "권한 없음"
+          },
+          "404": {
+            "description": "리소스를 찾을 수 없음"
+          },
+          "503": {
+            "description": "Broker 연동 불가"
+          }
+        }
+      }
+    },
+    "/api/v1/securities/{id}/funding-settlements": {
+      "get": {
+        "operationId": "issuerFunding",
+        "summary": "조달금 정산 집계",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "조회 성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "raisedAmount": {
+                      "type": "string"
+                    },
+                    "feeAmount": {
+                      "type": "string"
+                    },
+                    "payableAmount": {
+                      "type": "string"
+                    },
+                    "paidAmount": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "raisedAmount",
+                    "feeAmount",
+                    "payableAmount",
+                    "paidAmount",
+                    "status"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "잘못된 요청"
+          },
+          "401": {
+            "description": "인증 필요"
+          },
+          "403": {
+            "description": "권한 없음"
+          },
+          "404": {
+            "description": "리소스를 찾을 수 없음"
+          },
+          "503": {
+            "description": "Broker 연동 불가"
+          }
+        }
+      }
+    },
+    "/api/v1/securities/{id}/overview": {
+      "get": {
+        "operationId": "issuerOverview",
+        "summary": "종목 유통 현황",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "asOf",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "조회 성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "securityId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "lifecycleStatus": {
+                      "type": "string"
+                    },
+                    "outstandingQuantity": {
+                      "type": "string"
+                    },
+                    "holderCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "confirmedAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "securityId",
+                    "lifecycleStatus",
+                    "outstandingQuantity",
+                    "holderCount",
+                    "confirmedAt"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "잘못된 요청"
+          },
+          "401": {
+            "description": "인증 필요"
+          },
+          "403": {
+            "description": "권한 없음"
+          },
+          "404": {
+            "description": "리소스를 찾을 수 없음"
+          },
+          "503": {
+            "description": "Broker 연동 불가"
+          }
+        }
+      }
+    },
+    "/api/v1/securities/{id}/rights-summary": {
+      "get": {
+        "operationId": "issuerRights",
+        "summary": "권리자 집계",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "asOf",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "조회 성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "securityId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "lifecycleStatus": {
+                      "type": "string"
+                    },
+                    "outstandingQuantity": {
+                      "type": "string"
+                    },
+                    "holderCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "confirmedAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "securityId",
+                    "lifecycleStatus",
+                    "outstandingQuantity",
+                    "holderCount",
+                    "confirmedAt"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "잘못된 요청"
+          },
+          "401": {
+            "description": "인증 필요"
+          },
+          "403": {
+            "description": "권한 없음"
+          },
+          "404": {
+            "description": "리소스를 찾을 수 없음"
+          },
+          "503": {
+            "description": "Broker 연동 불가"
+          }
+        }
+      }
+    },
+    "/api/v1/securities/{id}/rights-events": {
+      "get": {
+        "operationId": "issuerEvents",
+        "summary": "권리 변동 이력",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "eventType",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ISSUE",
+                "TRANSFER",
+                "BURN"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "조회 성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "eventType": {
+                            "type": "string",
+                            "enum": [
+                              "ISSUE",
+                              "TRANSFER",
+                              "BURN"
+                            ]
+                          },
+                          "aggregateQuantity": {
+                            "type": "string"
+                          },
+                          "recordedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        },
+                        "required": [
+                          "eventType",
+                          "aggregateQuantity",
+                          "recordedAt"
+                        ]
+                      }
+                    },
+                    "page": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "size": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "totalCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "page",
+                    "size",
+                    "totalCount"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "잘못된 요청"
+          },
+          "401": {
+            "description": "인증 필요"
+          },
+          "403": {
+            "description": "권한 없음"
+          },
+          "404": {
+            "description": "리소스를 찾을 수 없음"
+          },
+          "503": {
+            "description": "Broker 연동 불가"
+          }
+        }
+      }
+    },
+    "/api/v1/securities/{id}/trading-summary": {
+      "get": {
+        "operationId": "issuerTrading",
+        "summary": "체결·확정 이전 집계",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "eventType",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ISSUE",
+                "TRANSFER",
+                "BURN"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "조회 성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "tradeCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "tradedQuantity": {
+                      "type": "string"
+                    },
+                    "confirmedQuantity": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "tradeCount",
+                    "tradedQuantity",
+                    "confirmedQuantity"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "잘못된 요청"
+          },
+          "401": {
+            "description": "인증 필요"
+          },
+          "403": {
+            "description": "권한 없음"
+          },
+          "404": {
+            "description": "리소스를 찾을 수 없음"
+          },
+          "503": {
+            "description": "Broker 연동 불가"
+          }
+        }
+      }
+    },
+    "/api/v1/securities/{id}/closeout": {
+      "get": {
+        "operationId": "issuerCloseout",
+        "summary": "사업 종료 대사 결과",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "조회 성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "outstandingQuantity": {
+                      "type": "string"
+                    },
+                    "extinguishedQuantity": {
+                      "type": "string"
+                    },
+                    "reconciledAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "outstandingQuantity",
+                    "extinguishedQuantity",
+                    "reconciledAt"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "잘못된 요청"
+          },
+          "401": {
+            "description": "인증 필요"
+          },
+          "403": {
+            "description": "권한 없음"
+          },
+          "404": {
+            "description": "리소스를 찾을 수 없음"
+          },
+          "503": {
+            "description": "Broker 연동 불가"
+          }
+        }
+      }
+    },
     "/api/v1/issuer/me/company": {
       "get": {
         "operationId": "getIssuerMeCompany",
