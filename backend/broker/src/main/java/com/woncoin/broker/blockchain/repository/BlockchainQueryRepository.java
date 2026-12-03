@@ -103,15 +103,22 @@ public class BlockchainQueryRepository {
   }
 
   public List<SnapshotHeader> findSnapshotHeaders(UUID securityId, String hash, long blockNumber) {
+    return findSnapshotHeaders(securityId, hash, blockNumber, null);
+  }
+
+  public List<SnapshotHeader> findSnapshotHeaders(
+      UUID securityId, String hash, long blockNumber, Long version) {
     return jdbc.sql(
             """
             SELECT id, ledger_version, total_supply, cumulative_burned FROM broker.ledger_snapshots
             WHERE security_id = :securityId AND block_hash = :hash AND block_number = :blockNumber
+              AND (CAST(:version AS BIGINT) IS NULL OR ledger_version = :version)
             ORDER BY ledger_version DESC, id LIMIT 2
             """)
         .param("securityId", securityId)
         .param("hash", hash)
         .param("blockNumber", blockNumber)
+        .param("version", version, Types.BIGINT)
         .query((row, index) ->
             new SnapshotHeader(
                 row.getObject("id", UUID.class),
