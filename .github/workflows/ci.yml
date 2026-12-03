@@ -47,6 +47,11 @@ jobs:
           cache: gradle
       - run: ./gradlew build --no-daemon
         working-directory: backend
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: jacoco-report
+          path: backend/*/build/reports/jacoco/test/
 
   dockerfile:
     runs-on: ubuntu-latest

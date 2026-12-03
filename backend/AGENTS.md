@@ -55,7 +55,8 @@
 - 실패 응답은 RFC 9457 Problem Details + code. 목록은 { items, page, size, totalCount }.
 - 시간은 Instant, JSON은 ISO 8601 UTC. 주소·해시는 소문자로 저장·비교.
 - _links(HATEOAS)는 상태가 바뀌는 리소스의 단건 응답에만.
-- 컨트롤러·DTO를 바꾸면 openapi.json을 다시 생성해 같은 PR에 넣는다.
+- API 명세 원본은 infra/specs/02_API_SPEC.md다. API를 바꾸면 같은 PR에서 이 문서를 고친다.
+- openapi.json은 손으로 관리한다(springdoc 미도입). 컨트롤러·DTO를 바꾸면 같은 PR에서 openapi.json도 고친다.
 
 ## DB 마이그레이션 (Flyway)
 - 새 파일은 pnpm db:new 로만 만든다(위치 infra/flyway/sql/, 서비스 안에 두지 않는다). 적용된 파일은 절대 수정하지 않는다.
