@@ -18,4 +18,5 @@ dependencies {
     testFixturesApi("org.springframework:spring-jdbc")
     testFixturesApi("org.flywaydb:flyway-core")
     testFixturesApi("org.flywaydb:flyway-database-postgresql")
+    testFixturesApi(libs.archunit)
 }
