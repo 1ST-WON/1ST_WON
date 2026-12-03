@@ -1,0 +1,211 @@
+package com.woncoin.broker.issuerreport.repository;
+
+import com.woncoin.broker.issuerreport.dto.IssuerReports.*;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.Optional;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+@Repository
+@RequiredArgsConstructor
+public class IssuerReportRepository {
+  private static final String OFFERING =
+      """
+      FROM broker.offerings o JOIN broker.issuance_applications a ON a.id=o.application_id
+      JOIN broker.project_reviews p ON p.id=a.review_id
+      """;
+  private static final String SECURITY =
+      OFFERING + " JOIN broker.securities s ON s.offering_id=o.id ";
+  private static final String EVENTS =
+      """
+      WITH grouped AS (
+        SELECT o.id,CASE e.entry_type WHEN 'BUY' THEN 'TRANSFER' ELSE e.entry_type END AS type,
+          abs(sum(e.signed_quantity)) AS units,max(e.posted_at) AS recorded
+        FROM broker.rights_ledger_entries e JOIN broker.chain_operations o ON o.id=e.operation_id
+        WHERE e.security_id=:id AND o.status='COMPLETED' AND e.entry_type IN ('ISSUE','BUY','BURN')
+        GROUP BY o.id,e.entry_type
+      )
+      FROM grouped WHERE (CAST(:kind AS text) IS NULL OR type=:kind)
+        AND (CAST(:start AS timestamptz) IS NULL OR recorded>=:start)
+        AND (CAST(:end AS timestamptz) IS NULL OR recorded<:end)
+      """;
+  private final JdbcClient jdbc;
+
+  public Optional<UUID> offeringProject(UUID id) {
+    return jdbc.sql("SELECT p.external_project_id " + OFFERING + " WHERE o.id=?")
+        .param(id)
+        .query(UUID.class)
+        .optional();
+  }
+
+  public Optional<UUID> securityProject(UUID id) {
+    return jdbc.sql("SELECT p.external_project_id " + SECURITY + " WHERE s.id=?")
+        .param(id)
+        .query(UUID.class)
+        .optional();
+  }
+
+  public Allocation allocation(UUID id) {
+    return jdbc.sql(
+            """
+            SELECT o.status,coalesce(r.allocated_total,0)::text,coalesce(q.valid_paid_quantity,0)::text,
+              CASE WHEN r.status='FAILED' THEN 'SUBSCRIPTION_SHORTFALL'
+                   WHEN q.status='FAILED' THEN 'PAYMENT_SHORTFALL' END
+            FROM broker.offerings o
+            LEFT JOIN LATERAL (SELECT * FROM broker.allocation_runs WHERE offering_id=o.id
+              ORDER BY version DESC,id DESC LIMIT 1) r ON true
+            LEFT JOIN broker.payment_reconciliation_runs q ON q.allocation_run_id=r.id
+            WHERE o.id=?
+            """)
+        .param(id)
+        .query((r, i) ->
+            new Allocation(r.getString(1), r.getString(2), r.getString(3), r.getString(4)))
+        .single();
+  }
+
+  public Issuance issuance(UUID id) {
+    return jdbc.sql(
+            """
+            SELECT CASE WHEN i.status='COMPLETED' THEN 'COMPLETED'
+                        WHEN o.status='RECONCILING' AND f.confirmed THEN 'RECONCILING'
+                        WHEN o.status='ON_HOLD' OR i.status='ON_HOLD' THEN 'ON_HOLD'
+                        WHEN o.status='FAILED' THEN 'FAILED' ELSE coalesce(i.status,'PENDING') END,
+              CASE WHEN f.confirmed OR i.status='COMPLETED' THEN i.approved_total ELSE 0 END::text,
+              i.reconciled_at
+            FROM broker.securities s LEFT JOIN broker.initial_issuances i ON i.security_id=s.id
+            LEFT JOIN broker.chain_operations o ON o.operation_type='ISSUANCE' AND o.business_id=i.id
+            CROSS JOIN LATERAL (SELECT EXISTS (
+              SELECT 1 FROM broker.chain_attempts a JOIN broker.chain_operation_steps t ON t.id=a.step_id
+              WHERE a.operation_id=o.id AND t.step_type='ISSUE' AND a.submission_status='FINALIZED'
+                AND a.receipt_status=1) AS confirmed) f WHERE s.id=?
+            """)
+        .param(id)
+        .query((r, i) -> new Issuance(r.getString(1), r.getString(2), instant(r, 3)))
+        .single();
+  }
+
+  public Funding funding(UUID id) {
+    return jdbc.sql(
+            """
+            SELECT coalesce(f.gross_amount,0)::text,coalesce(f.fee_amount,0)::text,
+              coalesce(f.gross_amount-f.fee_amount,0)::text,coalesce(f.paid_amount,0)::text,coalesce(f.status,'PENDING')
+            FROM broker.securities s LEFT JOIN broker.initial_issuances i ON i.security_id=s.id
+            LEFT JOIN broker.funding_payouts f ON f.issuance_id=i.id WHERE s.id=?
+            """)
+        .param(id)
+        .query((r, i) ->
+            new Funding(
+                r.getString(1), r.getString(2), r.getString(3), r.getString(4), r.getString(5)))
+        .single();
+  }
+
+  public Rights rights(UUID id, Instant asOf) {
+    return jdbc.sql(
+            """
+            SELECT s.lifecycle_status::text,coalesce(snap.total_supply,0)::text,
+              (SELECT count(distinct a.investor_id) FROM broker.snapshot_balances b
+                JOIN broker.securities_accounts a ON a.id=b.account_id
+                WHERE b.snapshot_id=snap.id AND b.ledger_quantity>0),snap.created_at
+            FROM broker.securities s
+            LEFT JOIN LATERAL (SELECT d.id,d.total_supply,d.created_at FROM broker.ledger_snapshots d
+              WHERE d.security_id=s.id AND d.created_at<=:asOf
+                AND NOT EXISTS (SELECT 1 FROM broker.snapshot_balances b WHERE b.snapshot_id=d.id
+                  AND (b.chain_quantity<>b.ledger_quantity OR b.pending_db_delta<>0))
+                AND NOT EXISTS (SELECT 1 FROM broker.reconciliation_cases c WHERE c.snapshot_id=d.id AND c.status<>'RESOLVED')
+                AND d.total_supply=(SELECT coalesce(sum(b.ledger_quantity),0) FROM broker.snapshot_balances b WHERE b.snapshot_id=d.id)
+              ORDER BY d.ledger_version DESC,d.block_number DESC,d.created_at DESC,d.id DESC LIMIT 1) snap ON true
+            WHERE s.id=:id
+            """)
+        .param("id", id)
+        .param("asOf", time(asOf))
+        .query(
+            (r, i) -> new Rights(id, r.getString(1), r.getString(2), r.getLong(3), instant(r, 4)))
+        .single();
+  }
+
+  public Events events(UUID id, Instant from, Instant to, EventType type, int page, int size) {
+    String[] query = EVENTS.split("FROM grouped", 2);
+    String filter = " FROM grouped" + query[1];
+    var items =
+        filter(
+                query[0]
+                    + " SELECT type,units::text,recorded"
+                    + filter
+                    + " ORDER BY recorded DESC,id,type LIMIT :size OFFSET :offset",
+                id,
+                from,
+                to,
+                type)
+            .param("size", size)
+            .param("offset", (long) page * size)
+            .query((r, i) ->
+                new Event(EventType.valueOf(r.getString(1)), r.getString(2), instant(r, 3)))
+            .list();
+    long total =
+        filter(query[0] + " SELECT count(*)" + filter, id, from, to, type)
+            .query(Long.class)
+            .single();
+    return new Events(items, page, size, total);
+  }
+
+  private JdbcClient.StatementSpec filter(
+      String sql, UUID id, Instant from, Instant to, EventType type) {
+    return jdbc.sql(sql)
+        .param("id", id)
+        .param("start", time(from))
+        .param("end", time(to))
+        .param("kind", type == null ? null : type.name());
+  }
+
+  public Trading trading(UUID id, Instant from, Instant to) {
+    return jdbc.sql(
+            """
+            SELECT count(*),coalesce(sum(e.quantity),0)::text,
+              coalesce(sum(e.quantity) FILTER (WHERE EXISTS (
+                SELECT 1 FROM broker.chain_operations o JOIN broker.chain_operation_steps t ON t.operation_id=o.id
+                JOIN broker.chain_attempts a ON a.step_id=t.id
+                WHERE o.security_id=e.security_id AND o.business_id=e.id AND o.operation_type='EXECUTION'
+                  AND t.step_type='TRANSFER' AND a.receipt_status=1 AND a.submission_status='FINALIZED'
+              )),0)::text
+            FROM broker.executions e WHERE e.security_id=:id
+              AND (CAST(:start AS timestamptz) IS NULL OR e.executed_at>=:start)
+              AND (CAST(:end AS timestamptz) IS NULL OR e.executed_at<:end)
+            """)
+        .param("id", id)
+        .param("start", time(from))
+        .param("end", time(to))
+        .query((r, i) -> new Trading(r.getLong(1), r.getString(2), r.getString(3)))
+        .single();
+  }
+
+  public Closeout closeout(UUID id) {
+    return jdbc.sql(
+            """
+            SELECT coalesce(c.status,'PENDING'),
+              coalesce((SELECT sum(p.confirmed_quantity) FROM broker.positions p WHERE p.security_id=s.id),0)::text,
+              coalesce((SELECT -sum(e.signed_quantity) FROM broker.rights_ledger_entries e
+                JOIN broker.chain_operations o ON o.id=e.operation_id AND o.status='COMPLETED'
+                WHERE e.security_id=s.id AND e.entry_type='BURN'),0)::text,c.completed_at
+            FROM broker.securities s LEFT JOIN broker.closeouts c ON c.security_id=s.id WHERE s.id=?
+            """)
+        .param(id)
+        .query(
+            (r, i) -> new Closeout(r.getString(1), r.getString(2), r.getString(3), instant(r, 4)))
+        .single();
+  }
+
+  private static OffsetDateTime time(Instant value) {
+    return value == null ? null : OffsetDateTime.ofInstant(value, ZoneOffset.UTC);
+  }
+
+  private static Instant instant(ResultSet result, int column) throws SQLException {
+    OffsetDateTime value = result.getObject(column, OffsetDateTime.class);
+    return value == null ? null : value.toInstant();
+  }
+}
