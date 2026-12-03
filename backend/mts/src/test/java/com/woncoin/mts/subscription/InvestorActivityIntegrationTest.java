@@ -107,17 +107,27 @@ class InvestorActivityIntegrationTest extends IntegrationTestSupport {
                     headers.getFirst("X-Mts-User-Id"),
                     headers.getFirst("Idempotency-Key"),
                     exchange.getRequestURI().getPath()));
-            exchange.getRequestBody().readAllBytes();
+            var input =
+                new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             boolean cash = exchange.getRequestURI().getPath().endsWith("/cash-balances");
+            boolean order = exchange.getRequestURI().getPath().endsWith("/orders");
+            boolean shortage = order && input.contains("\"quantity\":\"99\"");
             String response =
                 cash
                     ? "{\"availableAmount\":\"7000\",\"withdrawableAmount\":\"7000\",\"reservedAmount\":\"3000\"}"
-                    : "{\"subscriptionId\":\""
-                        + UUID.randomUUID()
-                        + "\",\"status\":\"VALID\",\"quantity\":\"2\",\"requiredMargin\":\"20000\"}";
+                    : shortage
+                        ? "{\"code\":\"TRADE-003\"}"
+                        : order
+                            ? "{\"orderId\":\""
+                                + UUID.randomUUID()
+                                + "\",\"status\":\"OPEN\",\"filledQuantity\":\"0\",\"remainingQuantity\":\"1\",\"version\":0}"
+                            : "{\"subscriptionId\":\""
+                                + UUID.randomUUID()
+                                + "\",\"status\":\"VALID\",\"quantity\":\"2\",\"requiredMargin\":\"20000\"}";
             byte[] body = response.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "application/json");
-            exchange.sendResponseHeaders(cash ? 200 : 201, body.length);
+            exchange.sendResponseHeaders(
+                cash ? 200 : shortage ? 422 : order ? 202 : 201, body.length);
             try (var stream = exchange.getResponseBody()) {
               stream.write(body);
             }
@@ -130,6 +140,32 @@ class InvestorActivityIntegrationTest extends IntegrationTestSupport {
   }
 
   private record Seen(String authorization, String actor, String key, String path) {}
+
+  @Test
+  void 주문은_멱등_키를_전달하고_브로커의_잔고_부족_오류를_유지한다() throws Exception {
+    // given
+    String body =
+        """
+        {"accountId":"%s","securityId":"%s","side":"BUY","quantity":"99","limitPrice":"900"}
+        """
+            .formatted(UUID.randomUUID(), UUID.randomUUID());
+
+    // when
+    var response =
+        mvc.perform(
+            post("/api/v1/orders")
+                .with(jwt().jwt(token -> token.subject("117")))
+                .header("Idempotency-Key", "order-1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body));
+
+    // then
+    response
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.code").value("TRADE-003"));
+    assertThat(CAPTURED.get())
+        .isEqualTo(new Seen("Bearer " + TOKEN, "117", "order-1", "/api/v1/internal/mts/orders"));
+  }
 
   @Test
   void 원화_조회는_요청_헤더가_아닌_JWT의_투자자_ID를_전달한다() throws Exception {

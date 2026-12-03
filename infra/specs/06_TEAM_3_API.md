@@ -189,7 +189,7 @@ Broker 내부 Java 연동 기준이다. 실제 클래스·메서드와 오류 �
 
 - 서비스/담당: Broker / Broker · P1 · v1
 - 목적: 관리 범위의 매수·매도 주문을 상태별로 조회합니다.
-- 요청: securityId?, status?
+- 요청: securityId?, status?, page?, size?
 - 응답: orderId, side, quantity, filledQuantity, reservedQuantity, status
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 주문 접수·거래소 응답 상태 · SEC-022
@@ -199,7 +199,7 @@ Broker 내부 Java 연동 기준이다. 실제 클래스·메서드와 오류 �
 
 - 서비스/담당: Broker / Broker · P1 · v1
 - 목적: 개별 주문의 체결량, 예약량, 현재 상태를 확인합니다.
-- 요청: securityId?, status?
+- 요청: —
 - 응답: orderId, side, quantity, filledQuantity, reservedQuantity, status
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 주문 접수·거래소 응답 상태 · SEC-022
@@ -326,17 +326,17 @@ Broker 내부 Java 연동 기준이다. 실제 클래스·메서드와 오류 �
 - 서비스/담당: MTS / MTS · P1 · v1
 - 목적: 본인 계좌로 매수·매도 주문을 접수합니다.
 - 요청: accountId, securityId, side, quantity, limitPrice
-- 응답: orderId, status, filledQuantity, remainingQuantity, reservedQuantity?, reservedCash?
+- 응답: orderId, status, filledQuantity, remainingQuantity, reservedQuantity?, reservedCash?, version
 - 성공 HTTP: 202
-- 처리/요구사항 근거: 잔고 예약과 모의 거래소 전달 · MTS-014·015
+- 처리/요구사항 근거: 직원 수동 체결 데모에서는 Broker가 주문과 자산 예약을 함께 커밋하면 주문을 OPEN으로 처리합니다. 매수는 지정가 × 좌수에 매수 수수료를 더한 원화, 매도는 주문 좌수를 예약합니다. Idempotency-Key 필수 · MTS-014·015
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
 
 ### MTS-015 · GET /api/v1/orders
 
 - 서비스/담당: MTS / MTS · P1 · v1
 - 목적: 본인의 주문 목록을 조회합니다.
-- 요청: status?
-- 응답: orderId, status, filledQuantity, remainingQuantity, reservedQuantity?, reservedCash?
+- 요청: status?, page?, size?
+- 응답: orderId, status, filledQuantity, remainingQuantity, reservedQuantity?, reservedCash?, version
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 잔고 예약과 모의 거래소 전달 · MTS-014·015
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
@@ -346,7 +346,7 @@ Broker 내부 Java 연동 기준이다. 실제 클래스·메서드와 오류 �
 - 서비스/담당: MTS / MTS · P1 · v1
 - 목적: 개별 주문의 체결량, 미체결량과 예약 상태를 확인합니다.
 - 요청: —
-- 응답: orderId, status, filledQuantity, remainingQuantity, reservedQuantity?, reservedCash?
+- 응답: orderId, status, filledQuantity, remainingQuantity, reservedQuantity?, reservedCash?, version
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 잔고 예약과 모의 거래소 전달 · MTS-014·015
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
@@ -355,10 +355,10 @@ Broker 내부 Java 연동 기준이다. 실제 클래스·메서드와 오류 �
 
 - 서비스/담당: MTS / MTS · P1 · v1
 - 목적: 개별 주문의 미체결 잔량을 취소합니다.
-- 요청: expectedVersion
+- 요청: expectedVersion, Idempotency-Key 헤더
 - 응답: cancellationId, status, canceledQuantity, pendingSettlementQuantity
 - 성공 HTTP: 202
-- 처리/요구사항 근거: 미체결 잔량만 해제 · MTS-015
+- 처리/요구사항 근거: 조회한 version으로 요청합니다. 버전이 다르거나 취소 가능 잔량이 없으면 409입니다. 미체결 잔량과 해당 예약만 해제하고 결제 대기 중인 체결 예약은 유지합니다. 직원 수동 체결 데모에서는 취소와 예약 해제를 한 트랜잭션에서 완료합니다. · MTS-015
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
 
 ### MTS-018 · GET /api/v1/executions

@@ -17,7 +17,6 @@ import com.woncoin.common.exception.BusinessException;
 import com.woncoin.common.exception.ErrorCode;
 import java.math.BigDecimal;
 import java.math.BigInteger;
-import java.math.RoundingMode;
 import java.util.List;
 import java.util.UUID;
 import lombok.Getter;
@@ -30,8 +29,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class ExecutionService implements ReservedExecutions {
-  private static final BigDecimal MAX_WON = new BigDecimal("9999999999999999999");
-
   private final BrokerStaffAccess staff;
   private final BrokerIdempotencyService idempotency;
   private final ExecutionRepository repository;
@@ -119,13 +116,9 @@ public class ExecutionService implements ReservedExecutions {
     }
 
     BigDecimal gross = price.multiply(new BigDecimal(quantity));
-    BigDecimal fee =
-        gross
-            .multiply(BigDecimal.valueOf(security.feeRateBps()))
-            .movePointLeft(4)
-            .setScale(0, RoundingMode.DOWN);
+    BigDecimal fee = TradeAmounts.fee(gross, security.feeRateBps());
     BigDecimal cash = gross.add(fee);
-    if (cash.compareTo(MAX_WON) > 0) {
+    if (cash.compareTo(TradeAmounts.MAX_WON) > 0) {
       throw new BusinessException(Failure.CASH_SHORT);
     }
 

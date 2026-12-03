@@ -16,6 +16,829 @@
     }
   ],
   "paths": {
+    "/api/v1/internal/mts/orders": {
+      "post": {
+        "operationId": "createOrderForMts",
+        "summary": "매수·매도 주문 접수",
+        "x-api-id": "MTS-014",
+        "tags": [
+          "주문"
+        ],
+        "security": [
+          {
+            "mtsBrokerServiceAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Mts-User-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "accountId",
+                  "securityId",
+                  "side",
+                  "quantity",
+                  "limitPrice"
+                ],
+                "properties": {
+                  "accountId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "securityId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "side": {
+                    "type": "string",
+                    "enum": [
+                      "BUY",
+                      "SELL"
+                    ]
+                  },
+                  "quantity": {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]{0,77}$"
+                  },
+                  "limitPrice": {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]{0,18}$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "접수 및 예약 처리 성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "orderId",
+                    "status",
+                    "filledQuantity",
+                    "remainingQuantity",
+                    "reservedQuantity",
+                    "reservedCash",
+                    "version"
+                  ],
+                  "properties": {
+                    "orderId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "RECEIVED",
+                        "ROUTING",
+                        "OPEN",
+                        "PARTIALLY_FILLED",
+                        "FILLED",
+                        "CANCEL_PENDING",
+                        "CANCELLED",
+                        "REJECTED"
+                      ]
+                    },
+                    "filledQuantity": {
+                      "type": "string",
+                      "pattern": "^[0-9]+$"
+                    },
+                    "remainingQuantity": {
+                      "type": "string",
+                      "pattern": "^[0-9]+$"
+                    },
+                    "reservedQuantity": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "reservedCash": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "version": {
+                      "type": "integer",
+                      "format": "int64",
+                      "minimum": 0
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 형식 오류"
+          },
+          "401": {
+            "description": "인증 필요"
+          },
+          "403": {
+            "description": "접근 권한 없음"
+          },
+          "404": {
+            "description": "조회 대상 없음"
+          },
+          "409": {
+            "description": "거래 제한 또는 주문 버전·요청 충돌"
+          },
+          "422": {
+            "description": "가용 자산 부족"
+          }
+        }
+      },
+      "get": {
+        "operationId": "listInvestorOrdersForMts",
+        "summary": "본인 주문 목록 조회",
+        "x-api-id": "MTS-015",
+        "tags": [
+          "주문"
+        ],
+        "security": [
+          {
+            "mtsBrokerServiceAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Mts-User-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "RECEIVED",
+                "ROUTING",
+                "OPEN",
+                "PARTIALLY_FILLED",
+                "FILLED",
+                "CANCEL_PENDING",
+                "CANCELLED",
+                "REJECTED"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "조회 성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items",
+                    "page",
+                    "size",
+                    "totalCount"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "orderId",
+                          "status",
+                          "filledQuantity",
+                          "remainingQuantity",
+                          "reservedQuantity",
+                          "reservedCash",
+                          "version"
+                        ],
+                        "properties": {
+                          "orderId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "RECEIVED",
+                              "ROUTING",
+                              "OPEN",
+                              "PARTIALLY_FILLED",
+                              "FILLED",
+                              "CANCEL_PENDING",
+                              "CANCELLED",
+                              "REJECTED"
+                            ]
+                          },
+                          "filledQuantity": {
+                            "type": "string",
+                            "pattern": "^[0-9]+$"
+                          },
+                          "remainingQuantity": {
+                            "type": "string",
+                            "pattern": "^[0-9]+$"
+                          },
+                          "reservedQuantity": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "reservedCash": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "version": {
+                            "type": "integer",
+                            "format": "int64",
+                            "minimum": 0
+                          }
+                        }
+                      }
+                    },
+                    "page": {
+                      "type": "integer"
+                    },
+                    "size": {
+                      "type": "integer"
+                    },
+                    "totalCount": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 형식 오류"
+          },
+          "401": {
+            "description": "인증 필요"
+          },
+          "403": {
+            "description": "접근 권한 없음"
+          },
+          "404": {
+            "description": "조회 대상 없음"
+          }
+        }
+      }
+    },
+    "/api/v1/internal/mts/orders/{id}": {
+      "get": {
+        "operationId": "getInvestorOrderForMts",
+        "summary": "본인 주문 상세 조회",
+        "x-api-id": "MTS-016",
+        "tags": [
+          "주문"
+        ],
+        "security": [
+          {
+            "mtsBrokerServiceAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Mts-User-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "조회 성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "orderId",
+                    "status",
+                    "filledQuantity",
+                    "remainingQuantity",
+                    "reservedQuantity",
+                    "reservedCash",
+                    "version"
+                  ],
+                  "properties": {
+                    "orderId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "RECEIVED",
+                        "ROUTING",
+                        "OPEN",
+                        "PARTIALLY_FILLED",
+                        "FILLED",
+                        "CANCEL_PENDING",
+                        "CANCELLED",
+                        "REJECTED"
+                      ]
+                    },
+                    "filledQuantity": {
+                      "type": "string",
+                      "pattern": "^[0-9]+$"
+                    },
+                    "remainingQuantity": {
+                      "type": "string",
+                      "pattern": "^[0-9]+$"
+                    },
+                    "reservedQuantity": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "reservedCash": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "version": {
+                      "type": "integer",
+                      "format": "int64",
+                      "minimum": 0
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 형식 오류"
+          },
+          "401": {
+            "description": "인증 필요"
+          },
+          "403": {
+            "description": "접근 권한 없음"
+          },
+          "404": {
+            "description": "조회 대상 없음"
+          }
+        }
+      }
+    },
+    "/api/v1/internal/mts/orders/{id}/cancellations": {
+      "post": {
+        "operationId": "cancelOrderForMts",
+        "summary": "미체결 잔량 취소",
+        "x-api-id": "MTS-017",
+        "tags": [
+          "주문"
+        ],
+        "security": [
+          {
+            "mtsBrokerServiceAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Mts-User-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "expectedVersion"
+                ],
+                "properties": {
+                  "expectedVersion": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "접수 및 예약 처리 성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "cancellationId",
+                    "status",
+                    "canceledQuantity",
+                    "pendingSettlementQuantity"
+                  ],
+                  "properties": {
+                    "cancellationId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "RECEIVED",
+                        "ROUTING",
+                        "OPEN",
+                        "PARTIALLY_FILLED",
+                        "FILLED",
+                        "CANCEL_PENDING",
+                        "CANCELLED",
+                        "REJECTED"
+                      ]
+                    },
+                    "canceledQuantity": {
+                      "type": "string",
+                      "pattern": "^[0-9]+$"
+                    },
+                    "pendingSettlementQuantity": {
+                      "type": "string",
+                      "pattern": "^[0-9]+$"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 형식 오류"
+          },
+          "401": {
+            "description": "인증 필요"
+          },
+          "403": {
+            "description": "접근 권한 없음"
+          },
+          "404": {
+            "description": "조회 대상 없음"
+          },
+          "409": {
+            "description": "거래 제한 또는 주문 버전·요청 충돌"
+          },
+          "422": {
+            "description": "가용 자산 부족"
+          }
+        }
+      }
+    },
+    "/api/v1/orders": {
+      "get": {
+        "operationId": "listStaffOrders",
+        "summary": "증권사 직원 주문 목록 조회",
+        "x-api-id": "SEC-024",
+        "tags": [
+          "주문"
+        ],
+        "parameters": [
+          {
+            "name": "securityId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "RECEIVED",
+                "ROUTING",
+                "OPEN",
+                "PARTIALLY_FILLED",
+                "FILLED",
+                "CANCEL_PENDING",
+                "CANCELLED",
+                "REJECTED"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "조회 성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items",
+                    "page",
+                    "size",
+                    "totalCount"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "orderId",
+                          "side",
+                          "quantity",
+                          "filledQuantity",
+                          "reservedQuantity",
+                          "status"
+                        ],
+                        "properties": {
+                          "orderId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "side": {
+                            "type": "string",
+                            "enum": [
+                              "BUY",
+                              "SELL"
+                            ]
+                          },
+                          "quantity": {
+                            "type": "string",
+                            "pattern": "^[0-9]+$"
+                          },
+                          "filledQuantity": {
+                            "type": "string",
+                            "pattern": "^[0-9]+$"
+                          },
+                          "reservedQuantity": {
+                            "type": "string",
+                            "pattern": "^[0-9]+$"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "RECEIVED",
+                              "ROUTING",
+                              "OPEN",
+                              "PARTIALLY_FILLED",
+                              "FILLED",
+                              "CANCEL_PENDING",
+                              "CANCELLED",
+                              "REJECTED"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "page": {
+                      "type": "integer"
+                    },
+                    "size": {
+                      "type": "integer"
+                    },
+                    "totalCount": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 형식 오류"
+          },
+          "401": {
+            "description": "인증 필요"
+          },
+          "403": {
+            "description": "접근 권한 없음"
+          },
+          "404": {
+            "description": "조회 대상 없음"
+          }
+        }
+      }
+    },
+    "/api/v1/orders/{id}": {
+      "get": {
+        "operationId": "getStaffOrder",
+        "summary": "증권사 직원 주문 상세 조회",
+        "x-api-id": "SEC-025",
+        "tags": [
+          "주문"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "조회 성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "orderId",
+                    "side",
+                    "quantity",
+                    "filledQuantity",
+                    "reservedQuantity",
+                    "status"
+                  ],
+                  "properties": {
+                    "orderId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "side": {
+                      "type": "string",
+                      "enum": [
+                        "BUY",
+                        "SELL"
+                      ]
+                    },
+                    "quantity": {
+                      "type": "string",
+                      "pattern": "^[0-9]+$"
+                    },
+                    "filledQuantity": {
+                      "type": "string",
+                      "pattern": "^[0-9]+$"
+                    },
+                    "reservedQuantity": {
+                      "type": "string",
+                      "pattern": "^[0-9]+$"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "RECEIVED",
+                        "ROUTING",
+                        "OPEN",
+                        "PARTIALLY_FILLED",
+                        "FILLED",
+                        "CANCEL_PENDING",
+                        "CANCELLED",
+                        "REJECTED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 형식 오류"
+          },
+          "401": {
+            "description": "인증 필요"
+          },
+          "403": {
+            "description": "접근 권한 없음"
+          },
+          "404": {
+            "description": "조회 대상 없음"
+          }
+        }
+      }
+    },
     "/api/v1/internal/mts/accounts/{id}/cash-balances": {
       "get": {
         "operationId": "getTradingCashBalanceForMts",

@@ -3,6 +3,7 @@ package com.woncoin.mts.global.client;
 import com.woncoin.common.exception.BusinessException;
 import com.woncoin.common.exception.ErrorCode;
 import com.woncoin.mts.subscription.dto.InvestorActivity.*;
+import com.woncoin.mts.trading.dto.Orders;
 import com.woncoin.mts.trading.dto.TradingRead;
 import java.io.IOException;
 import java.net.URI;
@@ -63,7 +64,7 @@ public class BrokerInvestorClient {
                   } catch (IOException | tools.jackson.core.JacksonException e) {
                     throw unavailable();
                   }
-                  if (!code.matches("(COMMON|OFFER)-[0-9]{3}")) throw unavailable();
+                  if (!code.matches("(COMMON|OFFER|TRADE)-[0-9]{3}")) throw unavailable();
                   throw new BusinessException(
                       new RemoteError(status, code, "Broker가 요청을 처리할 수 없습니다."));
                 })
@@ -184,6 +185,49 @@ public class BrokerInvestorClient {
         authorize(broker.get().uri(PREFIX + "/tradable-securities/{id}", security), actor)
             .retrieve()
             .body(TradingRead.Security.class));
+  }
+
+  public Orders.Order createOrder(String actor, String key, Orders.Create request) {
+    return read(() ->
+        authorize(broker.post().uri(PREFIX + "/orders"), actor)
+            .header("Idempotency-Key", key)
+            .body(request)
+            .retrieve()
+            .body(Orders.Order.class));
+  }
+
+  public TradingRead.Page<Orders.Order> orders(
+      String actor, Orders.Status status, int page, int size) {
+    return read(() ->
+        authorize(
+                broker
+                    .get()
+                    .uri(builder ->
+                        builder
+                            .path(PREFIX + "/orders")
+                            .queryParamIfPresent("status", Optional.ofNullable(status))
+                            .queryParam("page", page)
+                            .queryParam("size", size)
+                            .build()),
+                actor)
+            .retrieve()
+            .body(new ParameterizedTypeReference<TradingRead.Page<Orders.Order>>() {}));
+  }
+
+  public Orders.Order order(String actor, UUID id) {
+    return read(() ->
+        authorize(broker.get().uri(PREFIX + "/orders/{id}", id), actor)
+            .retrieve()
+            .body(Orders.Order.class));
+  }
+
+  public Orders.Cancellation cancelOrder(String actor, String key, UUID id, Orders.Cancel request) {
+    return read(() ->
+        authorize(broker.post().uri(PREFIX + "/orders/{id}/cancellations", id), actor)
+            .header("Idempotency-Key", key)
+            .body(request)
+            .retrieve()
+            .body(Orders.Cancellation.class));
   }
 
   private <T extends RestClient.RequestHeadersSpec<?>> T authorize(T request, String actor) {

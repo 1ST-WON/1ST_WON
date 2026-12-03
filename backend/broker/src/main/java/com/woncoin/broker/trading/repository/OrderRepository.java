@@ -1,0 +1,271 @@
+package com.woncoin.broker.trading.repository;
+
+import com.woncoin.broker.trading.dto.ExecutionApi.Page;
+import com.woncoin.broker.trading.dto.OrderApi.Create;
+import com.woncoin.broker.trading.dto.OrderApi.InvestorOrder;
+import com.woncoin.broker.trading.dto.OrderApi.OrderStatus;
+import com.woncoin.broker.trading.dto.OrderApi.Side;
+import com.woncoin.broker.trading.dto.OrderApi.StaffOrder;
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Types;
+import java.util.Optional;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+@Repository
+@RequiredArgsConstructor
+public class OrderRepository {
+  private static final String FILTER =
+      """
+      FROM broker.trade_orders o
+      JOIN broker.securities_accounts a ON a.id=o.account_id
+      JOIN broker.investors i ON i.id=a.investor_id
+      WHERE (CAST(:actor AS bigint) IS NULL OR (i.mts_user_id=:actor AND i.status='ACTIVE'))
+        AND (CAST(:security AS uuid) IS NULL OR o.security_id=:security)
+        AND (CAST(:status AS text) IS NULL OR o.status=:status)
+      """;
+  private static final String PROJECTION =
+      """
+      SELECT o.*,COALESCE((SELECT SUM(r.reserved_quantity) FROM broker.order_reservations r
+          WHERE r.order_id=o.id AND r.status IN ('RESERVED','PARTIALLY_CONSUMED')),0) AS active_quantity,
+        COALESCE((SELECT SUM(r.reserved_amount) FROM broker.order_reservations r
+          WHERE r.order_id=o.id AND r.status IN ('RESERVED','PARTIALLY_CONSUMED')),0) AS active_cash
+      """;
+  private final JdbcClient jdbc;
+
+  public boolean eligible(long actor, UUID account) {
+    return jdbc.sql(
+            """
+            SELECT 1 FROM broker.securities_accounts a
+            JOIN broker.investors i ON i.id=a.investor_id
+            WHERE a.id=? AND i.mts_user_id=? AND i.status='ACTIVE'
+              AND a.status='ACTIVE' AND a.trading_enabled FOR SHARE OF a,i
+            """)
+        .params(account, actor)
+        .query(Integer.class)
+        .optional()
+        .isPresent();
+  }
+
+  public boolean changeReserved(
+      UUID account, UUID security, boolean cash, BigDecimal signedQuantity) {
+    if (cash) {
+      return jdbc.sql(
+                  """
+                  UPDATE broker.cash_balances SET reserved_amount=reserved_amount+:delta,version=version+1
+                  WHERE account_id=:account AND reserved_amount+:delta BETWEEN 0 AND confirmed_amount
+                  """)
+              .param("delta", signedQuantity)
+              .param("account", account)
+              .update()
+          == 1;
+    }
+    return jdbc.sql(
+                """
+                UPDATE broker.positions SET reserved_quantity=reserved_quantity+:delta
+                WHERE account_id=:account AND security_id=:security
+                  AND reserved_quantity+:delta BETWEEN 0 AND confirmed_quantity
+                """)
+            .param("delta", signedQuantity)
+            .param("account", account)
+            .param("security", security)
+            .update()
+        == 1;
+  }
+
+  public UUID create(
+      Create input, BigInteger quantity, BigDecimal limitPrice, BigDecimal reservation) {
+    UUID order =
+        jdbc.sql(
+                """
+                INSERT INTO broker.trade_orders(account_id,security_id,side,quantity,limit_price,status)
+                VALUES (?,?,?,?,?,'OPEN') RETURNING id
+                """)
+            .params(
+                input.accountId(), input.securityId(), input.side().name(), quantity, limitPrice)
+            .query(UUID.class)
+            .single();
+    boolean cash = input.side() == Side.BUY;
+    jdbc.sql(
+            """
+            INSERT INTO broker.order_reservations(order_id,asset_type,reserved_amount,reserved_quantity)
+            VALUES (?,?,?,?)
+            """)
+        .params(
+            order,
+            cash ? "CASH" : "SECURITY",
+            cash ? reservation : BigDecimal.ZERO,
+            cash ? BigDecimal.ZERO : reservation)
+        .update();
+    return order;
+  }
+
+  public Optional<UUID> ownedSecurity(long actor, UUID id) {
+    return filtered("SELECT o.security_id " + FILTER + " AND o.id=:id", actor, null, null)
+        .param("id", id)
+        .query(UUID.class)
+        .optional();
+  }
+
+  public Optional<LockedOrder> lockOrder(long actor, UUID id) {
+    return filtered(
+            """
+            SELECT o.id,o.security_id,o.account_id,o.side,o.status,o.version,
+                   o.quantity-o.filled_quantity-o.canceled_quantity AS remaining
+            """
+                + FILTER
+                + " AND o.id=:id FOR UPDATE OF o",
+            actor,
+            null,
+            null)
+        .param("id", id)
+        .query((r, i) ->
+            new LockedOrder(
+                r.getObject(1, UUID.class),
+                r.getObject(2, UUID.class),
+                r.getObject(3, UUID.class),
+                Side.valueOf(r.getString(4)),
+                OrderStatus.valueOf(r.getString(5)),
+                r.getLong(6),
+                r.getBigDecimal(7).toBigIntegerExact()))
+        .optional();
+  }
+
+  public void subtractReservation(UUID reservation, boolean cash, BigDecimal amount) {
+    jdbc.sql(
+            """
+            UPDATE broker.order_reservations SET reserved_amount=reserved_amount-:cash,
+              reserved_quantity=reserved_quantity-:quantity,
+              status=CASE WHEN reserved_amount=:cash AND reserved_quantity=:quantity
+                          THEN 'RELEASED' ELSE 'PARTIALLY_CONSUMED' END
+            WHERE id=:id
+            """)
+        .param("cash", cash ? amount : BigDecimal.ZERO)
+        .param("quantity", cash ? BigDecimal.ZERO : amount)
+        .param("id", reservation)
+        .update();
+  }
+
+  public UUID cancel(UUID id, BigInteger remaining) {
+    jdbc.sql(
+            """
+            UPDATE broker.trade_orders SET status='CANCELLED',
+                canceled_quantity=canceled_quantity+?,version=version+1 WHERE id=?
+            """)
+        .params(remaining, id)
+        .update();
+    return jdbc.sql(
+            "INSERT INTO broker.order_cancellations(order_id,canceled_quantity,canceled_at) VALUES (?,?,now()) RETURNING id")
+        .params(id, remaining)
+        .query(UUID.class)
+        .single();
+  }
+
+  public String pendingQuantity(UUID order) {
+    return jdbc.sql(
+            """
+            SELECT COALESCE(SUM(e.quantity),0)::text FROM broker.executions e
+            WHERE (e.buy_order_id=:order OR e.sell_order_id=:order) AND EXISTS (
+                SELECT 1 FROM broker.execution_reservations r WHERE r.execution_id=e.id
+                  AND r.status='RESERVED')
+            """)
+        .param("order", order)
+        .query(String.class)
+        .single();
+  }
+
+  public Optional<InvestorOrder> investorOrder(long actor, UUID id) {
+    return filtered(PROJECTION + FILTER + " AND o.id=:id", actor, null, null)
+        .param("id", id)
+        .query((r, i) -> investor(r))
+        .optional();
+  }
+
+  public Optional<StaffOrder> staffOrder(UUID id) {
+    return filtered(PROJECTION + FILTER + " AND o.id=:id", null, null, null)
+        .param("id", id)
+        .query((r, i) -> staff(r))
+        .optional();
+  }
+
+  public Page<InvestorOrder> investorOrders(long actor, OrderStatus status, int page, int size) {
+    var rows = paged(actor, null, status, page, size).query((r, i) -> investor(r)).list();
+    return new Page<>(rows, page, size, count(actor, null, status));
+  }
+
+  public Page<StaffOrder> staffOrders(UUID security, OrderStatus status, int page, int size) {
+    var rows = paged(null, security, status, page, size).query((r, i) -> staff(r)).list();
+    return new Page<>(rows, page, size, count(null, security, status));
+  }
+
+  private JdbcClient.StatementSpec paged(
+      Long actor, UUID security, OrderStatus status, int page, int size) {
+    return filtered(
+            PROJECTION
+                + FILTER
+                + " ORDER BY o.created_at DESC,o.id DESC LIMIT :size OFFSET :offset",
+            actor,
+            security,
+            status)
+        .param("size", size)
+        .param("offset", (long) page * size);
+  }
+
+  private long count(Long actor, UUID security, OrderStatus status) {
+    return filtered("SELECT count(*) " + FILTER, actor, security, status)
+        .query(Long.class)
+        .single();
+  }
+
+  private JdbcClient.StatementSpec filtered(
+      String sql, Long actor, UUID security, OrderStatus status) {
+    return jdbc.sql(sql)
+        .param("actor", actor, Types.BIGINT)
+        .param("security", security, Types.OTHER)
+        .param("status", status == null ? null : status.name(), Types.VARCHAR);
+  }
+
+  private InvestorOrder investor(ResultSet r) throws SQLException {
+    boolean buy = "BUY".equals(r.getString("side"));
+    var remaining =
+        integer(r, "quantity")
+            .subtract(integer(r, "filled_quantity"))
+            .subtract(integer(r, "canceled_quantity"));
+    return new InvestorOrder(
+        r.getObject("id", UUID.class),
+        OrderStatus.valueOf(r.getString("status")),
+        integer(r, "filled_quantity").toString(),
+        remaining.toString(),
+        buy ? null : integer(r, "active_quantity").toString(),
+        buy ? integer(r, "active_cash").toString() : null,
+        r.getLong("version"));
+  }
+
+  private StaffOrder staff(ResultSet r) throws SQLException {
+    return new StaffOrder(
+        r.getObject("id", UUID.class),
+        Side.valueOf(r.getString("side")),
+        integer(r, "quantity").toString(),
+        integer(r, "filled_quantity").toString(),
+        integer(r, "active_quantity").toString(),
+        OrderStatus.valueOf(r.getString("status")));
+  }
+
+  private BigInteger integer(ResultSet row, String field) throws SQLException {
+    return row.getBigDecimal(field).toBigIntegerExact();
+  }
+
+  public record LockedOrder(
+      UUID id,
+      UUID securityId,
+      UUID accountId,
+      Side side,
+      OrderStatus status,
+      long version,
+      BigInteger remaining) {}
+}
