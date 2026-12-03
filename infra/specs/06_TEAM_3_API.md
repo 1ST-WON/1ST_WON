@@ -14,6 +14,34 @@ Owner 1명당 Operator 1명이며 Broker 업무 서명에는 단일 Operator 계
 
 팀원 3 백엔드 연동 개발 명세 v2
 
+## 이슈 1 팀 간 연동 합의
+
+Broker 내부 Java 연동 기준이다. 실제 클래스·메서드와 오류 타입은 각 담당 모듈에 맞춰 연결한다.
+
+### 팀원 1 조회 계약
+
+| 조회 | 입력 | 반환 및 검증 기준 |
+|---|---|---|
+| 종목의 검증된 컨트랙트 | `securityId`, `chainId` | Token·Settlement 주소, 등록 상태, 등록 ID나 버전이 있으면 함께 반환한다. 미등록과 검증 중을 구분한다. 기존 `SEC-052`와 등록 데이터를 공유한다. |
+| 계좌의 활성 데모 주소 | `accountId`, `chainId` | `bindingId`와 주소를 반환하고 활성 매핑 없음과 계좌 거래 상태를 확인할 수 있게 한다. 기존 `SEC-049`의 매핑을 사용한다. 팀원 3은 접수 시 사용한 매핑을 저장하고 제출 직전에 다시 읽는다. 매핑이 바뀌면 작업을 보류한다. |
+| 지정 블록의 자격·거래 제한 | `securityId`, `accountId`, 선택 `blockHash` | 기존 `BC-004`의 `verified`, `addressFrozen`, `frozenQuantity`, `paused`와 실제 사용한 `blockHash`, 검사한 주소 또는 `bindingId`를 반환한다. 블록 미지정 시 선택 기준을 공유하고, 미등록·자격 미충족·RPC 실패를 구분한다. 매도·매수 계좌는 같은 블록으로 확인한다. |
+
+### 팀원 2 공통 전송과 대사
+
+- 팀원 3은 검증된 업무 식별자, 서명 역할, 호출 대상과 인자를 공통 전송에 넘겨 `operationId`를 받는다. `BC-006`의 서명자는 매도자 데모 계정이고, `BC-007`의 서명자는 Broker Operator다. 첫 1:1 검증에서 allowance가 부족하면 해당 주문에 필요한 좌수만 승인한다.
+- 팀원 2는 체인·서명 주소별로 전송 순서와 nonce를 관리하고, 서명한 `txHash`와 nonce를 제출 전에 저장한다. 팀원 3은 `BC-001/010/011`을 재사용하고, 결과 불명은 기존 시도로 추적한다. 이전 작업의 전송 차례가 오면 워커가 서명 직전에 팀원 3의 검증을 호출한다.
+- 최초 발행·소각의 증빙은 팀원 2가, 이전의 `TradeSettled`·`Transfer` 증빙은 팀원 3이 검증한다. 발행·이전·소각은 공통 계좌부 반영 경로와 스냅샷을 사용한다. 대사에는 `snapshotId`, `blockHash`, `ledgerVersion`을 고정한다. 대응 장부 버전이 확보되기 전에는 대기하고, 이전이 확정된 뒤 DB 반영만 실패하면 같은 증빙으로 DB 반영을 재처리한다.
+- 최초 발행과 계좌부 대사가 끝나면 거래 개시 단계로 넘긴다. 종료에서는 미결 체결·장부 미반영·대사 차이·미완료 지급을 정리한 뒤 일반 이전을 정지하고 소각 기준 스냅샷을 고정한다. 공통 계좌부 반영의 담당 및 트랜잭션 경계는 연동 시 확정한다.
+
+## 이슈 2 종료 경계 제안
+
+`SEC-026`과 `SEC-034`에 적용할 검토안이다. 모의 거래소가 최종 체결을 확인해 주는 방식과 함께 팀원 2와 확정한다.
+
+1. 종료 시작과 신규 체결 접수는 같은 종목 행을 잠근다. 거래 상태 확인과 체결·양쪽 예약 저장은 한 트랜잭션에서 수행한다. 같은 `tradeId`와 같은 내용의 재요청은 종료 이후에도 기존 결과를 반환한다.
+2. 종료 시작 시 신규 주문을 닫는다. 기존 주문은 거래소 취소 결과와 최종 체결 목록 또는 마지막 체결 순번으로 접수 범위를 확인한다. 확인된 기존 체결은 늦게 도착해도 검증·접수하고, 목록 밖의 신규 체결은 거절한다. 최종 체결과 전달 완료를 확인할 수 있는지가 미정이며, 확인 전에는 일반 이전 정지를 보류한다.
+3. 정리 단계에서는 접수·예약된 체결의 `BC-007` 처리를 허용하고 서명 직전 검증을 적용한다. 미결 체결·결제·대사를 정리한 뒤 일반 이전 정지 작업을 등록한다. 정지 등록 이후 새 `settle` 서명을 차단하며 기존 시도 조회와 DB 복구를 계속할 수 있다.
+4. 체결을 넘기기 전에 매도 주문에서 체결 좌수, 매수 주문에서 체결 단가 × 좌수와 매수 수수료를 충당할 원화를 각각 `execution_reservations`에 배정한다. 이미 다른 체결에 배정된 몫과 해제된 예약은 가용량에서 제외한다. 주문 취소는 미체결 잔량을 해제하고, 접수된 체결의 예약은 결제나 해당 체결의 정리 절차에서 처리한다.
+
 ## 구현 순서 및 입력/출력
 
 1. 공통 이벤트 디코딩·대사·재처리 모듈. 동일 이벤트 1회 처리, 계좌부 양쪽 기재 분리. finalized 블록과 장부 버전으로 검증.
@@ -180,11 +208,11 @@ Owner 1명당 Operator 1명이며 Broker 업무 서명에는 단일 Operator 계
 ### SEC-026 · POST /api/v1/executions
 
 - 서비스/담당: Broker / Broker + 팀원 3 · P1 · v1
-- 목적: 모의 거래소 체결을 접수해 주문 검증과 결제를 시작합니다.
+- 목적: 증권사 직원이 웹에서 모의 체결을 입력하고 주문과 결제용 예약을 검증합니다.
 - 요청: tradeId, securityId, buyOrderId, sellOrderId, quantity, price, executedAt
 - 응답: tradeId, status, chainStatus, cashStatus, ledgerStatus, txHash?
 - 성공 HTTP: 202
-- 처리/요구사항 근거: 모의 거래소만 접수. 체결 식별자 중복 차단 · SEC-022~024
+- 처리/요구사항 근거: 활성 Broker STAFF만 접수. 같은 tradeId와 본문은 기존 결과를 반환하고 다른 본문은 409를 반환합니다. 체결과 양쪽 예약을 함께 저장합니다.
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
 
 ### SEC-027 · GET /api/v1/executions/{tradeId}
@@ -194,14 +222,14 @@ Owner 1명당 Operator 1명이며 Broker 업무 서명에는 단일 Operator 계
 - 요청: —
 - 응답: tradeId, status, chainStatus, cashStatus, ledgerStatus, txHash?
 - 성공 HTTP: 200
-- 처리/요구사항 근거: 모의 거래소만 접수. 체결 식별자 중복 차단 · SEC-022~024
+- 처리/요구사항 근거: 활성 Broker STAFF가 저장된 체결 상태를 조회합니다.
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
 
 ### SEC-028 · GET /api/v1/securities/{id}/positions
 
 - 서비스/담당: Broker / Broker + 팀원 3 · P1 · v1
 - 목적: 종목별 계좌의 확정 보유 좌수와 예약 좌수를 조회합니다.
-- 요청: accountId?, eventType?, from?, to?
+- 요청: accountId?, page?, size?
 - 응답: accountId, confirmedQuantity, reservedQuantity
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 종목·권리자·권리 변경 상세 · SEC-025
@@ -211,7 +239,7 @@ Owner 1명당 Operator 1명이며 Broker 업무 서명에는 단일 Operator 계
 
 - 서비스/담당: Broker / Broker + 팀원 3 · P1 · v1
 - 목적: 종목의 발행·이전·소멸에 따른 계좌별 권리 변경 이력을 조회합니다.
-- 요청: accountId?, eventType?, from?, to?
+- 요청: accountId?, eventType?(ISSUE, BUY, SELL, BURN), from?(포함), to?(미포함), page?, size?
 - 응답: eventId, signedQuantityDelta, txHash, recordedAt
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 종목·권리자·권리 변경 상세 · SEC-025

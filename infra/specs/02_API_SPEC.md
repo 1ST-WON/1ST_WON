@@ -728,11 +728,11 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 ### SEC-026 · POST /api/v1/executions
 
 - 서비스/담당: Broker / Broker + 팀원 3 · P1 · v1
-- 목적: 모의 거래소 체결을 접수해 주문 검증과 결제를 시작합니다.
+- 목적: 증권사 직원이 웹에서 모의 체결을 입력하고 주문과 결제용 예약을 검증합니다.
 - 요청: tradeId, securityId, buyOrderId, sellOrderId, quantity, price, executedAt
 - 응답: tradeId, status, chainStatus, cashStatus, ledgerStatus, txHash?
 - 성공 HTTP: 202
-- 처리/요구사항 근거: 모의 거래소만 접수. 체결 식별자 중복 차단 · SEC-022~024
+- 처리/요구사항 근거: 활성 Broker STAFF만 접수. 같은 tradeId와 본문은 기존 결과를 반환하고 다른 본문은 409를 반환합니다. 체결과 양쪽 예약을 함께 저장합니다.
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
 
 ### SEC-027 · GET /api/v1/executions/{tradeId}
@@ -742,14 +742,14 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 요청: —
 - 응답: tradeId, status, chainStatus, cashStatus, ledgerStatus, txHash?
 - 성공 HTTP: 200
-- 처리/요구사항 근거: 모의 거래소만 접수. 체결 식별자 중복 차단 · SEC-022~024
+- 처리/요구사항 근거: 활성 Broker STAFF가 저장된 체결 상태를 조회합니다.
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
 
 ### SEC-028 · GET /api/v1/securities/{id}/positions
 
 - 서비스/담당: Broker / Broker + 팀원 3 · P1 · v1
 - 목적: 종목별 계좌의 확정 보유 좌수와 예약 좌수를 조회합니다.
-- 요청: accountId?, eventType?, from?, to?
+- 요청: accountId?, page?, size?
 - 응답: accountId, confirmedQuantity, reservedQuantity
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 종목·권리자·권리 변경 상세 · SEC-025
@@ -759,7 +759,7 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 
 - 서비스/담당: Broker / Broker + 팀원 3 · P1 · v1
 - 목적: 종목의 발행·이전·소멸에 따른 계좌별 권리 변경 이력을 조회합니다.
-- 요청: accountId?, eventType?, from?, to?
+- 요청: accountId?, eventType?(ISSUE, BUY, SELL, BURN), from?(포함), to?(미포함), page?, size?
 - 응답: eventId, signedQuantityDelta, txHash, recordedAt
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 종목·권리자·권리 변경 상세 · SEC-025
