@@ -23,6 +23,9 @@ public class IssuerSecurityPolicyConfig {
                 .matcher(HttpMethod.POST, "/api/v1/issuer/auth/login"),
             PathPatternRequestMatcher.withDefaults()
                 .matcher(HttpMethod.POST, "/api/v1/issuer/auth/register")),
-        "/api/v1/issuer/**");
+        "/api/v1/issuer/**",
+        List.of(
+            PathPatternRequestMatcher.withDefaults()
+                .matcher(HttpMethod.POST, "/api/v1/companies")));
   }
 }
