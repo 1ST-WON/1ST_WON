@@ -28,7 +28,16 @@ public class SettlementSnapshotRepository {
       long version,
       List<Balance> balances,
       Outcome outcome) {
-    UUID securityId = transfer.securityId();
+    return save(transfer.operationId(), transfer.securityId(), chain, version, balances, outcome);
+  }
+
+  public UUID save(
+      UUID operationId,
+      UUID securityId,
+      ChainBalances chain,
+      long version,
+      List<Balance> balances,
+      Outcome outcome) {
     jdbc.sql("SELECT 1 FROM broker.securities WHERE id = :securityId FOR UPDATE")
         .param("securityId", securityId)
         .query(Integer.class)
@@ -39,7 +48,7 @@ public class SettlementSnapshotRepository {
             SELECT 1 FROM broker.chain_operations
             WHERE id = :operationId AND security_id = :securityId
             """)
-        .param("operationId", transfer.operationId())
+        .param("operationId", operationId)
         .param("securityId", securityId)
         .query(Integer.class)
         .optional()
@@ -74,7 +83,7 @@ public class SettlementSnapshotRepository {
     }
 
     if (outcome != Outcome.MATCHED) {
-      saveCase(transfer.operationId(), snapshotId, outcome);
+      saveCase(operationId, snapshotId, outcome);
     }
     return snapshotId;
   }
