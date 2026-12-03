@@ -375,11 +375,11 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 
 - 서비스/담당: Issuer / Issuer · P2 · v2 추가
 - 목적: 기업 등록
-- 요청: businessNumber, name
-- 응답: companyId, status
+- 요청: businessNumber(숫자 10자리, 하이픈 불가, 체크섬 검증 없음), name(공백이 아닌 1~100자). Idempotency-Key 헤더 필수(1~255자).
+- 응답: companyId(UUID 문자열), status
 - 성공 HTTP: 201
-- 처리/요구사항 근거: 가입 후 기업 등록; PENDING; 소속 생성
-- 오류: 공통 + COMMON 해당 코드 (04 참조)
+- 처리/요구사항 근거: 가입 후 기업 등록; PENDING; 등록자를 OWNER로 소속 생성. 사용자당 소속 기업 최대 3개(기업 상태와 무관). 거절된 요청은 멱등 기록에 남기지 않는다.
+- 오류: 400 COMMON-001(입력값·멱등 키), 401 AUTH-003·004·005, 403 AUTH-002(비활성 계정), 409 COMPANY-001(사업자등록번호 중복)·COMPANY-002(기업 수 상한)·COMMON-006(같은 멱등 키에 다른 본문)
 
 ### CEO-031 · POST /api/v1/companies/{companyId}/documents
 
