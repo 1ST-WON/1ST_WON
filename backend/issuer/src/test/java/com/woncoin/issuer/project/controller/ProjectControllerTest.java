@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.never;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -17,10 +18,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.woncoin.issuer.global.security.SecurityTestConfig;
 import com.woncoin.issuer.global.security.TestTokens;
 import com.woncoin.issuer.project.dto.CreateProjectRequest;
+import com.woncoin.issuer.project.dto.ProjectDetailResponse;
+import com.woncoin.issuer.project.dto.ProjectListResponse;
 import com.woncoin.issuer.project.dto.ProjectRegistrationResponse;
+import com.woncoin.issuer.project.dto.ProjectSearchCondition;
+import com.woncoin.issuer.project.dto.ProjectSummaryResponse;
 import com.woncoin.issuer.project.entity.ProjectStatus;
 import com.woncoin.issuer.project.service.ProjectService;
 import java.time.Duration;
+import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -38,6 +44,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 @WebMvcTest(controllers = ProjectController.class, properties = "jwt.secret=" + TestTokens.SECRET)
 @Import(SecurityTestConfig.class)
@@ -246,6 +253,266 @@ class ProjectControllerTest {
     // then
     expectProblem(result, 401, "AUTH-004");
     then(projectService).should(never()).register(anyLong(), anyString(), any());
+  }
+
+  @Test
+  void 목록_조회_파라미터가_없으면_page_0_size_20_status_없음으로_서비스를_부른다() throws Exception {
+    // given
+    given(projectService.list(eq(1L), any()))
+        .willReturn(new ProjectListResponse(List.of(), 0, 20, 0));
+
+    // when
+    ResultActions result = authorized(get(URL));
+
+    // then
+    result
+        .andExpect(status().isOk())
+        .andExpect(
+            content()
+                .json(
+                    "{\"items\":[],\"page\":0,\"size\":20,\"totalCount\":0}",
+                    JsonCompareMode.STRICT));
+    expectCondition(null, 0, 20);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"1", "100"})
+  void 목록_조회_size_경계값은_통과한다(String size) throws Exception {
+    // given
+    given(projectService.list(eq(1L), any()))
+        .willReturn(new ProjectListResponse(List.of(), 0, 1, 0));
+
+    // when
+    ResultActions result = authorized(get(URL).param("size", size));
+
+    // then
+    result.andExpect(status().isOk());
+    expectCondition(null, 0, Integer.parseInt(size));
+  }
+
+  @Test
+  void 목록_조회_status는_ProjectStatus로_서비스에_넘긴다() throws Exception {
+    // given
+    given(projectService.list(eq(1L), any()))
+        .willReturn(new ProjectListResponse(List.of(), 1, 5, 0));
+
+    // when
+    ResultActions result =
+        authorized(get(URL).param("status", "APPROVED").param("page", "1").param("size", "5"));
+
+    // then
+    result.andExpect(status().isOk());
+    expectCondition(ProjectStatus.APPROVED, 1, 5);
+  }
+
+  @Test
+  void 목록_항목의_없는_offeringId와_securityId는_null로_내려간다() throws Exception {
+    // given
+    given(projectService.list(eq(1L), any()))
+        .willReturn(
+            new ProjectListResponse(
+                List.of(
+                    new ProjectSummaryResponse(
+                        PROJECT_ID, "WattON Biz", ProjectStatus.DRAFT, null, null)),
+                0,
+                20,
+                1));
+
+    // when
+    ResultActions result = authorized(get(URL));
+
+    // then
+    result
+        .andExpect(status().isOk())
+        .andExpect(
+            content()
+                .json(
+                    "{\"items\":[{\"projectId\":\""
+                        + PROJECT_ID
+                        + "\",\"name\":\"WattON Biz\",\"status\":\"DRAFT\""
+                        + ",\"offeringId\":null,\"securityId\":null}]"
+                        + ",\"page\":0,\"size\":20,\"totalCount\":1}",
+                    JsonCompareMode.STRICT));
+  }
+
+  @ParameterizedTest
+  @MethodSource("invalidListParams")
+  void 목록_조회_파라미터가_규칙에_맞지_않으면_400_COMMON_001이고_서비스를_부르지_않는다(String name, String value)
+      throws Exception {
+    // given
+    MockHttpServletRequestBuilder request = get(URL).param(name, value);
+
+    // when
+    ResultActions result = authorized(request);
+
+    // then
+    expectProblem(result, 400, "COMMON-001");
+    then(projectService).should(never()).list(anyLong(), any());
+  }
+
+  static Stream<Arguments> invalidListParams() {
+    return Stream.of(
+        Arguments.of("page", "-1"),
+        Arguments.of("page", "abc"),
+        Arguments.of("size", "0"),
+        Arguments.of("size", "101"),
+        Arguments.of("size", "abc"),
+        Arguments.of("status", "FOO"),
+        Arguments.of("status", "draft"),
+        Arguments.of("status", " DRAFT"),
+        Arguments.of("status", "DRAFT "),
+        Arguments.of("status", " "),
+        Arguments.of("page", " 1"),
+        Arguments.of("page", "1 "),
+        Arguments.of("page", "+1"),
+        Arguments.of("size", " 1"),
+        Arguments.of("size", "1 "));
+  }
+
+  @Test
+  void 목록_조회_page와_size의_곱이_int_범위를_넘으면_400_COMMON_001이고_서비스를_부르지_않는다() throws Exception {
+    // given
+    MockHttpServletRequestBuilder request =
+        get(URL).param("page", "2147483647").param("size", "100");
+
+    // when
+    ResultActions result = authorized(request);
+
+    // then
+    expectProblem(result, 400, "COMMON-001");
+    then(projectService).should(never()).list(anyLong(), any());
+  }
+
+  @Test
+  void 상세_조회는_추가_필드와_문자열_businessCost와_null_연결_ID를_돌려준다() throws Exception {
+    // given
+    given(projectService.detail(1L, UUID.fromString(PROJECT_ID)))
+        .willReturn(
+            new ProjectDetailResponse(
+                PROJECT_ID,
+                COMPANY_ID,
+                "WattON Biz",
+                "요약",
+                "외주 생산",
+                "9999999999999999999",
+                ProjectStatus.DRAFT,
+                null,
+                null));
+
+    // when
+    ResultActions result = authorized(get(URL + "/" + PROJECT_ID));
+
+    // then
+    result
+        .andExpect(status().isOk())
+        .andExpect(
+            content()
+                .json(
+                    "{\"projectId\":\""
+                        + PROJECT_ID
+                        + "\",\"companyId\":\""
+                        + COMPANY_ID
+                        + "\",\"name\":\"WattON Biz\",\"summary\":\"요약\""
+                        + ",\"fundingPurpose\":\"외주 생산\",\"businessCost\":\"9999999999999999999\""
+                        + ",\"status\":\"DRAFT\",\"offeringId\":null,\"securityId\":null}",
+                    JsonCompareMode.STRICT));
+  }
+
+  @Test
+  void 상세_조회_id가_UUID가_아니면_400_COMMON_001이고_서비스를_부르지_않는다() throws Exception {
+    // given
+    String url = URL + "/not-a-uuid";
+
+    // when
+    ResultActions result = authorized(get(url));
+
+    // then
+    expectProblem(result, 400, "COMMON-001");
+    then(projectService).should(never()).detail(anyLong(), any());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {URL, URL + "/" + PROJECT_ID})
+  void 조회에_토큰이_없으면_401_AUTH_003이고_서비스를_부르지_않는다(String url) throws Exception {
+    // given
+    MockHttpServletRequestBuilder request = get(url);
+
+    // when
+    ResultActions result = mockMvc.perform(request);
+
+    // then
+    expectProblem(result, 401, "AUTH-003")
+        .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"));
+    then(projectService).should(never()).list(anyLong(), any());
+    then(projectService).should(never()).detail(anyLong(), any());
+  }
+
+  @Test
+  void 목록_조건을_헤더로만_보내면_무시하고_기본값과_필터_없음으로_부른다() throws Exception {
+    // given
+    given(projectService.list(eq(1L), any()))
+        .willReturn(new ProjectListResponse(List.of(), 0, 20, 0));
+
+    // when
+    ResultActions result =
+        authorized(get(URL).header("page", "1").header("size", "5").header("status", "APPROVED"));
+
+    // then
+    result.andExpect(status().isOk());
+    expectCondition(null, 0, 20);
+  }
+
+  @Test
+  void 목록_조건이_빈_값이면_지정하지_않은_것과_같다() throws Exception {
+    // given
+    given(projectService.list(eq(1L), any()))
+        .willReturn(new ProjectListResponse(List.of(), 0, 20, 0));
+
+    // when
+    ResultActions result =
+        authorized(get(URL).param("page", "").param("size", "").param("status", ""));
+
+    // then
+    result.andExpect(status().isOk());
+    expectCondition(null, 0, 20);
+  }
+
+  @ParameterizedTest
+  @MethodSource("duplicatedListParams")
+  void 목록_조건이_같은_이름으로_두_번_오면_400_COMMON_001이고_서비스를_부르지_않는다(String name, String first, String second)
+      throws Exception {
+    // given
+    MockHttpServletRequestBuilder request = get(URL).param(name, first, second);
+
+    // when
+    ResultActions result = authorized(request);
+
+    // then
+    expectProblem(result, 400, "COMMON-001");
+    then(projectService).should(never()).list(anyLong(), any());
+  }
+
+  static Stream<Arguments> duplicatedListParams() {
+    return Stream.of(
+        Arguments.of("status", "APPROVED", "FOO"),
+        Arguments.of("status", "APPROVED", "APPROVED"),
+        Arguments.of("page", "0", "1"),
+        Arguments.of("size", "5", "7"),
+        Arguments.of("size", "", ""));
+  }
+
+  private void expectCondition(ProjectStatus status, int page, int size) {
+    ArgumentCaptor<ProjectSearchCondition> captor =
+        ArgumentCaptor.forClass(ProjectSearchCondition.class);
+    then(projectService).should().list(eq(1L), captor.capture());
+    assertThat(captor.getValue().statusFilter()).isEqualTo(status);
+    assertThat(captor.getValue().pageNumber()).isEqualTo(page);
+    assertThat(captor.getValue().pageSize()).isEqualTo(size);
+  }
+
+  private ResultActions authorized(MockHttpServletRequestBuilder request) throws Exception {
+    return mockMvc.perform(
+        request.header(HttpHeaders.AUTHORIZATION, "Bearer " + TestTokens.valid()));
   }
 
   private ResultActions register(String body, String authorization) throws Exception {
