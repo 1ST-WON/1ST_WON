@@ -40,6 +40,22 @@ class BrokerDomainMigrationTest extends PostgresIntegrationSupport {
   }
 
   @Test
+  void 신규_스냅샷은_생성시각을_기록하고_커서는_양수_체인만_허용한다() throws SQLException {
+    String snapshot =
+        "INSERT INTO broker.ledger_snapshots (security_id,block_hash,block_number,ledger_version,total_supply";
+    String values = ") VALUES (" + SECURITY + ",'0x'||repeat('a',64),0,0,0";
+    assertThat(scalar(snapshot + values + ") RETURNING created_at IS NOT NULL")).isEqualTo("t");
+    rejects(snapshot + ",created_at" + values + ",NULL)", "23514");
+
+    String cursor =
+        "INSERT INTO broker.chain_poll_cursors (stream,last_processed_block,block_hash,chain_id)"
+            + " VALUES ('snapshot-test',0,'0x'||repeat('a',64),";
+    rejects(cursor + "0)", "23514");
+    rejects(cursor + "-1)", "23514");
+    assertThat(sql.executeUpdate(cursor + "11155111)")).isEqualTo(1);
+  }
+
+  @Test
   void 확정_잔고_범위와_uint256_최댓값을_검증한다() throws SQLException {
     // given
     String insert =
