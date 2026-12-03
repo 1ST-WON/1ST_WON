@@ -63,6 +63,7 @@
 - git 명령(switch, commit, push)은 사람이 일반 터미널에서 한다.
 - 설치: pnpm install (저장소 루트, 커밋 검사 도구 포함)
 - 로컬 DB: pnpm infra:up / pnpm infra:down, 스키마 적용 pnpm db:migrate (루트 .env 필요)
+- 로컬 파일 저장소(MinIO, 필요할 때만): pnpm storage:up / pnpm storage:down (.env의 MINIO_*·ISSUER_STORAGE_* 필요)
 - 프런트: pnpm fe:dev / pnpm fe:lint / pnpm fe:typecheck / pnpm fe:build
 - 백엔드: pnpm be:issuer:run / be:broker:run / be:mts:run, pnpm be:build / be:test / be:lint
 - 컨트랙트: pnpm ct:compile / ct:test / ct:lint. Sepolia 연결 확인 pnpm ct:rpc

@@ -2,6 +2,13 @@
     implementation(project(":common"))
     implementation("org.springframework.boot:spring-boot-starter-security")
     implementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
+    implementation(platform(libs.aws.sdk.bom))
+    // HTTP 클라이언트는 url-connection-client 하나만 쓴다. s3가 기본으로 끌어오는 Apache·Netty 클라이언트는 뺀다.
+    implementation(libs.aws.sdk.s3) {
+        exclude(group = "software.amazon.awssdk", module = "apache-client")
+        exclude(group = "software.amazon.awssdk", module = "netty-nio-client")
+    }
+    implementation(libs.aws.sdk.url.connection.client)
 
     testImplementation(testFixtures(project(":common")))
     testImplementation("org.springframework.boot:spring-boot-starter-security-test")
@@ -9,6 +16,7 @@
     testImplementation("org.springframework.boot:spring-boot-testcontainers")
     testImplementation("org.testcontainers:testcontainers-junit-jupiter")
     testImplementation("org.testcontainers:testcontainers-postgresql")
+    testImplementation("org.testcontainers:testcontainers-minio")
     testImplementation("org.flywaydb:flyway-core")
     testImplementation("org.flywaydb:flyway-database-postgresql")
 }
@@ -21,4 +29,5 @@ tasks.named<Test>("test") {
     systemProperty("woncoin.infra.dir", infraDir.path)
     inputs.dir(infraDir.resolve("flyway")).withPropertyName("flywayFiles").withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir(infraDir.resolve("postgres/init")).withPropertyName("postgresInitFiles").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(infraDir.resolve("minio")).withPropertyName("minioInitFiles").withPathSensitivity(PathSensitivity.RELATIVE)
 }

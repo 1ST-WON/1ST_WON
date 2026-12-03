@@ -16,5 +16,18 @@ spring:
 jwt:
   secret: ${JWT_SECRET}
 
+# 로컬 기본값은 infra/docker-compose.yml의 MinIO다. 배포에서는 endpoint와 키를 비워 AWS 기본값을 쓴다.
+storage:
+  endpoint: ${ISSUER_STORAGE_ENDPOINT:http://localhost:9000}
+  region: ${ISSUER_STORAGE_REGION:us-east-1}
+  bucket: ${ISSUER_STORAGE_BUCKET:issuer-documents}
+  access-key: ${ISSUER_STORAGE_ACCESS_KEY:}
+  secret-key: ${ISSUER_STORAGE_SECRET_KEY:}
+  path-style-access: ${ISSUER_STORAGE_PATH_STYLE_ACCESS:true}
+  # 시도 하나는 10MB 업로드가 느린 망에서도 끝날 만큼, 전체는 재시도 2회를 포함해 요청 스레드를 오래 잡지 않을 만큼 둔다.
+  connect-timeout: ${ISSUER_STORAGE_CONNECT_TIMEOUT:2s}
+  api-call-attempt-timeout: ${ISSUER_STORAGE_API_CALL_ATTEMPT_TIMEOUT:10s}
+  api-call-timeout: ${ISSUER_STORAGE_API_CALL_TIMEOUT:25s}
+
 server:
   port: ${ISSUER_PORT:8081}
