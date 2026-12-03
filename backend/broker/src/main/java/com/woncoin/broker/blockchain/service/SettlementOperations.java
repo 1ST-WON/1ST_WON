@@ -43,6 +43,43 @@ public class SettlementOperations {
         .orElse(Outcome.WAITING);
   }
 
+  public Optional<ConfirmedTransfer> confirmedTransfer(String tradeId) {
+    return operations
+        .findByTradeId(tradeId)
+        .flatMap(pending ->
+            operations
+                .findSettlementAttempt(pending.operationId())
+                .filter(attempt ->
+                    attempt.submissionStatus() == TransactionAttempt.SubmissionStatus.FINALIZED)
+                .filter(attempt -> pending.operationId().equals(attempt.operationId()))
+                .flatMap(attempt -> {
+                  var events = operations.findDecodedEvents(attempt);
+                  if (verifyFinalized(pending, attempt, events) != Outcome.VERIFIED) {
+                    return Optional.empty();
+                  }
+                  return events.stream()
+                      .filter(
+                          event -> event.type() == SettlementEvidenceVerifier.EventType.TRANSFER)
+                      .filter(event ->
+                          pending
+                              .expected()
+                              .tokenAddress()
+                              .equalsIgnoreCase(event.emitterAddress()))
+                      .filter(event ->
+                          attempt.txHash().equalsIgnoreCase(event.txHash())
+                              && attempt.blockHash().equalsIgnoreCase(event.blockHash()))
+                      .filter(event -> event.logIndex() >= 0)
+                      .findFirst()
+                      .map(event ->
+                          new ConfirmedTransfer(
+                              pending.operationId(),
+                              attempt.txHash(),
+                              attempt.blockHash(),
+                              event.logIndex(),
+                              pending.expected().quantity()));
+                }));
+  }
+
   private Outcome checkAttempt(PendingSettlement pending, TransactionAttempt attempt) {
     if (!pending.operationId().equals(attempt.operationId())) {
       return Outcome.EVIDENCE_MISMATCH;
@@ -51,12 +88,13 @@ public class SettlementOperations {
       case UNKNOWN -> Outcome.CHECK_EXISTING_ATTEMPT;
       case REVERTED -> Outcome.REVERTED;
       case REJECTED -> Outcome.REJECTED;
-      case FINALIZED -> verifyFinalized(pending, attempt);
+      case FINALIZED -> verifyFinalized(pending, attempt, operations.findDecodedEvents(attempt));
       default -> Outcome.WAITING;
     };
   }
 
-  private Outcome verifyFinalized(PendingSettlement pending, TransactionAttempt attempt) {
+  private Outcome verifyFinalized(
+      PendingSettlement pending, TransactionAttempt attempt, List<DecodedEvent> events) {
     var expected = pending.expected();
     if (!expected.operatorAddress().equalsIgnoreCase(attempt.signerAddress())) {
       return Outcome.EVIDENCE_MISMATCH;
@@ -71,7 +109,7 @@ public class SettlementOperations {
             expected.seller().address(),
             expected.buyer().address(),
             expected.quantity());
-    return verifier.matches(evidence, attempt, operations.findDecodedEvents(attempt))
+    return verifier.matches(evidence, attempt, events)
         ? Outcome.VERIFIED
         : Outcome.EVIDENCE_MISMATCH;
   }
@@ -84,6 +122,9 @@ public class SettlementOperations {
     EVIDENCE_MISMATCH,
     VERIFIED
   }
+
+  public record ConfirmedTransfer(
+      UUID operationId, String txHash, String blockHash, int logIndex, BigInteger quantity) {}
 
   public record ReservedExecution(
       UUID executionId,

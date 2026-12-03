@@ -20,6 +20,7 @@ class TransferApprovalOperationsTest {
   private final ApprovalOrder order =
       new ApprovalOrder(
           UUID.randomUUID(),
+          UUID.randomUUID(),
           11_155_111,
           new Binding(UUID.randomUUID(), "seller"),
           "token",

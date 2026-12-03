@@ -1,5 +1,6 @@
 package com.woncoin.broker.blockchain.service;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import java.math.BigInteger;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -69,7 +70,7 @@ public class SettlementSigningGuard {
       String settlementAddress,
       Binding seller,
       Binding buyer,
-      BigInteger quantity) {}
+      @JsonFormat(shape = JsonFormat.Shape.STRING) BigInteger quantity) {}
 
   public record CurrentState(
       String tokenAddress,

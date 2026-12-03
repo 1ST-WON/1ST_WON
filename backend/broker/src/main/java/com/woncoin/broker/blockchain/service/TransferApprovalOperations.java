@@ -76,6 +76,7 @@ public class TransferApprovalOperations {
 
   public record ApprovalOrder(
       UUID sellOrderId,
+      UUID securityId,
       long chainId,
       Binding seller,
       String tokenAddress,

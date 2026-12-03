@@ -748,11 +748,13 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 ### SEC-026 · POST /api/v1/executions
 
 - 서비스/담당: Broker / Broker + 팀원 3 · P1 · v1
-- 목적: 모의 거래소 체결을 접수해 주문 검증과 결제를 시작합니다.
+- 목적: 증권사 직원이 웹에서 모의 체결을 입력하고 주문과 결제용 예약을 검증합니다.
 - 요청: tradeId, securityId, buyOrderId, sellOrderId, quantity, price, executedAt
 - 응답: tradeId, status, chainStatus, cashStatus, ledgerStatus, txHash?
 - 성공 HTTP: 202
-- 처리/요구사항 근거: 모의 거래소만 접수. 체결 식별자 중복 차단 · SEC-022~024
+- 처리/요구사항 근거: 활성 Broker STAFF만 접수. 같은 tradeId와 본문은 기존 결과를 반환하고 다른 본문은 409를 반환합니다. 체결과 양쪽 예약을 함께 저장합니다.
+- 후속 처리: 워커가 예약된 체결을 BC-007에 전달합니다. 확정 이벤트와 해당 블록의 온체인 잔고를 확인하고, 같은 장부 기준에서 설명되는 차이만 원화·양쪽 계좌·예약에 함께 반영합니다. 거래 종료 후 신규 체결 요청은 거래 상태 검증에서 거절하며 기존 체결 재요청은 같은 결과를 조회할 수 있습니다.
+- 종료 경계: 종료 후 최초 접수는 `executedAt`이 종료 전이라도 `409 (TRADE-004)`를 반환합니다. 종료 전에 접수된 체결의 예약은 결제 또는 해당 체결의 정리까지 유지합니다. [이슈 2 종료 경계](06_TEAM_3_API.md#이슈-2-종료-경계)
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
 
 ### SEC-027 · GET /api/v1/executions/{tradeId}
@@ -762,14 +764,14 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 요청: —
 - 응답: tradeId, status, chainStatus, cashStatus, ledgerStatus, txHash?
 - 성공 HTTP: 200
-- 처리/요구사항 근거: 모의 거래소만 접수. 체결 식별자 중복 차단 · SEC-022~024
+- 처리/요구사항 근거: 활성 Broker STAFF가 저장된 체결 상태를 조회합니다.
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
 
 ### SEC-028 · GET /api/v1/securities/{id}/positions
 
 - 서비스/담당: Broker / Broker + 팀원 3 · P1 · v1
 - 목적: 종목별 계좌의 확정 보유 좌수와 예약 좌수를 조회합니다.
-- 요청: accountId?, eventType?, from?, to?
+- 요청: accountId?, page?, size?
 - 응답: accountId, confirmedQuantity, reservedQuantity
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 종목·권리자·권리 변경 상세 · SEC-025
@@ -779,7 +781,7 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 
 - 서비스/담당: Broker / Broker + 팀원 3 · P1 · v1
 - 목적: 종목의 발행·이전·소멸에 따른 계좌별 권리 변경 이력을 조회합니다.
-- 요청: accountId?, eventType?, from?, to?
+- 요청: accountId?, eventType?(ISSUE, BUY, SELL, BURN), from?(포함), to?(미포함), page?, size?
 - 응답: eventId, signedQuantityDelta, txHash, recordedAt
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 종목·권리자·권리 변경 상세 · SEC-025
@@ -859,8 +861,8 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 
 - 서비스/담당: Broker / Broker + 팀원 3 · P1 · v1
 - 목적: 원장 실패, 장부 불일치와 복구 대기 사례를 조회합니다.
-- 요청: status?, txHash?
-- 응답: caseId, status, mismatchDetails, operationId, action
+- 요청: status?, txHash?, page?, size?
+- 응답: caseId, status, mismatchDetails, operationId, action(최근 조치, 없으면 null)
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 수동 재처리·감사 이력, 원장 성공 시 DB만 복구 · SEC-031
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
@@ -868,11 +870,11 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 ### SEC-038 · POST /api/v1/reconciliation-cases/{id}/retries
 
 - 서비스/담당: Broker / Broker + 팀원 3 · P1 · v1
-- 목적: 장부 불일치나 미확정 처리에 대해 수동 재처리를
-- 요청: 합니다. 요청 reason
+- 목적: 확정된 체결 이전의 DB 반영 실패 사례를 수동 재처리합니다.
+- 요청: Idempotency-Key 헤더, reason(공백 불가, 최대 1,000자)
 - 응답: caseId, status, mismatchDetails, operationId, action
 - 성공 HTTP: 202
-- 처리/요구사항 근거: 수동 재처리·감사 이력, 원장 성공 시 DB만 복구 · SEC-031
+- 처리/요구사항 근거: 활성 Broker STAFF가 확정된 체결 이전의 DB 반영 실패(BC-007)만 접수합니다. 같은 사례의 대기 요청은 재사용합니다. 요청자·사유를 기록하고 기존 확정 증빙으로 원화·증권·예약을 한 트랜잭션에서 반영합니다. 대사가 일치하면 RESOLVED, 증빙이나 예약이 맞지 않으면 ON_HOLD입니다. 결과 불명(BC-005)은 기존 체인 작업에서 조회하며, 잔고 불일치(BC-008)는 조사 대상으로 유지합니다. · SEC-031
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
 
 ### SEC-039 · POST /api/v1/auth/login
@@ -1498,6 +1500,7 @@ MTS-007·022 목록 기본값은 `page=0`과 `size=20`이다. MTS-008은 경로 
 - 성공 HTTP: 202
 - 처리/요구사항 근거: 검증·예약된 체결에서 주소와 수량 도출 → Operator settle → transferFrom · BC-02-16·20·24
 - Broker 내부 처리: 체결별로 기존 작업과 `workKey`를 재사용합니다. 전송 차례가 오면 서명 직전에 컨트랙트, 주소 매핑, 자격·거래 제한, 위임 한도를 재확인합니다. 같은 확정 거래의 `TradeSettled`와 `Transfer`를 체결 정보와 대조하며, 제출 결과가 불명확하면 기존 시도를 조회합니다.
+- 공통 전송 연동: `BC-006`은 투자자 서명과 매도자 매핑 ID를, `BC-007`은 Operator 서명과 접수 시 확정한 이전 정보를 공통 전송 작업에 전달합니다. 이전 상태 조회가 연결되기 전에는 이전 거래의 서명을 대기하고, 재검증에서 조건이 바뀌면 작업을 보류합니다.
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
 
 ### BC-008 · POST /api/v1/internal/blockchain/pause-operations

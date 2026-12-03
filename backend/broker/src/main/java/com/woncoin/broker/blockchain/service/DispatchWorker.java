@@ -23,6 +23,7 @@ public class DispatchWorker {
   private final ObjectMapper mapper;
   private final DispatchSigner signer;
   private final SepoliaRpc rpc;
+  private final SettlementDispatchPreflight settlementPreflight;
 
   private record Job(
       UUID outbox,
@@ -55,7 +56,7 @@ public class DispatchWorker {
               ORDER BY sequence LIMIT 1) s ON true
             LEFT JOIN LATERAL (SELECT * FROM broker.chain_attempts WHERE step_id=s.id ORDER BY signed_at DESC LIMIT 1) a ON true
             LEFT JOIN broker.chain_dispatch_envelopes e ON e.attempt_id=a.id
-            WHERE b.event_type='CHAIN_DISPATCH' AND b.status='PENDING' AND s.status<>'FAILED'
+            WHERE b.event_type='CHAIN_DISPATCH' AND b.status='PENDING' AND s.status NOT IN ('FAILED','ON_HOLD')
             ORDER BY b.created_at,b.id
             """,
             (r, i) ->
@@ -90,6 +91,11 @@ public class DispatchWorker {
       signer.verify(j.request(), call);
       String sender = signer.sender(call);
       if (busy(sender)) return;
+      var decision = settlementPreflight.evaluate(j.request(), call, sender);
+      if (decision != SettlementSigningGuard.Decision.ALLOW) {
+        holdSettlement(j, decision);
+        return;
+      }
       var signed = signer.sign(call, sender);
       db.executeWithoutResult(tx -> {
         jdbc.queryForList("SELECT pg_advisory_xact_lock(hashtextextended(?,11155111))", sender);
@@ -128,6 +134,24 @@ public class DispatchWorker {
     }
   }
 
+  private void holdSettlement(Job job, SettlementSigningGuard.Decision decision) {
+    String failure =
+        switch (decision) {
+          case INSUFFICIENT_ALLOWANCE -> "TRADE-005";
+          case TRADING_RESTRICTED -> "TRADE-004";
+          default -> "COMMON-007";
+        };
+    db.executeWithoutResult(tx -> {
+      if (jdbc.update(
+              "UPDATE broker.chain_operation_steps SET status='ON_HOLD',failure_code=? WHERE id=? AND status='PENDING'",
+              failure,
+              job.step())
+          == 1) {
+        progress(job, "ON_HOLD", failure);
+      }
+    });
+  }
+
   private boolean usedNonce(String sender, java.math.BigInteger nonce) {
     return Boolean.TRUE.equals(
         jdbc.queryForObject(
@@ -163,6 +187,9 @@ public class DispatchWorker {
         return;
       }
       if (j.submitted()
+          || ("UNKNOWN".equals(j.state())
+              && j.request().calls().get(j.sequence() - 1).phase()
+                  == DispatchRequest.Phase.TRANSFER)
           || ("UNKNOWN".equals(j.state())
               && rpc.quantity(rpc.rpc("eth_getTransactionCount", j.sender(), "pending"))
                       .compareTo(j.nonce())

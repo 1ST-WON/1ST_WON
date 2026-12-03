@@ -82,7 +82,7 @@ public class SettlementSnapshotRepository {
       }
     }
 
-    if (outcome != Outcome.MATCHED) {
+    if (outcome == Outcome.INVESTIGATE || outcome == Outcome.RETRY_LEDGER_ONLY) {
       saveCase(operationId, snapshotId, outcome);
     }
     return snapshotId;
