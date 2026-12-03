@@ -14,6 +14,19 @@ Owner 1명당 Operator 1명이며 Broker 업무 서명에는 단일 Operator 계
 
 팀원 1 백엔드 연동 개발 명세 v2
 
+## Broker 공모·거래 개시 구현 기준 (#95)
+
+- SEC-011의 `title`은 직원이 요청에 입력하는 공개용 공모 제목이다. Broker 발행 신청에는 제목이 없고 Issuer의 사업명은 별도 서비스가 소유한다. 기존 `broker.offerings.title`을 사용한다. 승인 신청의 최신 계약이 동의 상태일 때 공모를 `DRAFT`로 생성하며 신청당 진행 중인 공모는 한 건으로 제한한다.
+- SEC-013은 `FILING_APPROVED`, 효력이 발생한 승인 신고 기록, 공개용 투자설명서 참조 및 모집 마감 전 조건을 확인한 뒤 `PUBLISHED`로 전환한다. 모집 개시 상태인 `OPEN`으로의 전이는 별도 업무다.
+- SEC-023은 확정 발행·대사와 종목 상태를 확인한 뒤, 종목 ID와 `supportReference`를 Broker에 등록된 모의 승인과 대조한다. 팀 ERD에는 거래지원 승인 테이블이 없으므로 Broker 서버 설정을 승인 원천으로 사용한다. 설정이 비어 있으면 `503 COMMON-009`, 해당 종목의 승인 참조가 없거나 다르면 `422 COMMON-007`을 반환한다. 승인 확인에 성공하면 기존 종목 행에서 거래 상태·버전·개시 시각을 갱신한다.
+- SEC-011·013·023의 멱등 기록과 업무 상태 변경은 한 DB 트랜잭션에 저장한다. SEC-014는 접수 시각과 청약 ID 순서로 조회한다.
+
+로컬 모의 검수에서는 Broker를 시작하기 전에 `.env`의 `BROKER_TRADING_SUPPORT_APPROVALS`에 발행·대사가 완료된 테스트 종목 ID와 승인 참조를 등록한다. 아래 UUID는 예시이며 실제 테스트 종목 ID로 바꾼다. Broker는 시작할 때 이 설정을 읽는다.
+
+```dotenv
+BROKER_TRADING_SUPPORT_APPROVALS='{"95000000-0000-4000-8000-000000000023":"DEMO-APPROVAL-01"}'
+```
+
 ## 구현 순서 및 입력/출력
 
 1. 공통 network-status, RPC, Operator/데모 signer 설정. Chain ID 11155111 확인; Owner 키 서버 금지.
@@ -76,7 +89,7 @@ Owner 1명당 Operator 1명이며 Broker 업무 서명에는 단일 Operator 계
 
 - 서비스/담당: Broker / Broker · P1 · v1
 - 목적: 발행 수량·가격·청약 한도·일정을 포함한 공모 조건을 확정합니다.
-- 요청: applicationId, targetQuantity, unitPrice, subscriptionLimit, marginRateBps, opensAt, closesAt
+- 요청: applicationId, title, targetQuantity, unitPrice, subscriptionLimit, marginRateBps, opensAt, closesAt
 - 응답: offeringId, status, version
 - 성공 HTTP: 201
 - 처리/요구사항 근거: 공모 조건 확정, 시연 100% 증거금 · SEC-011

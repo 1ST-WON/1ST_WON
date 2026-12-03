@@ -41,6 +41,11 @@ public class SecurityConfig {
                 .permitAll()
                 .requestMatchers(securityPolicy.authenticatedPattern())
                 .authenticated()
+                .requestMatchers(
+                    securityPolicy
+                        .additionalAuthenticatedEndpoints()
+                        .toArray(RequestMatcher[]::new))
+                .authenticated()
                 .anyRequest()
                 .denyAll())
         .oauth2ResourceServer(resourceServer ->

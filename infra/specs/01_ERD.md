@@ -120,7 +120,7 @@ nonce 조회나 초안 생성 실패는 거래 시도 행 없이 `broker.chain_o
 | `broker.chain_events` | `(attempt_id, chain_id, tx_hash) → broker.chain_attempts(id, chain_id, tx_hash)` |
 | `broker.chain_operation_steps` | `(operation_id) → broker.chain_operations(id)` |
 | `broker.chain_operations` | `(security_id) → broker.securities(id)` |
-| `broker.chain_poll_cursors` | 독립 테이블 또는 외부 논리 참조 |
+| `broker.chain_poll_cursors` | 독립 테이블. 복합 PK의 `chain_id`는 양수만 허용한다. |
 
 ### create_broker_contracts_and_identity
 
@@ -174,7 +174,7 @@ nonce 조회나 초안 생성 실패는 거래 시도 행 없이 `broker.chain_o
 
 | 자식 테이블 | FK → 부모 |
 |---|---|
-| `broker.ledger_snapshots` | `(security_id) → broker.securities(id)` |
+| `broker.ledger_snapshots` | `(security_id) → broker.securities(id)`. 신규 행의 `created_at`은 스냅샷 저장 시각이다. 마이그레이션 이전 행의 생성 시각은 NULL로 보존한다. |
 | `broker.reconciliation_actions` | `(actor_id) → broker.users(id)`<br>`(case_id) → broker.reconciliation_cases(id)` |
 | `broker.reconciliation_cases` | `(operation_id) → broker.chain_operations(id)`<br>`(snapshot_id) → broker.ledger_snapshots(id)` |
 | `broker.snapshot_balances` | `(account_id) → broker.securities_accounts(id)`<br>`(snapshot_id) → broker.ledger_snapshots(id)` |
@@ -191,3 +191,7 @@ nonce 조회나 초안 생성 실패는 거래 시도 행 없이 `broker.chain_o
 | `broker.performance_reports` | 독립 테이블 또는 외부 논리 참조 |
 | `broker.redemption_manifest_lines` | `(account_id) → broker.securities_accounts(id)`<br>`(closeout_id) → broker.closeouts(id)` |
 | `broker.report_document_refs` | `(report_id) → broker.performance_reports(id)` |
+
+## Broker 전송 Worker (#104)
+
+`chain_attempts` 1건에 미확정 서명 원문(`chain_dispatch_envelopes`)을 최대 1건 연결한다. 시도와 원문을 함께 커밋한 뒤 제출하며 정규 블록 확정 시 원문을 제거한다. `shedlock`은 Worker 실행 잠금을 보관한다.

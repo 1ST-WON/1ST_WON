@@ -45,7 +45,7 @@
 | P-27 | 기재별 정정. 원 기재·승인 수량과 승인자를 보존하고 승인 하나에 같은 계좌·종목의 새 정정 기재 하나를 연결한다. |
 | P-28 | 같은 작업·단계의 전송 시도 이력에서 최초 시도를 제외하고 산출한다. 서명 전 거절·동일 nonce 교체를 집계에 포함할지 명시한다. |
 | P-29 | 커서가 없으면 배포 블록을 포함해 조회하고 처리 성공 뒤 마지막 처리 블록·해시를 저장한다. |
-| P-30 | DB에 실제 체인 ID를 명시 입력하고 애플리케이션에서 설정값·RPC 응답·배포 기록을 대조한다. 커서 등 양수 제약이 빠진 곳도 일관되게 검토한다. |
+| P-30 | DB에 실제 체인 ID를 명시 입력하고 커서에는 양수만 허용한다. 애플리케이션에서 설정값·RPC 응답·배포 기록을 대조한다. |
 | P-31 | 실패한 시도의 오류를 보존한다. 시도 생성 전 실패·복구·인계는 단계 이벤트에 추가하고 현재 상태·오류 변경과 함께 커밋한다. |
 | P-32 | 지수 백오프와 최대 간격을 설정하고 일정 시간 뒤 담당자에게 인계한다. 인계 후에도 같은 작업을 저빈도로 추적한다. |
 | P-33 | PR에서는 재현 가능한 RPC 응답과 PostgreSQL로 실패 경로를 검증하고, 별도 승인 실행에서 실제 Sepolia 시나리오를 검수한다. |
@@ -58,8 +58,8 @@
 
 ### Flyway 대조 결과
 
-- P-36의 실제 스냅샷 생성 시각은 현행 ledger_snapshots에 없다. distribution_rounds.record_at은 권리 기준 시각이다. 실제 생성 시각을 보존할 컬럼을 신규 버전으로 추가해야 한다. 기존 행은 증빙 없이 생성 시각을 소급하지 않는다.
-- P-30의 설정·RPC·배포 기록 대조는 서비스에서 처리한다. chain_poll_cursors.chain_id는 복합 PK이지만 양수 CHECK가 없다. 다른 체인 업무 테이블과 같은 DB 보장을 원하면 기존 값 검사 후 양수 제약을 추가한다.
+- P-36은 ledger_snapshots.created_at에 신규 스냅샷의 저장 시각을 기록한다. distribution_rounds.record_at은 권리 기준 시각이다. 기존 스냅샷은 생성 시각을 NULL로 보존한다.
+- P-30은 chain_poll_cursors.chain_id에 양수 제약을 적용한다. 기존 커서도 제약 검사를 통과해야 한다. 설정·RPC·배포 기록 대조는 서비스에서 처리한다. [P-30·36 변경 DDL](../flyway/sql/V20261202063935__record_snapshot_creation_and_validate_cursor_chain.sql)
 - P-17은 인증 주체·멱등 키가 있는 요청의 거절 응답을 broker.idempotency_records에 저장할 수 있다. 키가 없는 요청까지 영속 감사할 경우 별도 저장 경로가 필요하다. P-29는 신뢰할 수 있는 배포 블록 정보 또는 배포 트랜잭션 영수증을 사용한다. P-32는 단계 인계 이벤트를 재사용하고 백오프·저빈도 추적을 작업자 설정으로 관리한다. 정확한 다음 실행 시각까지 재시작 후 복원해야 한다면 스케줄 저장소가 필요하다.
 
 근거 문서: [서비스 업무 기준](../../SERVICE.md), [업무 API](02_API_SPEC.md), [상태 전이](03_STATUS_CODE.md), [백엔드 테스트 기준](../../backend/AGENTS.md), [Flyway SQL](../flyway/sql). 블록체인 검수 근거는 제공된 bc_requirements.csv의 BC-00-01, BC-03-13, BC-03-15, BC-03-34, BC-03-53이다.
@@ -637,7 +637,7 @@
 
 | 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
 |---|---|---|---|---|
-| `chain_id` | bigint | 아니오 | — | PK |
+| `chain_id` | bigint | 아니오 | — | PK, CHECK (> 0) |
 | `stream` | text | 아니오 | — | PK |
 | `last_processed_block` | bigint | 아니오 | — |  |
 | `block_hash` | text | 아니오 | — |  |
@@ -1076,6 +1076,7 @@
 | `ledger_version` | bigint | 아니오 | — | 기준 블록에 대응하는 업무 버전 명시 |
 | `total_supply` | numeric(78,0) | 아니오 | — |  |
 | `cumulative_burned` | numeric(78,0) | 아니오 | `0` |  |
+| `created_at` | timestamptz | 기존 행만 허용 | `clock_timestamp()` | 신규 INSERT에서 NULL 차단 |
 
 ## `broker.reconciliation_actions`
 
@@ -1258,3 +1259,19 @@ CORRECTION_APPROVED에는 원 기재와 승인량, CORRECTION_APPLIED에는 승�
 | `version` | integer | 아니오 | `0` |  |
 | `object_ref` | text | 아니오 | — |  |
 | `checksum` | text | 아니오 | — |  |
+
+## `broker.chain_dispatch_envelopes`
+
+| 컬럼 | 형식 | 용도 |
+|---|---|---|
+| attempt_id | UUID PK/FK | chain_attempts.id |
+| signed_transaction | TEXT NOT NULL | 동일 거래 재제출용 서명 원문. API·로그 출력 금지, 확정 후 제거 |
+
+## `broker.shedlock`
+
+| 컬럼 | 형식 | 용도 |
+|---|---|---|
+| name | VARCHAR(64) PK | 스케줄 작업 이름 |
+| lock_until | TIMESTAMP | 잠금 만료 시각 |
+| locked_at | TIMESTAMP | 잠금 취득 시각 |
+| locked_by | VARCHAR(255) | 실행 인스턴스 |

@@ -578,7 +578,7 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 
 - 서비스/담당: Broker / Broker · P1 · v1
 - 목적: 발행 수량·가격·청약 한도·일정을 포함한 공모 조건을 확정합니다.
-- 요청: applicationId, targetQuantity, unitPrice, subscriptionLimit, marginRateBps, opensAt, closesAt
+- 요청: applicationId, title, targetQuantity, unitPrice, subscriptionLimit, marginRateBps, opensAt, closesAt
 - 응답: offeringId, status, version
 - 성공 HTTP: 201
 - 처리/요구사항 근거: 공모 조건 확정, 시연 100% 증거금 · SEC-011
@@ -701,7 +701,7 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 요청: supportReference, expectedVersion
 - 응답: securityId, status, openedAt?
 - 성공 HTTP: 200
-- 처리/요구사항 근거: 모의 거래 지원과 거래 개시 · SEC-021
+- 처리/요구사항 근거: 발행 대사 완료 후 Broker 서버의 종목별 모의 승인 참조를 대조하고 거래를 개시 · SEC-021
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
 
 ### SEC-024 · GET /api/v1/orders
