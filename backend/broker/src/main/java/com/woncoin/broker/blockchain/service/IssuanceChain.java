@@ -23,7 +23,9 @@ public class IssuanceChain {
   public static final String ALLOCATION_ISSUED_TOPIC =
       Hash.sha3String("AllocationIssued(bytes32,bytes32,uint256)");
   public static final String TRANSFER_TOPIC = Hash.sha3String("Transfer(address,address,uint256)");
-
+  public static final String REDEMPTION_COMPLETED_TOPIC =
+      Hash.sha3String("RedemptionCompleted(bytes32,bytes32,uint256)");
+  public static final String TRANSFER_TOPIC = Hash.sha3String("Transfer(address,address,uint256)");
   private final SepoliaRpc rpc;
 
   private static DynamicArray<Address> addresses(List<String> addresses) {
@@ -69,6 +71,25 @@ public class IssuanceChain {
 
   public String verifyApproval(
       String hash, String owner, String target, String token, String manifest, BigInteger total) {
+    return verifyApproval(
+        hash, owner, target, token, manifest, total, "approveAllocation", "allocationHash");
+  }
+
+  public String verifyRedemptionApproval(
+      String hash, String owner, String target, String token, String manifest, BigInteger total) {
+    return verifyApproval(
+        hash, owner, target, token, manifest, total, "approveRedemption", "approvedHash");
+  }
+
+  private String verifyApproval(
+      String hash,
+      String owner,
+      String target,
+      String token,
+      String manifest,
+      BigInteger total,
+      String approvalFunction,
+      String hashGetter) {
     rpc.confirmNetwork();
     JsonNode receipt = receipt(hash);
     if (receipt.isNull() || !"0x1".equals(field(receipt, "status"))) return null;
@@ -84,7 +105,7 @@ public class IssuanceChain {
     JsonNode tx = rpc.rpc("eth_getTransactionByHash", hash);
     String input =
         encode(
-            "approveAllocation",
+            approvalFunction,
             new Bytes32(Numeric.hexStringToByteArray(manifest)),
             new Uint256(total));
     if (!hash.equalsIgnoreCase(field(tx, "hash"))
@@ -92,7 +113,7 @@ public class IssuanceChain {
         || !target.equalsIgnoreCase(field(tx, "to"))
         || !block.equalsIgnoreCase(field(tx, "blockHash"))
         || !input.equalsIgnoreCase(field(tx, "input"))) return null;
-    if (!manifest.equalsIgnoreCase(view(target, encode("allocationHash"), block))
+    if (!manifest.equalsIgnoreCase(view(target, encode(hashGetter), block))
         || !owner.equalsIgnoreCase("0x" + view(token, encode("owner"), block).substring(26))
         || !token.equalsIgnoreCase("0x" + view(target, encode("token"), block).substring(26))
         || !("0x" + word(total)).equalsIgnoreCase(view(target, encode("approvedTotal"), block)))
@@ -127,6 +148,44 @@ public class IssuanceChain {
     if (!result.matches("0x[0-9a-fA-F]{64}"))
       throw new IllegalStateException("Unexpected call result");
     return result;
+  }
+
+  public static String pauseKey(java.util.UUID id) {
+    return Hash.sha3String("CLOSEOUT_PAUSE:" + id);
+  }
+
+  public static String redemptionKey(java.util.UUID id) {
+    return Hash.sha3String("FINAL_REDEMPTION:" + id);
+  }
+
+  public static String pauseData() {
+    return encode("pauseTransfers");
+  }
+
+  public static String redeemData(String key, List<String> wallets, List<BigInteger> units) {
+    return encode(
+        "redeem",
+        new Bytes32(Numeric.hexStringToByteArray(key)),
+        addresses(wallets),
+        amounts(units));
+  }
+
+  public String latestFinalizedHash() {
+    rpc.confirmNetwork();
+    String block = field(rpc.rpc("eth_getBlockByNumber", "finalized", false), "hash");
+    if (!block.matches("0x[0-9a-f]{64}"))
+      throw new IllegalStateException("Finalized block unavailable");
+    return block;
+  }
+
+  public boolean paused(String token, String block) {
+    return Numeric.toBigInt(view(token, encode("paused"), block)).equals(BigInteger.ONE);
+  }
+
+  public boolean frozen(String token, String address, String block) {
+    var holder = new Address(address);
+    return Numeric.toBigInt(view(token, encode("isFrozen", holder), block)).signum() != 0
+        || Numeric.toBigInt(view(token, encode("getFrozenTokens", holder), block)).signum() != 0;
   }
 
   public BigInteger supply(String token, String block) {

@@ -29,6 +29,8 @@ import tools.jackson.databind.JsonNode;
 @RequiredArgsConstructor
 @ConditionalOnProperty(name = "blockchain.dispatch.enabled", havingValue = "true")
 public class IssuanceReconciliation {
+  private static final String ISSUED = IssuanceChain.ALLOCATION_ISSUED_TOPIC;
+  private static final String TRANSFER = IssuanceChain.TRANSFER_TOPIC;
   private static final String ZERO = "0x" + "0".repeat(64);
 
   private final IssuanceRepository repository;
