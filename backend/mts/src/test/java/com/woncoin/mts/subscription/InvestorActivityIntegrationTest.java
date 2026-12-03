@@ -98,6 +98,27 @@ class InvestorActivityIntegrationTest extends IntegrationTestSupport {
     try {
       var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
       server.createContext(
+          "/api/v1/internal/mts/executions",
+          exchange -> {
+            CAPTURED.set(
+                new Seen(
+                    exchange.getRequestHeaders().getFirst("Authorization"),
+                    exchange.getRequestHeaders().getFirst("X-Mts-User-Id"),
+                    null,
+                    exchange.getRequestURI().getPath()));
+            byte[] body =
+                """
+                {"tradeId":"T1","quantity":"3","price":"900","executedAt":"2026-12-03T00:00:00Z",
+                 "cashStatus":"SETTLED","rightsTransferStatus":"FINALIZED","ledgerStatus":"APPLIED"}
+                """
+                    .getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            try (var stream = exchange.getResponseBody()) {
+              stream.write(body);
+            }
+          });
+      server.createContext(
           "/api/v1/internal/mts",
           exchange -> {
             var headers = exchange.getRequestHeaders();
@@ -107,14 +128,27 @@ class InvestorActivityIntegrationTest extends IntegrationTestSupport {
                     headers.getFirst("X-Mts-User-Id"),
                     headers.getFirst("Idempotency-Key"),
                     exchange.getRequestURI().getPath()));
-            exchange.getRequestBody().readAllBytes();
-            byte[] body =
-                ("{\"subscriptionId\":\""
-                        + UUID.randomUUID()
-                        + "\",\"status\":\"VALID\",\"quantity\":\"2\",\"requiredMargin\":\"20000\"}")
-                    .getBytes(StandardCharsets.UTF_8);
+            var input =
+                new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            boolean cash = exchange.getRequestURI().getPath().endsWith("/cash-balances");
+            boolean order = exchange.getRequestURI().getPath().endsWith("/orders");
+            boolean shortage = order && input.contains("\"quantity\":\"99\"");
+            String response =
+                cash
+                    ? "{\"availableAmount\":\"7000\",\"withdrawableAmount\":\"7000\",\"reservedAmount\":\"3000\"}"
+                    : shortage
+                        ? "{\"code\":\"TRADE-003\"}"
+                        : order
+                            ? "{\"orderId\":\""
+                                + UUID.randomUUID()
+                                + "\",\"status\":\"OPEN\",\"filledQuantity\":\"0\",\"remainingQuantity\":\"1\",\"version\":0}"
+                            : "{\"subscriptionId\":\""
+                                + UUID.randomUUID()
+                                + "\",\"status\":\"VALID\",\"quantity\":\"2\",\"requiredMargin\":\"20000\"}";
+            byte[] body = response.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "application/json");
-            exchange.sendResponseHeaders(201, body.length);
+            exchange.sendResponseHeaders(
+                cash ? 200 : shortage ? 422 : order ? 202 : 201, body.length);
             try (var stream = exchange.getResponseBody()) {
               stream.write(body);
             }
@@ -127,4 +161,75 @@ class InvestorActivityIntegrationTest extends IntegrationTestSupport {
   }
 
   private record Seen(String authorization, String actor, String key, String path) {}
+
+  @Test
+  void 체결_조회는_로그인_주체와_브로커의_확정_상태를_전달한다() throws Exception {
+    // given
+    var request =
+        get("/api/v1/executions/T1")
+            .with(jwt().jwt(token -> token.subject("117")))
+            .header("X-Mts-User-Id", "999");
+
+    // when
+    var response = mvc.perform(request);
+
+    // then
+    response
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.quantity").value("3"))
+        .andExpect(jsonPath("$.cashStatus").value("SETTLED"))
+        .andExpect(jsonPath("$.rightsTransferStatus").value("FINALIZED"))
+        .andExpect(jsonPath("$.ledgerStatus").value("APPLIED"));
+    assertThat(CAPTURED.get())
+        .isEqualTo(new Seen("Bearer " + TOKEN, "117", null, "/api/v1/internal/mts/executions/T1"));
+  }
+
+  @Test
+  void 주문은_멱등_키를_전달하고_브로커의_잔고_부족_오류를_유지한다() throws Exception {
+    // given
+    String body =
+        """
+        {"accountId":"%s","securityId":"%s","side":"BUY","quantity":"99","limitPrice":"900"}
+        """
+            .formatted(UUID.randomUUID(), UUID.randomUUID());
+
+    // when
+    var response =
+        mvc.perform(
+            post("/api/v1/orders")
+                .with(jwt().jwt(token -> token.subject("117")))
+                .header("Idempotency-Key", "order-1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body));
+
+    // then
+    response
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.code").value("TRADE-003"));
+    assertThat(CAPTURED.get())
+        .isEqualTo(new Seen("Bearer " + TOKEN, "117", "order-1", "/api/v1/internal/mts/orders"));
+  }
+
+  @Test
+  void 원화_조회는_요청_헤더가_아닌_JWT의_투자자_ID를_전달한다() throws Exception {
+    // given
+    UUID account = UUID.randomUUID();
+
+    // when
+    var response =
+        mvc.perform(
+            get("/api/v1/accounts/{id}/cash-balances", account)
+                .with(jwt().jwt(token -> token.subject("117")))
+                .header("X-Mts-User-Id", "999"));
+
+    // then
+    response.andExpect(status().isOk()).andExpect(jsonPath("$.availableAmount").value("7000"));
+    assertThat(CAPTURED.get())
+        .isEqualTo(
+            new Seen(
+                "Bearer " + TOKEN,
+                "117",
+                null,
+                "/api/v1/internal/mts/accounts/" + account + "/cash-balances"));
+  }
 }
