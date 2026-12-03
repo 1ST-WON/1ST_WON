@@ -26,6 +26,8 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.server.ResponseStatusException;
 
 @Slf4j
@@ -40,10 +42,13 @@ public class GlobalExceptionHandler {
     return problem(e.getErrorCode(), request);
   }
 
+  // multipart 파서 메시지에는 요청 원문 일부가 들어갈 수 있어 응답·로그에 옮기지 않는다. 크기 초과도 MultipartException이다.
   @ExceptionHandler({
     MethodArgumentNotValidException.class,
     HttpMessageNotReadableException.class,
-    MethodArgumentTypeMismatchException.class
+    MethodArgumentTypeMismatchException.class,
+    MultipartException.class,
+    MissingServletRequestPartException.class
   })
   public ResponseEntity<ProblemDetail> handleInvalidInput(Exception e, HttpServletRequest request) {
     return problem(CommonErrorCode.INVALID_INPUT, request);

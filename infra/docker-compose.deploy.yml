@@ -22,6 +22,14 @@ services:
       BROKER_API_URL: http://broker:8082
       JWT_SECRET: ${JWT_SECRET:-}
 
+      # ADR-91: 배포는 S3다. endpoint를 비워 AWS 기본 주소를 쓰고, 키가 비면 기본 자격증명 체인(IAM 역할)을 쓴다.
+      ISSUER_STORAGE_ENDPOINT: ""
+      ISSUER_STORAGE_REGION: ${ISSUER_STORAGE_REGION:-us-east-1}
+      ISSUER_STORAGE_BUCKET: ${ISSUER_STORAGE_BUCKET:-issuer-documents}
+      ISSUER_STORAGE_ACCESS_KEY: ${ISSUER_STORAGE_ACCESS_KEY:-}
+      ISSUER_STORAGE_SECRET_KEY: ${ISSUER_STORAGE_SECRET_KEY:-}
+      ISSUER_STORAGE_PATH_STYLE_ACCESS: "false"
+
     ports:
       - "127.0.0.1:${ISSUER_PORT:-8081}:8081"
 

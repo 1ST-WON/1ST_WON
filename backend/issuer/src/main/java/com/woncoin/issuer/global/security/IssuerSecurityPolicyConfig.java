@@ -26,7 +26,11 @@ public class IssuerSecurityPolicyConfig {
         "/api/v1/issuer/**",
         List.of(
             PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/v1/companies"),
+            PathPatternRequestMatcher.withDefaults()
+                .matcher(HttpMethod.POST, "/api/v1/companies/{companyId}/documents"),
             PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/v1/projects"),
+            PathPatternRequestMatcher.withDefaults()
+                .matcher(HttpMethod.POST, "/api/v1/projects/{id}/documents"),
             PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/api/v1/projects"),
             PathPatternRequestMatcher.withDefaults()
                 .matcher(HttpMethod.GET, "/api/v1/projects/{id}"),

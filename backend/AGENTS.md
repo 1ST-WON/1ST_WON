@@ -10,6 +10,7 @@
 - 한 서비스 안의 공통(설정, 응답, 유틸 등)은 com.woncoin.{서비스}.global
 - 호출은 controller → service → repository 한 방향. controller는 Entity를 반환하지 않고 DTO로 바꾼다.
 - DTO는 Java record.
+- 다른 서비스 조회는 {서비스}.global.client의 RestClient 클래스에서만 한다. 연결·읽기 타임아웃, 리다이렉트 금지, 서비스 토큰 확인을 두고 실패는 BusinessException으로 바꾼다.
 
 ## Lombok
 - 허용: @Getter, @RequiredArgsConstructor, @Slf4j, @NoArgsConstructor(access = PROTECTED),
@@ -22,6 +23,9 @@
 - 에러 코드는 기능별 enum(TokenErrorCode), 형식은 "도메인-번호"(TOKEN-001).
 - controller에 try-catch 금지. catch 후 무시 금지.
 - 형식 검사는 요청 DTO(@Valid), DB가 필요한 규칙은 Service.
+- 금액 문자열 필드는 StrictStringDeserializer로 JSON 숫자를 거절하고, 자유 입력 문자열은 @NoNullCharacter로 NUL 문자를 거절한다.
+- @ModelAttribute는 같은 이름의 헤더도 바인딩하므로 쿼리·폼 전용 조건은 @InitBinder로 헤더 바인딩을 끈다.
+- 멤버가 아닌 대상과 없는 대상은 같은 404 COMMON-004로 존재 여부를 숨긴다.
 - @Transactional은 Service에만. 조회는 readOnly = true.
 
 ## ⭐ 블록체인 거래 (되돌릴 수 없다)
@@ -38,6 +42,15 @@
 ## ⭐ 중복 요청 (멱등성)
 - 돈·상태가 바뀌는 POST는 Idempotency-Key 헤더 필수(없으면 400).
 - 키는 DB UNIQUE. 같은 키·같은 내용이면 처음 결과 반환, 다른 내용이면 409.
+- 멱등 처리는 common의 IdempotencyService를 각 서비스가 자기 스키마로 @Bean 등록해 쓴다(issuer: global/idempotency). @Service로 자동 등록하지 않는다.
+- 상태를 바꾸는 POST 처리 순서: 요청 형식 검사(@Valid) → 사용자 행 잠금·상태 확인 → 소속 확인 → 멱등 처리 → (새 요청만) 업무 조건 확인 → 저장. 거절된 요청은 같은 트랜잭션에서 롤백되어 멱등 기록에 남지 않는다.
+
+## 파일 저장
+- 파일은 {서비스}.global.storage의 ObjectStorage로만 저장한다.
+- 파일 형식은 확장자가 아니라 파일 앞부분 시그니처로 판별한다. 내용은 시그니처만 검사하고 구조는 검증하지 않는다. 원본 파일명은 저장하지도 로그에 남기지도 않는다.
+- multipart 입력은 파트에서만 읽는다(쿼리 파라미터·헤더의 같은 이름은 무시). 각 파트는 정확히 1개여야 한다.
+- 업로드는 잠금·트랜잭션 밖에서 하고, DB 저장이 실패하거나 멱등 재생이면 올린 파일 삭제를 시도한다. 삭제는 최선 노력이다. 지우기 전에 새 읽기로 그 키를 가리키는 행이 없는지 확인하고, 커밋 결과가 불명확하거나 확인이 실패하면 보존한다.
+- 업무 조건(대상 상태 등)은 멱등 처리 뒤 새 요청에서만 본다. 같은 키 재요청은 조건이 바뀌어도 처음 결과를 돌려준다.
 
 ## 이벤트 수신
 - polling. 마지막 처리 블록 번호를 DB에 저장하고 이어서 읽는다.

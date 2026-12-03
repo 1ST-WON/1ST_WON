@@ -14,6 +14,15 @@ const serviceKeys = {
     "ISSUER_PORT",
     "ISSUER_BROKER_SERVICE_TOKEN",
     "BROKER_API_URL",
+    "ISSUER_STORAGE_ENDPOINT",
+    "ISSUER_STORAGE_REGION",
+    "ISSUER_STORAGE_BUCKET",
+    "ISSUER_STORAGE_ACCESS_KEY",
+    "ISSUER_STORAGE_SECRET_KEY",
+    "ISSUER_STORAGE_PATH_STYLE_ACCESS",
+    "ISSUER_STORAGE_CONNECT_TIMEOUT",
+    "ISSUER_STORAGE_API_CALL_ATTEMPT_TIMEOUT",
+    "ISSUER_STORAGE_API_CALL_TIMEOUT",
   ],
   broker: [
     "BROKER_DB_USER",
@@ -22,6 +31,7 @@ const serviceKeys = {
     "ISSUER_BROKER_SERVICE_TOKEN",
     "MTS_BROKER_SERVICE_TOKEN",
     "BROKER_TRADING_SUPPORT_APPROVALS",
+    "BROKER_WALLET_BINDING_OPERATOR_IDS",
     "ISSUER_API_URL",
     "MTS_API_URL",
     "BLOCKCHAIN_RPC_URL",
@@ -78,7 +88,22 @@ const env = Object.fromEntries(
   ),
 );
 
-for (const key of [...commonKeys, ...serviceKeys[service]]) {
+const accountKeystoreKeys =
+  service === "broker"
+    ? [
+        ...new Set([...Object.keys(fileEnv), ...Object.keys(process.env)]),
+      ].filter((key) =>
+        /^BLOCKCHAIN_DEMO_ACCOUNT_[0-9A-F]{8}(?:_[0-9A-F]{4}){3}_[0-9A-F]{12}_KEYSTORE_(?:PATH|PASSWORD)$/.test(
+          key,
+        ),
+      )
+    : [];
+
+for (const key of [
+  ...commonKeys,
+  ...serviceKeys[service],
+  ...accountKeystoreKeys,
+]) {
   const value = process.env[key] ?? fileEnv[key];
 
   if (value !== undefined) {
