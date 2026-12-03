@@ -203,3 +203,7 @@ nonce 조회나 초안 생성 실패는 거래 시도 행 없이 `broker.chain_o
 ## Broker 전송 Worker (#104)
 
 `chain_attempts` 1건에 미확정 서명 원문(`chain_dispatch_envelopes`)을 최대 1건 연결한다. 시도와 원문을 함께 커밋한 뒤 제출하며 정규 블록 확정 시 원문을 제거한다. `shedlock`은 Worker 실행 잠금을 보관한다.
+
+## Issuer 심사 결과·생성 시각 (#131, ADR-92)
+
+`issuer.companies`에 심사 결과 사유 `review_reason`(NULL 허용)과 상태 변경 시각 `status_changed_at`, `issuer.projects`에 등록 시각 `created_at`을 추가했다. 컬럼 추가만 했으며 FK·제약 변경은 없다. 기존 행의 두 시각은 마이그레이션 실행 시각으로 채웠다. [변경 DDL](../flyway/sql/V20261203103310__add_issuer_review_and_created_at_columns.sql)

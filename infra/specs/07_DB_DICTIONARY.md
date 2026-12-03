@@ -269,7 +269,9 @@
 
 ## `issuer.companies`
 
-[DDL](../flyway/sql/V20261201133243__create_issuer_companies_and_projects.sql)
+[생성 DDL](../flyway/sql/V20261201133243__create_issuer_companies_and_projects.sql) · [변경 DDL](../flyway/sql/V20261203103310__add_issuer_review_and_created_at_columns.sql)
+
+`review_reason`은 심사 결과 사유(반려 사유 등)이고 결과가 없으면 NULL이다. `status_changed_at`은 `status`가 마지막으로 바뀐 시각이다. ADR-92 마이그레이션 전에 있던 기업은 실제 시각을 알 수 없어 마이그레이션 실행 시각(모든 기존 행이 같은 값)으로 채웠다. 기존 계정의 가입 시각을 NULL로 둔 `broker.users`·`mts.users`와 다른 결정이다.
 
 | 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
 |---|---|---|---|---|
@@ -277,6 +279,8 @@
 | `business_number` | text | 아니오 | — | UK |
 | `name` | text | 아니오 | — |  |
 | `status` | text | 아니오 | `'PENDING'::text` |  |
+| `review_reason` | text | 예 | — |  |
+| `status_changed_at` | timestamp with time zone | 아니오 | `now()` |  |
 
 ## `issuer.company_documents`
 
@@ -333,7 +337,9 @@
 
 ## `issuer.projects`
 
-[DDL](../flyway/sql/V20261201133243__create_issuer_companies_and_projects.sql)
+[생성 DDL](../flyway/sql/V20261201133243__create_issuer_companies_and_projects.sql) · [변경 DDL](../flyway/sql/V20261203103310__add_issuer_review_and_created_at_columns.sql)
+
+`created_at`은 사업 등록 시각이다. ADR-92 마이그레이션 전에 있던 사업은 마이그레이션 실행 시각(모든 기존 행이 같은 값)으로 채웠으므로, 이 값으로 정렬할 때는 `id`를 함께 쓴다.
 
 | 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
 |---|---|---|---|---|
@@ -344,6 +350,7 @@
 | `funding_purpose` | text | 아니오 | — |  |
 | `business_cost` | numeric(19,0) | 아니오 | — |  |
 | `status` | text | 아니오 | `'DRAFT'::text` |  |
+| `created_at` | timestamp with time zone | 아니오 | `now()` |  |
 
 ## `issuer.report_documents`
 
