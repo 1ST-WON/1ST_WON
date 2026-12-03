@@ -1162,6 +1162,12 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 처리/요구사항 근거: 설명서 확인과 청약 자격 점검 · MTS-007
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
 
+#### MTS 청약·소멸 Broker 내부 연동 (#117)
+
+MTS-006·007·008·022는 기존 MTS 투자자 JWT로 인증한다. MTS는 JWT subject를 `X-Mts-User-Id`로 전달하고, Broker 내부의 같은 경로에 `/api/v1/internal/mts` 접두사를 사용한다. 서버 간 요청은 `MTS_BROKER_SERVICE_TOKEN`을 Bearer 토큰으로 사용한다. 토큰은 MTS와 Broker 서버에만 설정한다. Broker가 계좌 소유권과 업무 조건을 검증하고 청약과 증거금 예약을 한 트랜잭션에 적용한다. MTS-006 성공 시 `Location`은 본인 청약 상세를 가리킨다.
+
+MTS-007·022 목록 기본값은 `page=0`과 `size=20`이다. MTS-008은 경로 ID로 조회한다. 배정·납입 전에는 관련 필드가 null이며, 소멸 이력은 소각과 계좌부 대사가 완료된 건만 반환한다.
+
 ### MTS-006 · POST /api/v1/offerings/{id}/subscriptions
 
 - 서비스/담당: MTS / MTS · P1 · v1

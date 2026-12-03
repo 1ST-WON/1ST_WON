@@ -23,6 +23,15 @@ public class MtsSecurityPolicyConfig {
                 .matcher(HttpMethod.POST, "/api/v1/mts/auth/login"),
             PathPatternRequestMatcher.withDefaults()
                 .matcher(HttpMethod.POST, "/api/v1/mts/auth/register")),
-        "/api/v1/mts/**");
+        "/api/v1/mts/**",
+        List.of(
+            PathPatternRequestMatcher.withDefaults()
+                .matcher(HttpMethod.POST, "/api/v1/offerings/{id}/subscriptions"),
+            PathPatternRequestMatcher.withDefaults()
+                .matcher(HttpMethod.GET, "/api/v1/subscriptions"),
+            PathPatternRequestMatcher.withDefaults()
+                .matcher(HttpMethod.GET, "/api/v1/subscriptions/{id}"),
+            PathPatternRequestMatcher.withDefaults()
+                .matcher(HttpMethod.GET, "/api/v1/rights-extinguishments")));
   }
 }

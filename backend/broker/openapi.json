@@ -16,6 +16,589 @@
     }
   ],
   "paths": {
+    "/api/v1/internal/mts/offerings/{id}/subscriptions": {
+      "post": {
+        "operationId": "internalMtsApplySubscription",
+        "summary": "본인 계좌 청약 신청",
+        "x-api-id": "MTS-006",
+        "tags": [
+          "투자자 청약·소멸"
+        ],
+        "parameters": [
+          {
+            "name": "X-Mts-User-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "subscriptionId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "RECEIVED",
+                        "VALID",
+                        "INVALID",
+                        "ALLOCATED",
+                        "NOT_ALLOCATED",
+                        "COMPLETED",
+                        "CANCELLED"
+                      ]
+                    },
+                    "quantity": {
+                      "type": "string",
+                      "pattern": "^[0-9]+$"
+                    },
+                    "requiredMargin": {
+                      "type": "string",
+                      "pattern": "^[0-9]+$"
+                    }
+                  },
+                  "required": [
+                    "subscriptionId",
+                    "status",
+                    "quantity",
+                    "requiredMargin"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "description": "업무 조건 미충족"
+          },
+          "503": {
+            "description": "Broker 연동 불가"
+          }
+        },
+        "security": [
+          {
+            "mtsServiceBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "accountId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "quantity": {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]{0,77}$"
+                  },
+                  "acknowledgmentId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "accountId",
+                  "quantity",
+                  "acknowledgmentId"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/internal/mts/subscriptions": {
+      "get": {
+        "operationId": "internalMtsListSubscriptions",
+        "summary": "본인 청약 목록",
+        "x-api-id": "MTS-007",
+        "tags": [
+          "투자자 청약·소멸"
+        ],
+        "parameters": [
+          {
+            "name": "X-Mts-User-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "offeringId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "RECEIVED",
+                "VALID",
+                "INVALID",
+                "ALLOCATED",
+                "NOT_ALLOCATED",
+                "COMPLETED",
+                "CANCELLED"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "subscriptionId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "quantity": {
+                            "type": "string",
+                            "pattern": "^[0-9]+$"
+                          },
+                          "allocatedQuantity": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "pattern": "^[0-9]+$"
+                          },
+                          "paymentStatus": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "refundAmount": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "pattern": "^[0-9]+$"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "RECEIVED",
+                              "VALID",
+                              "INVALID",
+                              "ALLOCATED",
+                              "NOT_ALLOCATED",
+                              "COMPLETED",
+                              "CANCELLED"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "subscriptionId",
+                          "quantity",
+                          "allocatedQuantity",
+                          "paymentStatus",
+                          "refundAmount",
+                          "status"
+                        ]
+                      }
+                    },
+                    "page": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "size": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 100
+                    },
+                    "totalCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "page",
+                    "size",
+                    "totalCount"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "description": "업무 조건 미충족"
+          },
+          "503": {
+            "description": "Broker 연동 불가"
+          }
+        },
+        "security": [
+          {
+            "mtsServiceBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/internal/mts/subscriptions/{id}": {
+      "get": {
+        "operationId": "internalMtsGetSubscription",
+        "summary": "본인 청약 상세",
+        "x-api-id": "MTS-008",
+        "tags": [
+          "투자자 청약·소멸"
+        ],
+        "parameters": [
+          {
+            "name": "X-Mts-User-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "subscriptionId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "quantity": {
+                      "type": "string",
+                      "pattern": "^[0-9]+$"
+                    },
+                    "allocatedQuantity": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "pattern": "^[0-9]+$"
+                    },
+                    "paymentStatus": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "refundAmount": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "pattern": "^[0-9]+$"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "RECEIVED",
+                        "VALID",
+                        "INVALID",
+                        "ALLOCATED",
+                        "NOT_ALLOCATED",
+                        "COMPLETED",
+                        "CANCELLED"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "subscriptionId",
+                    "quantity",
+                    "allocatedQuantity",
+                    "paymentStatus",
+                    "refundAmount",
+                    "status"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "description": "업무 조건 미충족"
+          },
+          "503": {
+            "description": "Broker 연동 불가"
+          }
+        },
+        "security": [
+          {
+            "mtsServiceBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/internal/mts/rights-extinguishments": {
+      "get": {
+        "operationId": "internalMtsListRightsExtinguishments",
+        "summary": "본인 권리 소멸 이력",
+        "x-api-id": "MTS-022",
+        "tags": [
+          "투자자 청약·소멸"
+        ],
+        "parameters": [
+          {
+            "name": "X-Mts-User-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "securityId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "securityId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "extinguishedQuantity": {
+                            "type": "string",
+                            "pattern": "^[0-9]+$"
+                          },
+                          "extinguishedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "status": {
+                            "const": "COMPLETED"
+                          }
+                        },
+                        "required": [
+                          "securityId",
+                          "extinguishedQuantity",
+                          "extinguishedAt",
+                          "status"
+                        ]
+                      }
+                    },
+                    "page": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "size": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 100
+                    },
+                    "totalCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "page",
+                    "size",
+                    "totalCount"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "description": "업무 조건 미충족"
+          },
+          "503": {
+            "description": "Broker 연동 불가"
+          }
+        },
+        "security": [
+          {
+            "mtsServiceBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/securities": {
       "post": {
         "operationId": "createSecurity",
@@ -8661,6 +9244,11 @@
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "JWT"
+      },
+      "mtsServiceBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "서버 간 MTS 전용 토큰"
       }
     },
     "parameters": {
