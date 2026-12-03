@@ -2,12 +2,16 @@ package com.woncoin.issuer.auth.controller;
 
 import com.woncoin.issuer.auth.dto.LoginRequest;
 import com.woncoin.issuer.auth.dto.LoginResponse;
+import com.woncoin.issuer.auth.dto.MeResponse;
 import com.woncoin.issuer.auth.dto.RegisterRequest;
 import com.woncoin.issuer.auth.dto.RegisterResponse;
 import com.woncoin.issuer.auth.service.AuthService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -24,6 +28,11 @@ public class AuthController {
   @PostMapping("/login")
   public LoginResponse login(@Valid @RequestBody LoginRequest request) {
     return authService.login(request);
+  }
+
+  @GetMapping("/me")
+  public MeResponse me(@AuthenticationPrincipal Jwt jwt) {
+    return authService.me(Long.parseLong(jwt.getSubject()));
   }
 
   @PostMapping("/register")

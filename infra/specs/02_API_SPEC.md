@@ -8,14 +8,15 @@
 
 | 서비스 (기본 포트) | 실제 경로 | 성공 응답 |
 |---|---|---|
-| Issuer (8081) | `POST /api/v1/issuer/auth/register` | 201 · `userId`, `loginId` |
+| Issuer (8081) | `POST /api/v1/issuer/auth/register` | 201 · `userId`(문자열), `loginId` |
 | Issuer (8081) | `POST /api/v1/issuer/auth/login` | 200 · `accessToken`, `expiresAt` |
+| Issuer (8081) | `GET /api/v1/issuer/auth/me` | 200 · `userId`(문자열), `role`, `status` |
 | Broker (8082) | `POST /api/v1/broker/auth/login` | 200 · `accessToken`, `expiresAt` |
 | Issuer / Broker | `POST /api/v1/issuer/auth/logout` / `POST /api/v1/broker/auth/logout` | 204 · 클라이언트가 JWT를 폐기 |
 | MTS (8083) | `POST /api/v1/mts/auth/register` | 201 · `userId`, `investorId`, `status` |
 | MTS (8083) | `POST /api/v1/mts/auth/login` · `POST /api/v1/mts/auth/logout` | 로그인 200 · `accessToken`, `expiresAt`. 로그아웃 204 |
 
-로그인 본문은 `loginId`, `password`다. 보호 API에는 `Authorization: Bearer <accessToken>`을 사용한다. Issuer·Broker의 `/auth/me`도 후속 설계에 해당한다. [Issuer 컨트롤러](../../backend/issuer/src/main/java/com/woncoin/issuer/auth/controller/AuthController.java) · [Broker 컨트롤러](../../backend/broker/src/main/java/com/woncoin/broker/auth/controller/AuthController.java) · [현재 인증 오류와 v2 오류 코드](04_ERROR_CODE.md)
+로그인 본문은 `loginId`, `password`다. 보호 API에는 `Authorization: Bearer <accessToken>`을 사용한다. Broker의 `/auth/me`는 후속 설계에 해당한다. [Issuer 컨트롤러](../../backend/issuer/src/main/java/com/woncoin/issuer/auth/controller/AuthController.java) · [Broker 컨트롤러](../../backend/broker/src/main/java/com/woncoin/broker/auth/controller/AuthController.java) · [현재 인증 오류와 v2 오류 코드](04_ERROR_CODE.md)
 
 ## 서명과 재처리
 
@@ -75,7 +76,7 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 | CEO-026 | POST | /api/v1/auth/signup | 회원가입 | Issuer | P0 |
 | CEO-027 | POST | /api/v1/auth/login | 로그인 | Issuer | P0 |
 | CEO-028 | POST | /api/v1/auth/logout | 로그아웃 | Issuer | P0 |
-| CEO-029 | GET | /api/v1/auth/me | 현재 사용자 조회 | Issuer | P0 |
+| CEO-029 | GET | /api/v1/issuer/auth/me | 현재 사용자 조회 | Issuer | P0 |
 | CEO-030 | POST | /api/v1/companies | 기업 등록 | Issuer | P2 |
 | CEO-031 | POST | /api/v1/companies/{companyId}/documents | 기업 증빙 등록 | Issuer | P2 |
 | CEO-032 | POST | /api/v1/projects/{id}/review-supplements | 보완 자료 제출 | Issuer | P2 |
@@ -360,15 +361,15 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 처리/요구사항 근거: 세션 폐기; 204
 - 오류: 공통 + AUTH 해당 코드 (04 참조)
 
-### CEO-029 · GET /api/v1/auth/me
+### CEO-029 · GET /api/v1/issuer/auth/me
 
 - 서비스/담당: Issuer / Issuer · P0 · v2 추가
 - 목적: 현재 사용자 조회
-- 요청: —
-- 응답: userId, role, status
+- 요청: `Authorization: Bearer <accessToken>` (issuer JWT), 본문 없음
+- 응답: `userId`(문자열), `role`, `status`
 - 성공 HTTP: 200
-- 처리/요구사항 근거: 본인 세션
-- 오류: 공통 + AUTH 해당 코드 (04 참조)
+- 처리/요구사항 근거: 토큰의 `sub`로 `issuer.users`를 다시 조회해 현재 값을 반환한다.
+- 오류: 401 AUTH-003(토큰 없음)·AUTH-004(잘못된 토큰·aud 불일치·사용자 없음)·AUTH-005(만료), 403 AUTH-002(비활성)
 
 ### CEO-030 · POST /api/v1/companies
 

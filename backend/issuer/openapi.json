@@ -2415,6 +2415,56 @@
         }
       }
     },
+    "/api/v1/issuer/auth/me": {
+      "get": {
+        "operationId": "getIssuerAuthMe",
+        "summary": "내 정보 조회",
+        "tags": [
+          "STEP 19"
+        ],
+        "x-api-id": "CEO-029",
+        "x-priority": "P0",
+        "x-requirements": "CEO001",
+        "description": "issuer 토큰의 sub로 issuer.users를 조회해 현재 역할과 상태를 반환한다.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "AUTH-003 토큰 없음, AUTH-004 잘못된 토큰 또는 해당 사용자 없음, AUTH-005 토큰 만료. WWW-Authenticate: Bearer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "AUTH-002 비활성 계정",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
     "/api/v1/issuer/auth/register": {
       "post": {
         "operationId": "postIssuerAuthRegister",
@@ -2435,8 +2485,7 @@
                   "type": "object",
                   "properties": {
                     "userId": {
-                      "type": "integer",
-                      "format": "int64"
+                      "type": "string"
                     },
                     "loginId": {
                       "type": "string"
@@ -3745,6 +3794,25 @@
       }
     },
     "schemas": {
+      "MeResponse": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "userId",
+          "role",
+          "status"
+        ]
+      },
       "ProblemDetail": {
         "type": "object",
         "description": "RFC 9457 Problem Details + code (ADR-25·42)",
