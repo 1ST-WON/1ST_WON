@@ -3,6 +3,7 @@ package com.woncoin.mts.global.client;
 import com.woncoin.common.exception.BusinessException;
 import com.woncoin.common.exception.ErrorCode;
 import com.woncoin.mts.subscription.dto.InvestorActivity.*;
+import com.woncoin.mts.trading.dto.TradingRead;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -118,6 +119,71 @@ public class BrokerInvestorClient {
                 actor)
             .retrieve()
             .body(new ParameterizedTypeReference<Page<Extinguishment>>() {}));
+  }
+
+  public TradingRead.Cash cash(String actor, UUID id) {
+    return read(() ->
+        authorize(broker.get().uri(PREFIX + "/accounts/{id}/cash-balances", id), actor)
+            .retrieve()
+            .body(TradingRead.Cash.class));
+  }
+
+  public TradingRead.Page<TradingRead.Position> positions(
+      String actor, UUID account, int page, int size) {
+    return read(() ->
+        authorize(
+                broker
+                    .get()
+                    .uri(builder ->
+                        builder
+                            .path(PREFIX + "/positions")
+                            .queryParamIfPresent("accountId", Optional.ofNullable(account))
+                            .queryParam("page", page)
+                            .queryParam("size", size)
+                            .build()),
+                actor)
+            .retrieve()
+            .body(new ParameterizedTypeReference<TradingRead.Page<TradingRead.Position>>() {}));
+  }
+
+  public TradingRead.Position position(String actor, UUID account, UUID security) {
+    return read(() ->
+        authorize(
+                broker
+                    .get()
+                    .uri(builder ->
+                        builder
+                            .path(PREFIX + "/positions/{securityId}")
+                            .queryParamIfPresent("accountId", Optional.ofNullable(account))
+                            .build(security)),
+                actor)
+            .retrieve()
+            .body(TradingRead.Position.class));
+  }
+
+  public TradingRead.Page<TradingRead.Security> tradableSecurities(
+      String actor, TradingRead.TradingStatus status, int page, int size) {
+    return read(() ->
+        authorize(
+                broker
+                    .get()
+                    .uri(builder ->
+                        builder
+                            .path(PREFIX + "/tradable-securities")
+                            .queryParam("status", status.name())
+                            .queryParam("page", page)
+                            .queryParam("size", size)
+                            .build()),
+                actor)
+            .retrieve()
+            .body(new ParameterizedTypeReference<TradingRead.Page<TradingRead.Security>>() {}));
+  }
+
+  public TradingRead.Security tradableSecurity(String actor, UUID security) {
+    return read(() ->
+        authorize(broker.get().uri(PREFIX + "/tradable-securities/{id}", security), actor)
+            .retrieve()
+            .body(TradingRead.Security.class));
   }
 
   private <T extends RestClient.RequestHeadersSpec<?>> T authorize(T request, String actor) {

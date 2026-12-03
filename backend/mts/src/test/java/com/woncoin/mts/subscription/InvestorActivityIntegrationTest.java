@@ -108,13 +108,16 @@ class InvestorActivityIntegrationTest extends IntegrationTestSupport {
                     headers.getFirst("Idempotency-Key"),
                     exchange.getRequestURI().getPath()));
             exchange.getRequestBody().readAllBytes();
-            byte[] body =
-                ("{\"subscriptionId\":\""
+            boolean cash = exchange.getRequestURI().getPath().endsWith("/cash-balances");
+            String response =
+                cash
+                    ? "{\"availableAmount\":\"7000\",\"withdrawableAmount\":\"7000\",\"reservedAmount\":\"3000\"}"
+                    : "{\"subscriptionId\":\""
                         + UUID.randomUUID()
-                        + "\",\"status\":\"VALID\",\"quantity\":\"2\",\"requiredMargin\":\"20000\"}")
-                    .getBytes(StandardCharsets.UTF_8);
+                        + "\",\"status\":\"VALID\",\"quantity\":\"2\",\"requiredMargin\":\"20000\"}";
+            byte[] body = response.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "application/json");
-            exchange.sendResponseHeaders(201, body.length);
+            exchange.sendResponseHeaders(cash ? 200 : 201, body.length);
             try (var stream = exchange.getResponseBody()) {
               stream.write(body);
             }
@@ -127,4 +130,27 @@ class InvestorActivityIntegrationTest extends IntegrationTestSupport {
   }
 
   private record Seen(String authorization, String actor, String key, String path) {}
+
+  @Test
+  void 원화_조회는_요청_헤더가_아닌_JWT의_투자자_ID를_전달한다() throws Exception {
+    // given
+    UUID account = UUID.randomUUID();
+
+    // when
+    var response =
+        mvc.perform(
+            get("/api/v1/accounts/{id}/cash-balances", account)
+                .with(jwt().jwt(token -> token.subject("117")))
+                .header("X-Mts-User-Id", "999"));
+
+    // then
+    response.andExpect(status().isOk()).andExpect(jsonPath("$.availableAmount").value("7000"));
+    assertThat(CAPTURED.get())
+        .isEqualTo(
+            new Seen(
+                "Bearer " + TOKEN,
+                "117",
+                null,
+                "/api/v1/internal/mts/accounts/" + account + "/cash-balances"));
+  }
 }

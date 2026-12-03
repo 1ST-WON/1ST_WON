@@ -273,6 +273,7 @@ Broker 내부 Java 연동 기준이다. 실제 클래스·메서드와 오류 �
 - 요청: —
 - 응답: availableAmount, withdrawableAmount, reservedAmount
 - 성공 HTTP: 200
+- 조회 기준: 본인 계좌의 사용 가능액은 확정 원화에서 예약 원화를 뺀 값입니다. 별도 출금 제한이 없는 데모에서 출금 가능액은 사용 가능액과 같습니다. 원화 잔고 행이 없는 본인 계좌는 0원을 반환합니다.
 - 처리/요구사항 근거: 본인 계좌 상태·예수금 · MTS-003·004
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
 
@@ -280,8 +281,9 @@ Broker 내부 Java 연동 기준이다. 실제 클래스·메서드와 오류 �
 
 - 서비스/담당: MTS / MTS · P1 · v1
 - 목적: 본인의 종목별 확정 보유 좌수와 예약량을 조회합니다.
-- 요청: accountId?
+- 요청: accountId?, page?, size?
 - 응답: securityId, confirmedQuantity, reservedQuantity, availableQuantity, asOf
+- 조회 기준: accountId 생략 시 활성 계좌가 하나면 그 계좌를 사용합니다. 여러 개면 계좌 지정을 요청합니다. availableQuantity는 확정 좌수에서 예약 좌수를 뺀 값이며, asOf는 조회 기준 시각입니다.
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 최초·거래 후 확정 보유량 · MTS-011·018
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
@@ -292,6 +294,7 @@ Broker 내부 Java 연동 기준이다. 실제 클래스·메서드와 오류 �
 - 목적: 특정 종목의 확정 잔고와 매도 가능 좌수를 확인합니다.
 - 요청: accountId?
 - 응답: securityId, confirmedQuantity, reservedQuantity, availableQuantity, asOf
+- 조회 기준: 계좌 선택은 MTS-009와 동일합니다. 지정 계좌에 해당 종목의 잔고 기록이 없으면 404입니다.
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 최초·거래 후 확정 보유량 · MTS-011·018
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
@@ -300,8 +303,9 @@ Broker 내부 Java 연동 기준이다. 실제 클래스·메서드와 오류 �
 
 - 서비스/담당: MTS / MTS · P1 · v1
 - 목적: 현재 주문할 수 있는 종목을 조회합니다.
-- 요청: status?
+- 요청: status?(기본 OPEN), page?, size?
 - 응답: securityId, tradingStatus, orderConditions, feeRateBps
+- 조회 기준: 기본 목록은 발행 완료되고 거래가 열린 종목입니다. orderConditions는 minimumQuantity, minimumLimitPrice를 문자열로 반환합니다.
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 거래 종목·조건 · MTS-012
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
@@ -312,6 +316,7 @@ Broker 내부 Java 연동 기준이다. 실제 클래스·메서드와 오류 �
 - 목적: 특정 종목의 주문 가능 조건과 수수료율을 조회합니다.
 - 요청: —
 - 응답: securityId, tradingStatus, orderConditions, feeRateBps
+- 조회 기준: 요청한 종목의 현재 거래 상태와 주문 조건을 반환합니다.
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 거래 종목·조건 · MTS-012
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
