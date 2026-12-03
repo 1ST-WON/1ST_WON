@@ -22,7 +22,6 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.web3j.crypto.Hash;
 import tools.jackson.databind.JsonNode;
 
 @Slf4j
@@ -30,8 +29,6 @@ import tools.jackson.databind.JsonNode;
 @RequiredArgsConstructor
 @ConditionalOnProperty(name = "blockchain.dispatch.enabled", havingValue = "true")
 public class IssuanceReconciliation {
-  private static final String ISSUED = Hash.sha3String("AllocationIssued(bytes32,bytes32,uint256)");
-  private static final String TRANSFER = Hash.sha3String("Transfer(address,address,uint256)");
   private static final String ZERO = "0x" + "0".repeat(64);
 
   private final IssuanceRepository repository;
@@ -134,8 +131,9 @@ public class IssuanceReconciliation {
       var topics = log.path("topics");
       String emitter = field(log, "address");
       String signature = topics.path(0).stringValue("");
-      boolean issued = issuance.equals(emitter) && ISSUED.equals(signature);
-      boolean transfer = token.equals(emitter) && TRANSFER.equals(signature);
+      boolean issued =
+          issuance.equals(emitter) && IssuanceChain.ALLOCATION_ISSUED_TOPIC.equals(signature);
+      boolean transfer = token.equals(emitter) && IssuanceChain.TRANSFER_TOPIC.equals(signature);
       if (!issued && !transfer) continue;
       if (topics.size() != 3
           || !attempt.hash().equals(field(log, "transactionHash"))
@@ -219,7 +217,7 @@ public class IssuanceReconciliation {
               attempt.hash(),
               indices.get(line.wallet()),
               token,
-              TRANSFER,
+              IssuanceChain.TRANSFER_TOPIC,
               attempt.block(),
               attempt.height(),
               "0x" + "0".repeat(40),

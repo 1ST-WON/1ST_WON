@@ -631,6 +631,23 @@
 | `failure_code` | text | 예 | — |  |
 | `completed_at` | timestamp with time zone | 예 | — |  |
 
+## `broker.chain_registration_requests`
+
+[DDL](../flyway/sql/V20261203093001__create_broker_chain_registration_requests.sql)
+
+| 필드 | PostgreSQL 타입 | NULL 허용 | 키·의미 |
+|---|---|---|---|
+| `operation_id` | uuid | 아니오 | PK, 체인 검증 작업 FK |
+| `registration_id` | uuid | 아니오 | UK, 대표 Token 등록 행 FK |
+| `factory_salt` | text | 아니오 | 접수한 Factory salt |
+| `token_address` | text | 아니오 | 소문자 토큰 주소 |
+| `contract_addresses` | jsonb | 아니오 | 컨트랙트 종류를 키로 하는 소문자 주소 객체 |
+| `creation_tx_hash` | text | 아니오 | 생성 거래 해시 |
+| `setup_tx_hashes` | jsonb | 아니오 | 설정 거래 해시 배열, 빈 배열 허용 |
+
+이 테이블은 SEC-043에서 받은 공개 배포 정보를 보존한다. Broker DB 계정은 추가·조회할 수 있다. 검증 결과 및 오류는 기존 컨트랙트 등록·역할·작업 테이블에서 관리한다.
+
+
 ## `broker.chain_poll_cursors`
 
 [DDL](../flyway/sql/V20261201133248__create_broker_chain_operations.sql)

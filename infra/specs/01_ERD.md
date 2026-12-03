@@ -133,6 +133,14 @@ nonce 조회나 초안 생성 실패는 거래 시도 행 없이 `broker.chain_o
 | `broker.token_restriction_actions` | `(account_id) → broker.securities_accounts(id)`<br>`(operation_id) → broker.chain_operations(id)`<br>`(requested_by) → broker.users(id)`<br>`(security_id) → broker.securities(id)` |
 | `broker.trading_control_actions` | `(operation_id) → broker.chain_operations(id)`<br>`(requested_by) → broker.users(id)`<br>`(security_id) → broker.securities(id)` |
 
+### create_broker_chain_registration_requests
+
+| 자식 테이블 | FK → 부모 |
+|---|---|
+| `broker.chain_registration_requests` | `(operation_id) → broker.chain_operations(id)`<br>`(registration_id) → broker.contract_registrations(id)` |
+
+등록 요청은 작업당 한 건이다. `registration_id`는 같은 종목과 체인의 대표 Token 등록 행을 가리킨다. 접수 시 요청과 작업을 같은 트랜잭션에서 저장한다. 요청 원본으로 재검증하며 확정 블록·코드·역할의 검증 결과는 기존 등록 및 역할 테이블에 기록한다.
+
 ### create_broker_subscriptions_and_issuance
 
 | 자식 테이블 | FK → 부모 |
