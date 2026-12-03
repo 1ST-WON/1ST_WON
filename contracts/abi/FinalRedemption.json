@@ -142,6 +142,13 @@
     "type": "function"
   },
   {
+    "inputs": [],
+    "name": "pauseTransfers",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
     "inputs": [
       {
         "internalType": "bytes32",
