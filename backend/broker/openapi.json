@@ -2512,7 +2512,8 @@
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
           },
           {
             "name": "X-Issuer-Project-Id",
@@ -2590,7 +2591,8 @@
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
           },
           {
             "name": "X-Issuer-Project-Id",
@@ -2665,7 +2667,8 @@
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
           },
           {
             "name": "X-Issuer-Project-Id",
@@ -2744,7 +2747,8 @@
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
           },
           {
             "name": "X-Issuer-Project-Id",
@@ -2838,7 +2842,8 @@
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
           },
           {
             "name": "X-Issuer-Project-Id",
@@ -2932,7 +2937,8 @@
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
           },
           {
             "name": "X-Issuer-Project-Id",
@@ -3087,7 +3093,8 @@
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
           },
           {
             "name": "X-Issuer-Project-Id",
@@ -3190,7 +3197,8 @@
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
           },
           {
             "name": "X-Issuer-Project-Id",
@@ -3269,7 +3277,8 @@
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
           }
         ],
         "responses": {
@@ -3324,7 +3333,8 @@
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
           }
         ],
         "responses": {
@@ -4293,6 +4303,257 @@
                 ]
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/internal/mts/accounts": {
+      "get": {
+        "operationId": "internalInvestorAccount",
+        "x-api-id": "MTS-001",
+        "summary": "본인 모의 증권계좌 조회",
+        "security": [
+          {
+            "mtsServiceBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Mts-User-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "본인 모의 증권계좌 조회",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvestorAccountSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "post": {
+        "operationId": "internalInvestorOpenAccount",
+        "x-api-id": "MTS-027",
+        "summary": "모의 증권계좌 개설 또는 기존 계좌 반환",
+        "security": [
+          {
+            "mtsServiceBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Mts-User-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "모의 증권계좌 개설 또는 기존 계좌 반환",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvestorAccountSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/api/v1/internal/mts/offerings/{id}/disclosure-acknowledgments": {
+      "post": {
+        "operationId": "internalInvestorDisclosure",
+        "x-api-id": "MTS-005",
+        "summary": "투자설명서 확인 기록과 청약 자격 점검",
+        "security": [
+          {
+            "mtsServiceBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Mts-User-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvestorDisclosureRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "투자설명서 확인 기록과 청약 자격 점검",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvestorDisclosureAcknowledgment"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "description": "최신 투자설명서 버전이 아님",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/internal/mts/order-validations": {
+      "post": {
+        "operationId": "internalInvestorOrderValidation",
+        "x-api-id": "MTS-013",
+        "summary": "예약 없이 주문 가능 여부와 예상 수수료 확인",
+        "security": [
+          {
+            "mtsServiceBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Mts-User-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvestorOrderValidationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "예약 없이 주문 가능 여부와 예상 수수료 확인",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvestorOrderValidation"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           }
         }
       }
@@ -13868,6 +14129,517 @@
           }
         ]
       }
+    },
+    "/api/v1/internal/issuer/projects/{id}/reviews": {
+      "get": {
+        "operationId": "brokerIssuerReviews",
+        "summary": "Issuer 사업 심사 결과",
+        "security": [
+          {
+            "issuerServiceBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
+          },
+          {
+            "name": "X-Issuer-Project-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "description": "0 이상의 부호 없는 10진수(기본 0). 빈 값이면 기본값. 공백·부호·선행 0이 있거나 두 번 오면 400. 같은 이름의 헤더와 !page·_page는 무시. page × size는 2147483647 이하"
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "description": "1~100의 부호 없는 10진수(기본 20). 빈 값이면 기본값. 공백·부호·선행 0이 있거나 두 번 오면 400. 같은 이름의 헤더와 !size·_size는 무시"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "조회 성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "reviewId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "status": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "decidedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          }
+                        },
+                        "required": [
+                          "reviewId",
+                          "status",
+                          "reason",
+                          "decidedAt"
+                        ]
+                      }
+                    },
+                    "page": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "size": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 100
+                    },
+                    "totalCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "page",
+                    "size",
+                    "totalCount"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "잘못된 요청"
+          },
+          "401": {
+            "description": "인증 필요"
+          },
+          "403": {
+            "description": "권한 없음"
+          },
+          "404": {
+            "description": "리소스를 찾을 수 없음"
+          }
+        },
+        "description": "X-Issuer-Project-Id가 경로의 사업 ID와 다르면 404. 결과가 없으면 빈 목록. reason·decidedAt은 APPROVE·REJECT·REQUEST_SUPPLEMENT 마지막 행 기준. 정렬: 마지막 결정 시각 내림차순(결정 없는 심사 먼저), 같으면 id 오름차순. 한 심사 안에서 결정 시각이 같으면 review_actions.id가 큰 행을 쓴다. page·size는 Issuer ReportPageCondition(CEO-004)과 같은 규칙이고 어기면 400 COMMON-001"
+      }
+    },
+    "/api/v1/internal/issuer/projects/{id}/valuations": {
+      "get": {
+        "operationId": "brokerIssuerValuations",
+        "summary": "Issuer 모의 가치평가 결과",
+        "security": [
+          {
+            "issuerServiceBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
+          },
+          {
+            "name": "X-Issuer-Project-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "description": "0 이상의 부호 없는 10진수(기본 0). 빈 값이면 기본값. 공백·부호·선행 0이 있거나 두 번 오면 400. 같은 이름의 헤더와 !page·_page는 무시. page × size는 2147483647 이하"
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "description": "1~100의 부호 없는 10진수(기본 20). 빈 값이면 기본값. 공백·부호·선행 0이 있거나 두 번 오면 400. 같은 이름의 헤더와 !size·_size는 무시"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "조회 성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "valuationId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "estimatedValue": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "APPROVED",
+                              "REJECTED"
+                            ]
+                          },
+                          "summary": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "valuationId",
+                          "estimatedValue",
+                          "status",
+                          "summary"
+                        ]
+                      }
+                    },
+                    "page": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "size": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 100
+                    },
+                    "totalCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "page",
+                    "size",
+                    "totalCount"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "잘못된 요청"
+          },
+          "401": {
+            "description": "인증 필요"
+          },
+          "403": {
+            "description": "권한 없음"
+          },
+          "404": {
+            "description": "리소스를 찾을 수 없음"
+          }
+        },
+        "description": "X-Issuer-Project-Id가 경로의 사업 ID와 다르면 404. 결과가 없으면 빈 목록. status는 valuations.outcome. 정렬: evaluated_at 내림차순, 같으면 id 오름차순. page·size는 Issuer ReportPageCondition(CEO-004)과 같은 규칙이고 어기면 400 COMMON-001"
+      }
+    },
+    "/api/v1/internal/issuer/offerings/{id}/subscription-summary": {
+      "get": {
+        "operationId": "brokerIssuerSubscriptionSummary",
+        "summary": "Issuer 공모 조건·청약 집계",
+        "security": [
+          {
+            "issuerServiceBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
+          },
+          {
+            "name": "X-Issuer-Project-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "조회 성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "offeringId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "unitPrice": {
+                      "type": "string"
+                    },
+                    "targetQuantity": {
+                      "type": "string"
+                    },
+                    "opensAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    },
+                    "closesAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    },
+                    "subscribedQuantity": {
+                      "type": "string"
+                    },
+                    "enrollmentCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "offeringId",
+                    "status",
+                    "unitPrice",
+                    "targetQuantity",
+                    "opensAt",
+                    "closesAt",
+                    "subscribedQuantity",
+                    "enrollmentCount"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "잘못된 요청"
+          },
+          "401": {
+            "description": "인증 필요"
+          },
+          "403": {
+            "description": "권한 없음"
+          },
+          "404": {
+            "description": "리소스를 찾을 수 없음"
+          }
+        },
+        "description": "X-Issuer-Project-Id가 공모의 사업과 다르면 404. 청약은 INVALID·CANCELLED만 빼고 합산, enrollmentCount는 서로 다른 계좌 수"
+      }
+    },
+    "/api/v1/internal/issuer/securities/{id}/distributions": {
+      "get": {
+        "operationId": "brokerIssuerDistributions",
+        "summary": "Issuer 분배 회차 현황",
+        "security": [
+          {
+            "issuerServiceBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
+          },
+          {
+            "name": "X-Issuer-Project-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "description": "0 이상의 부호 없는 10진수(기본 0). 빈 값이면 기본값. 공백·부호·선행 0이 있거나 두 번 오면 400. 같은 이름의 헤더와 !page·_page는 무시. page × size는 2147483647 이하"
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "description": "1~100의 부호 없는 10진수(기본 20). 빈 값이면 기본값. 공백·부호·선행 0이 있거나 두 번 오면 400. 같은 이름의 헤더와 !size·_size는 무시"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "조회 성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "roundId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "status": {
+                            "type": "string"
+                          },
+                          "recordAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "totalPayableAmount": {
+                            "type": "string"
+                          },
+                          "paidAmount": {
+                            "type": "string"
+                          },
+                          "payoutRequestId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid"
+                          }
+                        },
+                        "required": [
+                          "roundId",
+                          "status",
+                          "recordAt",
+                          "totalPayableAmount",
+                          "paidAmount",
+                          "payoutRequestId"
+                        ]
+                      }
+                    },
+                    "page": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "size": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 100
+                    },
+                    "totalCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "page",
+                    "size",
+                    "totalCount"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "잘못된 요청"
+          },
+          "401": {
+            "description": "인증 필요"
+          },
+          "403": {
+            "description": "권한 없음"
+          },
+          "404": {
+            "description": "리소스를 찾을 수 없음"
+          }
+        },
+        "description": "X-Issuer-Project-Id가 종목의 사업과 다르면 404. totalPayableAmount는 지급 행 합계, paidAmount는 PAID 지급 합계. 정렬: record_at 내림차순, 같으면 id 오름차순. page·size는 Issuer ReportPageCondition(CEO-004)과 같은 규칙이고 어기면 400 COMMON-001"
+      }
     }
   },
   "components": {
@@ -13906,6 +14678,154 @@
       }
     },
     "schemas": {
+      "InvestorAccountSummary": {
+        "type": "object",
+        "required": [
+          "accountId",
+          "status",
+          "subscriptionEnabled",
+          "tradingEnabled"
+        ],
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "ACTIVE",
+              "SUSPENDED",
+              "CLOSED"
+            ]
+          },
+          "subscriptionEnabled": {
+            "type": "boolean"
+          },
+          "tradingEnabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "InvestorDisclosureRequest": {
+        "type": "object",
+        "required": [
+          "accountId",
+          "disclosureVersion"
+        ],
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "disclosureVersion": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int32"
+          }
+        }
+      },
+      "InvestorDisclosureAcknowledgment": {
+        "type": "object",
+        "required": [
+          "acknowledgmentId",
+          "eligible",
+          "reasonCodes",
+          "checkedAt"
+        ],
+        "properties": {
+          "acknowledgmentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "eligible": {
+            "type": "boolean"
+          },
+          "reasonCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "InvestorOrderValidationRequest": {
+        "type": "object",
+        "required": [
+          "accountId",
+          "securityId",
+          "side",
+          "quantity",
+          "limitPrice"
+        ],
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "securityId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "side": {
+            "type": "string",
+            "enum": [
+              "BUY",
+              "SELL"
+            ]
+          },
+          "quantity": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,77}$"
+          },
+          "limitPrice": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          }
+        }
+      },
+      "InvestorOrderValidation": {
+        "type": "object",
+        "required": [
+          "eligible",
+          "estimatedFee",
+          "reasonCodes"
+        ],
+        "properties": {
+          "eligible": {
+            "type": "boolean"
+          },
+          "estimatedFee": {
+            "type": "string",
+            "pattern": "^[0-9]+$"
+          },
+          "requiredCash": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9]+$"
+          },
+          "availableQuantity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9]+$"
+          },
+          "reasonCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "CreateOfferingRequest": {
         "type": "object",
         "required": [

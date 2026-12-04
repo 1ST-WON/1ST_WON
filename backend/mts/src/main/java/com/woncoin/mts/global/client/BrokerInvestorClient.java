@@ -2,6 +2,7 @@ package com.woncoin.mts.global.client;
 
 import com.woncoin.common.exception.BusinessException;
 import com.woncoin.common.exception.ErrorCode;
+import com.woncoin.common.mts.InvestorReadiness.*;
 import com.woncoin.mts.subscription.dto.InvestorActivity.*;
 import com.woncoin.mts.trading.dto.Executions;
 import com.woncoin.mts.trading.dto.Orders;
@@ -79,6 +80,39 @@ public class BrokerInvestorClient {
             .body(data)
             .retrieve()
             .body(Applied.class));
+  }
+
+  public Account account(String actor) {
+    return read(() ->
+        authorize(broker.get().uri(PREFIX + "/accounts"), actor).retrieve().body(Account.class));
+  }
+
+  public Account open(String actor, String key) {
+    return read(() ->
+        authorize(broker.post().uri(PREFIX + "/accounts"), actor)
+            .header("Idempotency-Key", key)
+            .retrieve()
+            .body(Account.class));
+  }
+
+  public DisclosureAcknowledged acknowledge(
+      String actor, String key, UUID offering, DisclosureRequest data) {
+    return read(() ->
+        authorize(
+                broker.post().uri(PREFIX + "/offerings/{id}/disclosure-acknowledgments", offering),
+                actor)
+            .header("Idempotency-Key", key)
+            .body(data)
+            .retrieve()
+            .body(DisclosureAcknowledged.class));
+  }
+
+  public OrderValidation validateOrder(String actor, OrderValidationRequest data) {
+    return read(() ->
+        authorize(broker.post().uri(PREFIX + "/order-validations"), actor)
+            .body(data)
+            .retrieve()
+            .body(OrderValidation.class));
   }
 
   public Subscription find(String actor, UUID id) {

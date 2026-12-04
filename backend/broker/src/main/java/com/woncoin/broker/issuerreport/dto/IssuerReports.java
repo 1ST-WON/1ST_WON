@@ -43,4 +43,32 @@ public final class IssuerReports {
       String outstandingQuantity,
       String extinguishedQuantity,
       Instant reconciledAt) {}
+
+  public record Review(UUID reviewId, String status, String reason, Instant decidedAt) {}
+
+  public record Reviews(List<Review> items, int page, int size, long totalCount) {}
+
+  public record Valuation(UUID valuationId, String estimatedValue, String status, String summary) {}
+
+  public record Valuations(List<Valuation> items, int page, int size, long totalCount) {}
+
+  public record Offering(
+      UUID offeringId,
+      String status,
+      String unitPrice,
+      String targetQuantity,
+      Instant opensAt,
+      Instant closesAt,
+      String subscribedQuantity,
+      long enrollmentCount) {}
+
+  public record Distribution(
+      UUID roundId,
+      String status,
+      Instant recordAt,
+      String totalPayableAmount,
+      String paidAmount,
+      UUID payoutRequestId) {}
+
+  public record Distributions(List<Distribution> items, int page, int size, long totalCount) {}
 }

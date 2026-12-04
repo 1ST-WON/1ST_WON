@@ -136,17 +136,17 @@ BROKER_TRADING_SUPPORT_APPROVALS='{"95000000-0000-4000-8000-000000000023":"DEMO-
 
 - 응답: accountId, status, subscriptionEnabled, tradingEnabled
 - 성공 HTTP: 200
-- 처리/요구사항 근거: 본인 계좌 상태·예수금 · MTS-003·004
+- 처리/요구사항 근거: 로그인 투자자와 연결된 Broker 계좌를 조회한다. 계좌가 없으면 404를 반환한다.
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
 
 ### MTS-005 · POST /api/v1/offerings/{id}/disclosure-acknowledgments
 
 - 서비스/담당: MTS / MTS · P1 · v1
 - 목적: 투자설명서 확인을 기록하고 청약 자격을 점검합니다.
-- 요청: accountId, disclosureVersion
+- 요청: accountId, disclosureVersion. Idempotency-Key 헤더 필수.
 - 응답: acknowledgmentId, eligible, reasonCodes[], checkedAt
 - 성공 HTTP: 201
-- 처리/요구사항 근거: 설명서 확인과 청약 자격 점검 · MTS-007
+- 처리/요구사항 근거: 본인 계좌로 최신 공개 설명서에 대한 확인을 저장하고 계좌 상태·청약 허용 여부·접수 기간·투자자별 한도를 점검한다. 버전이 다르면 422 OFFER-004를 반환하며 확인을 저장하지 않는다.
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
 
 ### MTS-013 · POST /api/v1/order-validations
@@ -156,7 +156,7 @@ BROKER_TRADING_SUPPORT_APPROVALS='{"95000000-0000-4000-8000-000000000023":"DEMO-
 - 요청: accountId, securityId, side, quantity, limitPrice
 - 응답: eligible, estimatedFee, requiredCash?, availableQuantity?, reasonCodes[]
 - 성공 HTTP: 200
-- 처리/요구사항 근거: 주문 전 검토, 실제 주문에서 재검증 · MTS-013
+- 처리/요구사항 근거: 본인 계좌의 거래 가능 여부와 종목의 거래 상태를 점검한다. 매수는 가용 예수금과 수수료를 포함한 필요 금액을, 매도는 확정 잔고에서 예약 좌수를 뺀 가용 좌수를 비교한다. 예상 수수료는 종목 수수료율을 적용해 원 단위로 버린다. 주문 불가도 eligible=false 및 reasonCodes를 HTTP 200으로 반환한다. 잔고 예약은 실제 주문에서 처리한다.
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
 
 ### BC-002 · POST /api/v1/internal/blockchain/chain-registrations
@@ -193,10 +193,10 @@ BROKER_TRADING_SUPPORT_APPROVALS='{"95000000-0000-4000-8000-000000000023":"DEMO-
 
 - 서비스/담당: MTS / MTS · P1 · v2 추가
 - 목적: 모의 증권계좌 개설
-- 요청: —
+- 요청: 본문 없음. Idempotency-Key 헤더 필수.
 - 응답: accountId, status, subscriptionEnabled, tradingEnabled
 - 성공 HTTP: 202
-- 처리/요구사항 근거: Broker 위임; 투자자 검증 전 거래 비활성; 데모 주소는 별도 운영 준비
+- 처리/요구사항 근거: Broker가 기존 계좌를 반환하거나 모의 계좌를 개설한다. 신규 계좌는 PENDING이며 청약·거래 플래그는 false, 초기 예수금은 0원이다. 응답의 Location으로 본인 계좌를 조회한다. 데모 주소는 별도 운영 단계에서 연결한다.
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
 
 ### SEC-042 · POST /api/v1/securities
