@@ -13781,7 +13781,7 @@
         "x-api-id": "SEC-045",
         "operationId": "restrictSecurityTransfer",
         "summary": "이전 동결·해제 요청",
-        "description": "업무 컨트랙트 진입점과 실행 권한 확인 전에는 요청을 거절한다.",
+        "description": "배포된 TradingControls와 실행 권한을 확인한 경우 작업을 접수한다. 준비 전에는 요청을 거절한다.",
         "parameters": [
           {
             "name": "id",
@@ -13853,6 +13853,38 @@
           }
         },
         "responses": {
+          "202": {
+            "description": "작업 저장 완료",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "operationId",
+                    "status"
+                  ],
+                  "properties": {
+                    "operationId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "status": {
+                      "type": "string",
+                      "const": "PENDING"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Location": {
+                "description": "저장된 작업 상태 조회 경로",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "400": {
             "$ref": "#/components/responses/BadRequest"
           },
@@ -14004,7 +14036,7 @@
         "x-api-id": "SEC-047",
         "operationId": "resumeSecurityTrading",
         "summary": "종목 거래 재개 요청",
-        "description": "업무 컨트랙트 진입점과 실행 권한 확인 전에는 요청을 거절하고 신규 주문 차단을 유지한다.",
+        "description": "배포된 TradingControls와 실행 권한을 확인한 경우 재개를 접수한다. 온체인 결과가 확정될 때까지 신규 주문 차단을 유지한다.",
         "parameters": [
           {
             "name": "id",
@@ -14053,6 +14085,38 @@
           }
         },
         "responses": {
+          "202": {
+            "description": "작업 저장 완료",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "operationId",
+                    "status"
+                  ],
+                  "properties": {
+                    "operationId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "status": {
+                      "type": "string",
+                      "const": "PENDING"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Location": {
+                "description": "저장된 작업 상태 조회 경로",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "400": {
             "$ref": "#/components/responses/BadRequest"
           },

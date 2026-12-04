@@ -2,6 +2,7 @@ package com.woncoin.broker.closeout.service;
 
 import com.woncoin.broker.blockchain.dto.DispatchRequest;
 import com.woncoin.broker.blockchain.dto.DispatchRequest.*;
+import com.woncoin.broker.blockchain.repository.ChainControlRepository;
 import com.woncoin.broker.blockchain.service.BlockchainDispatchService;
 import com.woncoin.broker.blockchain.service.IssuanceChain;
 import com.woncoin.broker.closeout.dto.CloseoutDtos.*;
@@ -24,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class CloseoutService {
   private final CloseoutRepository repository;
+  private final ChainControlRepository controls;
   private final IssuanceRepository contracts;
   private final BlockchainDispatchService dispatch;
   private final BrokerIdempotencyService idempotency;
@@ -44,7 +46,8 @@ public class CloseoutService {
               repository.lock(security).orElseThrow(() -> new BusinessException(Failure.MISSING));
           if (subject.version() != request.expectedVersion()
               || !"ISSUED".equals(subject.status())
-              || repository.bySecurity(security).isPresent())
+              || repository.bySecurity(security).isPresent()
+              || controls.hasPendingResumption(security))
             throw new BusinessException(Failure.CONFLICT);
           contract(security, "Token");
           contract(security, "FinalRedemption");

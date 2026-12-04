@@ -95,15 +95,15 @@ public class SecurityControlsRepository {
     return operationId;
   }
 
-  public void createSuspension(
-      UUID actionId, UUID securityId, UUID operationId, long actor, String reason) {
+  public void createTradingAction(
+      UUID actionId, UUID securityId, UUID operationId, long actor, String reason, String type) {
     jdbc.sql(
             """
             INSERT INTO broker.trading_control_actions
               (id, security_id, operation_id, requested_by, reason, control_type, status)
-            VALUES (?, ?, ?, ?, ?, 'SUSPEND', 'ON_HOLD')
+            VALUES (?, ?, ?, ?, ?, ?, 'ON_HOLD')
             """)
-        .params(actionId, securityId, operationId, actor, reason)
+        .params(actionId, securityId, operationId, actor, reason, type)
         .update();
   }
 
@@ -113,7 +113,7 @@ public class SecurityControlsRepository {
             SELECT o.status, o.phase, s.trading_status
             FROM broker.chain_operations o JOIN broker.securities s ON s.id = o.security_id
             WHERE o.security_id = ? AND o.id = ?
-              AND o.operation_type IN ('IDENTITY_REGISTRATION', 'TRADING_SUSPENSION')
+              AND o.operation_type IN ('IDENTITY_REGISTRATION', 'TRADING_SUSPENSION', 'TRADING_RESUMPTION', 'TRANSFER_RESTRICTION')
             """)
         .params(securityId, operationId)
         .query((row, index) ->
@@ -125,7 +125,9 @@ public class SecurityControlsRepository {
 
   public enum OperationType {
     IDENTITY_REGISTRATION("REGISTER"),
-    TRADING_SUSPENSION("PAUSE");
+    TRADING_SUSPENSION("PAUSE"),
+    TRADING_RESUMPTION("RESUME_TRADING"),
+    TRANSFER_RESTRICTION("RESTRICT");
 
     private final String phase;
 
