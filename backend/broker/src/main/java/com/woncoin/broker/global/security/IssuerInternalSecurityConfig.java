@@ -13,6 +13,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 
 @Configuration
 public class IssuerInternalSecurityConfig {
@@ -22,10 +23,14 @@ public class IssuerInternalSecurityConfig {
       HttpSecurity http,
       SecurityErrorHandler errors,
       @Value("${ISSUER_BROKER_SERVICE_TOKEN:}") String token,
-      @Value("${MTS_BROKER_SERVICE_TOKEN:}") String mtsToken)
+      @Value("${MTS_BROKER_SERVICE_TOKEN:}") String mtsToken,
+      @Value("${BROKER_ISSUER_SERVICE_TOKEN:}") String outboundToken)
       throws Exception {
     byte[] expected = token.getBytes(StandardCharsets.UTF_8);
     boolean configured = token.length() >= 32 && !token.equals(mtsToken);
+    var receive =
+        PathPatternRequestMatcher.withDefaults()
+            .matcher(HttpMethod.POST, "/api/v1/internal/issuer/events");
     return http.securityMatcher("/api/v1/internal/issuer/**")
         .csrf(AbstractHttpConfigurer::disable)
         .sessionManagement(
@@ -37,7 +42,10 @@ public class IssuerInternalSecurityConfig {
                   String header = request.getHeader("Authorization");
                   return new AuthorizationDecision(
                       configured
-                          && HttpMethod.GET.matches(request.getMethod())
+                          && (HttpMethod.GET.matches(request.getMethod())
+                              || (receive.matches(request)
+                                  && token.matches("[!-~]{32,}")
+                                  && !token.equals(outboundToken)))
                           && header != null
                           && header.startsWith("Bearer ")
                           && MessageDigest.isEqual(

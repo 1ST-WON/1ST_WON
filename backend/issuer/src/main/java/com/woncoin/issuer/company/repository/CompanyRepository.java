@@ -1,9 +1,12 @@
 package com.woncoin.issuer.company.repository;
 
 import com.woncoin.issuer.company.entity.Company;
+import com.woncoin.issuer.company.entity.CompanyStatus;
 import jakarta.persistence.LockModeType;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -12,6 +15,8 @@ import org.springframework.data.repository.query.Param;
 public interface CompanyRepository extends JpaRepository<Company, UUID> {
 
   boolean existsByBusinessNumber(String businessNumber);
+
+  Page<Company> findByStatus(CompanyStatus status, Pageable pageable);
 
   // 승인 결과 반영·재신청이 같은 기업에서 겹치지 않게 행을 잠그고 읽는다.
   @Lock(LockModeType.PESSIMISTIC_WRITE)

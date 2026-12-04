@@ -185,6 +185,10 @@
 
 ## `broker.integration_outboxes`
 
+[기업 등록 결정 전달 변경 DDL](../flyway/sql/V20261204071043__add_broker_company_registration_decisions.sql)
+
+기업 등록 결정 전달에서 `attempt_count`, `next_attempt_at`, `last_error_code`, `delivery_order`를 사용한다. 상태는 PENDING·DELIVERED·FAILED다.
+
 [DDL](../flyway/sql/V20261201133242__create_service_integration_tables.sql)
 
 | 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
@@ -196,6 +200,18 @@
 | `status` | text | 아니오 | `'PENDING'::text` |  |
 | `created_at` | timestamp with time zone | 아니오 | `now()` |  |
 | `delivered_at` | timestamp with time zone | 예 | — |  |
+
+## `broker.company_registration_decisions`
+
+[생성 DDL](../flyway/sql/V20261204071043__add_broker_company_registration_decisions.sql)
+
+기업 등록 요청별 승인·반려 접수 기록이다. 기본 키는 `(company_id, requested_at)`이며 `decision`, `reason`, `decided_at`, `decided_by`를 기록한다. `decided_by`는 Broker 직원 FK다. Issuer의 기업 상태 원본과는 내부 연동으로 연결한다.
+
+## `broker.company_registration_requests`
+
+[생성 DDL](../flyway/sql/V20261204073749__add_broker_company_registration_inbox.sql)
+
+`company_id`(uuid, PK)와 `requested_at`(timestamptz)을 보관한다. Issuer의 `COMPANY_REGISTRATION_REQUESTED`를 처리할 때 같은 기업의 이전 요청보다 시각이 새로울 경우에만 갱신한다. `broker.integration_inboxes` 기록과 같은 트랜잭션에서 저장한다.
 
 ## `issuer.idempotency_records`
 
