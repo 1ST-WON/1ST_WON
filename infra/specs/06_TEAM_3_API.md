@@ -71,14 +71,6 @@ Broker 내부 Java 연동 기준이다. 실제 클래스·메서드와 오류 �
 
 | ID | Method | 경로 | 기능 | 개발 담당 | 우선순위 |
 |---|---|---|---|---|---|
-| CEO-014 | GET | /api/v1/offerings/{id}/allocation-results | 모집 성립 여부와 최종 배정·유효 납입 집계를 확인합니다. | Issuer | P1 |
-| CEO-015 | GET | /api/v1/securities/{id}/issuance-results | 온체인 발행과 고객계좌부 대사 완료 여부를 확인합니다. | Issuer | P1 |
-| CEO-016 | GET | /api/v1/securities/{id}/funding-settlements | 기업에 지급될 조달금과 수수료·지급 상태를 확인합니다. | Issuer | P1 |
-| CEO-017 | GET | /api/v1/securities/{id}/overview | 발행한 종목의 유통 중인 좌수와 생애주기 상태를 한눈에 확인합니다. | Issuer | P1 |
-| CEO-018 | GET | /api/v1/securities/{id}/rights-summary | 종목의 확정 권리자 수와 권리 보유량을 집계로 확인합니다. | Issuer | P1 |
-| CEO-019 | GET | /api/v1/securities/{id}/rights-events | 발행·이전·소멸에 따른 권리 수량 변경 이력을 집계로 확인합니다. | Issuer | P1 |
-| CEO-020 | GET | /api/v1/securities/{id}/trading-summary | 매매 체결 수량과 실제 권리 이전이 확정된 수량을 비교합니다. | Issuer | P1 |
-| CEO-025 | GET | /api/v1/securities/{id}/closeout | 사업 최종 정산과 토큰증권 전량 소각 결과를 확인합니다. | Issuer | P1 |
 | SEC-024 | GET | /api/v1/orders | 관리 범위의 매수·매도 주문을 상태별로 조회합니다. | Broker | P1 |
 | SEC-025 | GET | /api/v1/orders/{id} | 개별 주문의 체결량, 예약량, 현재 상태를 확인합니다. | Broker | P1 |
 | SEC-026 | POST | /api/v1/executions | 모의 거래소 체결을 접수해 주문 검증과 결제를 시작합니다. | Broker + 팀원 3 | P1 |
@@ -104,86 +96,7 @@ Broker 내부 Java 연동 기준이다. 실제 클래스·메서드와 오류 �
 | BC-006 | POST | /api/v1/internal/blockchain/transfer-approvals | 매도자 데모 키로 업무 컨트랙트에 필요한 한도를 위임합니다. | 팀원 3 | P1 |
 | BC-007 | POST | /api/v1/internal/blockchain/transfer-operations | 검증된 체결 수량을 Operator가 업무 컨트랙트를 통해 이전합니다. | 팀원 3 | P1 |
 
-### CEO-014 · GET /api/v1/offerings/{id}/allocation-results
-
-- 서비스/담당: Issuer / Issuer · P1 · v1
-- 목적: 모집 성립 여부와 최종 배정·유효 납입 집계를 확인합니다.
-- 요청: —
-- 응답: status, allocatedTotal, validPaidQuantity, failureReason?
-- 성공 HTTP: 200
-
-- 처리/요구사항 근거: 모집 성립·배정 집계 · CEO-022
-- 오류: 공통 + OFFER 해당 코드 (04 참조)
-
-### CEO-015 · GET /api/v1/securities/{id}/issuance-results
-
-- 서비스/담당: Issuer / Issuer · P1 · v1
-- 목적: 온체인 발행과 고객계좌부 대사 완료 여부를 확인합니다.
-- 요청: —
-- 응답: issuanceStatus, issuedQuantity, reconciledAt?
-- 성공 HTTP: 200
-- 처리/요구사항 근거: 발행·권리 등록 · CEO-024
-- 오류: 공통 + ISSUE/REDEEM 해당 코드 (04 참조)
-
-### CEO-016 · GET /api/v1/securities/{id}/funding-settlements
-
-- 서비스/담당: Issuer / Issuer · P1 · v1
-- 목적: 기업에 지급될 조달금과 수수료·지급 상태를 확인합니다.
-- 요청: —
-- 응답: raisedAmount, feeAmount, payableAmount, paidAmount, status
-- 성공 HTTP: 200
-- 처리/요구사항 근거: 모의 조달금 지급 · CEO-025
-- 오류: 공통 + COMMON 해당 코드 (04 참조)
-
-### CEO-017 · GET /api/v1/securities/{id}/overview
-
-- 서비스/담당: Issuer / Issuer · P1 · v1
-- 목적: 발행한 종목의 유통 중인 좌수와 생애주기 상태를 한눈에 확인합니다.
-- 요청: asOf?
-- 응답: securityId, lifecycleStatus, outstandingQuantity, holderCount, confirmedAt
-- 성공 HTTP: 200
-- 처리/요구사항 근거: 발행증권·권리자 집계, 실명·계좌 제외 · CEO-027·028·031
-- 오류: 공통 + COMMON 해당 코드 (04 참조)
-
-### CEO-018 · GET /api/v1/securities/{id}/rights-summary
-
-- 서비스/담당: Issuer / Issuer · P1 · v1
-- 목적: 종목의 확정 권리자 수와 권리 보유량을 집계로 확인합니다.
-- 요청: asOf?
-- 응답: securityId, lifecycleStatus, outstandingQuantity, holderCount, confirmedAt
-- 성공 HTTP: 200
-- 처리/요구사항 근거: 발행증권·권리자 집계, 실명·계좌 제외 · CEO-027·028·031
-- 오류: 공통 + COMMON 해당 코드 (04 참조)
-
-### CEO-019 · GET /api/v1/securities/{id}/rights-events
-
-- 서비스/담당: Issuer / Issuer · P1 · v1
-- 목적: 발행·이전·소멸에 따른 권리 수량 변경 이력을 집계로 확인합니다.
-- 요청: from?, to?, eventType?
-- 응답: eventType, aggregateQuantity, recordedAt
-- 성공 HTTP: 200
-- 처리/요구사항 근거: 권리변동 이력·체결과 이전 확정 구분 · CEO-029·030
-- 오류: 공통 + COMMON 해당 코드 (04 참조)
-
-### CEO-020 · GET /api/v1/securities/{id}/trading-summary
-
-- 서비스/담당: Issuer / Issuer · P1 · v1
-- 목적: 매매 체결 수량과 실제 권리 이전이 확정된 수량을 비교합니다.
-- 요청: from?, to?, eventType?
-- 응답: tradeCount, tradedQuantity, confirmedQuantity
-- 성공 HTTP: 200
-- 처리/요구사항 근거: 권리변동 이력·체결과 이전 확정 구분 · CEO-029·030
-- 오류: 공통 + COMMON 해당 코드 (04 참조)
-
-### CEO-025 · GET /api/v1/securities/{id}/closeout
-
-- 서비스/담당: Issuer / Issuer · P1 · v1
-- 목적: 사업 최종 정산과 토큰증권 전량 소각 결과를 확인합니다.
-- 요청: —
-- 응답: status, outstandingQuantity, extinguishedQuantity, reconciledAt?
-- 성공 HTTP: 200
-- 처리/요구사항 근거: 최종 정산·권리 소멸 집계 · CEO-037
-- 오류: 공통 + COMMON 해당 코드 (04 참조)
+사장님 웹 모집·발행·유통·종료 조회(`CEO-014~020/025`)는 팀원 2 담당이다. 세부 명세는 [TEAM_2_API](06_TEAM_2_API.md#ceo-014--get-apiv1offeringsidallocation-results)를 참조한다.
 
 ### SEC-024 · GET /api/v1/orders
 
@@ -403,7 +316,8 @@ Broker 내부 Java 연동 기준이다. 실제 클래스·메서드와 오류 �
 - 성공 HTTP: 202
 - 처리/요구사항 근거: 검증·예약된 체결에서 주소와 수량 도출 → Operator settle → transferFrom · BC-02-16·20·24
 - Broker 내부 처리: 체결별로 기존 작업과 `workKey`를 재사용합니다. 전송 차례가 오면 서명 직전에 컨트랙트, 주소 매핑, 자격·거래 제한, 위임 한도를 재확인합니다. 같은 확정 거래의 `TradeSettled`와 `Transfer`를 체결 정보와 대조하며, 제출 결과가 불명확하면 기존 시도를 조회합니다.
-- 공통 전송 연동: `BC-006`은 투자자 서명과 매도자 매핑 ID를, `BC-007`은 Operator 서명과 접수 시 확정한 이전 정보를 공통 전송 작업에 전달합니다. 이전 상태 조회가 연결되기 전에는 이전 거래의 서명을 대기하고, 재검증에서 조건이 바뀌면 작업을 보류합니다.
+- Broker 내부 조회: `BC-006`은 호가가 열려 있거나 부분체결 상태인 매도 주문의 유효 좌수예약을, `BC-007`은 접수된 체결의 좌수·원화 예약을 사용합니다. 두 작업은 활성 계좌·데모 주소 매핑과 동일 검증 블록의 종목 Token·Settlement 등록을 사용합니다. 예약이나 주소가 없거나 컨트랙트 검증이 완료되지 않으면 새 작업을 등록하지 않습니다.
+- 공통 전송 연동: `BC-006`은 투자자 서명과 매도자 매핑 ID를, `BC-007`은 Operator 서명과 작업 등록 시 확인한 이전 정보를 공통 전송 작업에 전달합니다. `BC-004` 기반 서명 직전 조회가 연결되기 전에는 이전 거래의 서명을 대기하고, 재검증에서 조건이 바뀌면 작업을 보류합니다.
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
 
 ### BC-001 · GET /api/v1/internal/blockchain/network-status

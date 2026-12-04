@@ -115,6 +115,8 @@ nonce 조회나 초안 생성 실패는 거래 시도 행 없이 `broker.chain_o
 
 ### create_broker_chain_operations
 
+[단계 제약 변경](../flyway/sql/V20261204014017__add_chain_control_phases.sql)은 `chain_operations.phase`와 `chain_operation_steps.step_type`에 `RESTRICT`, `SUSPEND_TRADING`, `RESUME_TRADING`을 추가한다.
+
 | 자식 테이블 | FK → 부모 |
 |---|---|
 | `broker.chain_attempts` | `(operation_id, chain_id) → broker.chain_operations(id, chain_id)`<br>`(step_id, operation_id) → broker.chain_operation_steps(id, operation_id)` |

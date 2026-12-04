@@ -4,7 +4,7 @@
 
 ## 현재 구현된 인증 API
 
-아래 표는 현재 로컬 서버에서 호출할 수 있는 경로다. 뒤의 CEO·SEC·MTS 인증 항목은 v2 세션 설계다.
+아래 표는 현재 로컬 서버에서 호출할 수 있는 경로다. 뒤의 CEO·SEC·MTS 인증 항목 중 구현 경로가 명시되지 않은 항목은 v2 세션 설계다.
 
 | 서비스 (기본 포트) | 실제 경로 | 성공 응답 |
 |---|---|---|
@@ -15,6 +15,7 @@
 | Issuer / Broker | `POST /api/v1/issuer/auth/logout` / `POST /api/v1/broker/auth/logout` | 204 · 클라이언트가 JWT를 폐기 |
 | MTS (8083) | `POST /api/v1/mts/auth/register` | 201 · `userId`, `investorId`, `status` |
 | MTS (8083) | `POST /api/v1/mts/auth/login` · `POST /api/v1/mts/auth/logout` | 로그인 200 · `accessToken`, `expiresAt`. 로그아웃 204 |
+| MTS (8083) | `GET /api/v1/auth/me` | 200 · `userId`(문자열), `role`, `status` |
 
 로그인 본문은 `loginId`, `password`다. 보호 API에는 `Authorization: Bearer <accessToken>`을 사용한다. Broker의 `/auth/me`는 후속 설계에 해당한다. [Issuer 컨트롤러](../../backend/issuer/src/main/java/com/woncoin/issuer/auth/controller/AuthController.java) · [Broker 컨트롤러](../../backend/broker/src/main/java/com/woncoin/broker/auth/controller/AuthController.java) · [현재 인증 오류와 v2 오류 코드](04_ERROR_CODE.md)
 
@@ -956,8 +957,8 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 목적: 투자자 신원 등록
 - 요청: accountId, verificationRecordId
 - 응답: operationId, status
-- 성공 HTTP: 202
-- 처리/요구사항 근거: 팀원1; 검증 근거 및 데모 매핑 필요
+- 성공 HTTP: 202. `status`는 현재 `ON_HOLD`이며 `Location`은 `/api/v1/securities/{id}/control-operations/{operationId}`.
+- 처리/요구사항 근거: 활성 계좌의 투자자에게 속한 유효한 `IDENTITY` 검증 기록과 활성 Sepolia 데모 주소 매핑을 확인한다. 동일 종목·주소 매핑의 별도 등록 시도는 409. 신원 등록과 체인 작업을 함께 저장하며, BC-003이 ONCHAINID·클레임과 권한을 확인한 뒤 제출한다.
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
 
 ### SEC-045 · POST /api/v1/securities/{id}/transfer-restrictions
@@ -966,8 +967,8 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 목적: 동결 또는 해제
 - 요청: accountId, restrictionType, quantity?, reason, expectedVersion
 - 응답: operationId, status
-- 성공 HTTP: 202
-- 처리/요구사항 근거: 팀원1; 실제 ABI 확인 전 쓰기 비활성
+- 성공 HTTP: 실행 활성화 후 202. 업무 컨트랙트 배포 정보와 실행 권한이 확인될 때까지 503 COMMON-009를 반환하고 작업 생성과 체인 전송을 하지 않는다.
+- 처리/요구사항 근거: `restrictionType`은 `FREEZE`, `UNFREEZE`, `FREEZE_PARTIAL`, `UNFREEZE_PARTIAL`. 부분 동결·해제는 양의 uint256 좌수 문자열을 요구하며 전체 동결·해제에서는 수량을 생략한다.
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
 
 ### SEC-046 · POST /api/v1/securities/{id}/trading-suspensions
@@ -976,8 +977,8 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 목적: 거래 정지
 - 요청: reason, expectedVersion
 - 응답: operationId, status
-- 성공 HTTP: 202
-- 처리/요구사항 근거: 팀원1; 신규 주문 즉시 차단; 온체인 함수 권한 확인
+- 성공 HTTP: 202. `status`는 현재 `ON_HOLD`이며 `Location`은 `/api/v1/securities/{id}/control-operations/{operationId}`.
+- 처리/요구사항 근거: `ISSUED`이고 거래 상태가 `OPEN`인 종목의 버전을 확인한다. 거래 상태를 `SUSPENDED`로 변경하고 정지 작업을 같은 트랜잭션에서 저장한다. 신규 주문은 즉시 차단하며 온체인 정지는 BC-014가 업무 컨트랙트와 실행 권한을 확인할 때까지 보류한다. 온체인 제출 전에는 종목 상태와 실행 권한을 다시 확인한다.
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
 
 ### SEC-047 · POST /api/v1/securities/{id}/trading-resumptions
@@ -986,9 +987,13 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 목적: 거래 재개
 - 요청: reason, expectedVersion
 - 응답: operationId, status
-- 성공 HTTP: 202
-- 처리/요구사항 근거: 팀원1; 종료 중 불가; 온체인 확인 후 개시
+- 성공 HTTP: 실행 활성화 후 202. 업무 컨트랙트 배포 정보와 실행 권한이 확인될 때까지 503 COMMON-009를 반환하며, 재개 작업을 저장하지 않고 신규 주문 차단을 유지한다.
+- 처리/요구사항 근거: `ISSUED`이고 거래 상태가 `SUSPENDED`인 종목만 재개 대상이다. 종료 중이거나 버전이 일치하지 않으면 409. BC-014가 온체인 성공을 확정한 후 신규 주문을 허용한다.
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+SEC-044~047은 `Idempotency-Key`가 필수다. SEC-045~047의 `reason`은 공백이 아닌 최대 500자다.
+
+SEC-044·046의 `Location`은 활성 Broker 직원용 `GET /api/v1/securities/{id}/control-operations/{operationId}`를 가리킨다. 응답은 `operationId`, 작업 `status`, `phase`, 현재 종목 `tradingStatus`를 포함한다.
 
 ### SEC-048 · POST /api/v1/investors/{id}/verifications
 
@@ -1044,12 +1049,12 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 ### SEC-053 · GET /api/v1/securities/{id}/identity-registrations
 
 - 서비스/담당: Broker / Broker + 팀원 1 · P1 · v2 추가
-- 목적: 투자자 등록 목록
-- 요청: status?
-- 응답: accountId, status, verifiedAt?
-- 성공 HTTP: 200
-- 처리/요구사항 근거: 팀원1
-- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+- 목적: 종목별 투자자 신원 등록 목록
+- 요청: status? (PENDING, REGISTERED, VERIFIED, FAILED, REVOKED), page (0 이상, 기본 0), size (1~100, 기본 20)
+- 응답: items, page, size, totalCount. items 요소는 accountId, status, verifiedAt(미확인 시 null)이다.
+- 성공 HTTP: 200. 조건에 맞는 등록 기록이 없으면 빈 목록을 반환한다.
+- 처리/요구사항 근거: 활성 Broker 직원만 조회한다. 계좌 ID와 등록 ID 오름차순으로 정렬하고, totalCount에는 상태 필터 적용 후의 전체 건수를 반환한다.
+- 오류: 잘못된 입력 400 COMMON-001, 인증 없음 401, 직원 권한 없음 403 COMMON-003, 종목 없음 404 COMMON-004.
 
 ### SEC-054 · GET /api/v1/issuances/{id}/manifest
 
@@ -1424,10 +1429,10 @@ MTS-007·022 목록 기본값은 `page=0`과 `size=20`이다. MTS-008은 경로 
 - 서비스/담당: MTS / MTS · P0 · v2 추가
 - 목적: 현재 사용자 조회
 - 요청: —
-- 응답: userId, role, status
+- 응답: userId(문자열), role, status
 - 성공 HTTP: 200
-- 처리/요구사항 근거: 본인 세션
-- 오류: 공통 + AUTH 해당 코드 (04 참조)
+- 처리: MTS Bearer JWT의 subject로 현재 `mts.users`의 본인 계정을 조회한다. 활성 계정은 `role=INVESTOR`, `status=ACTIVE`를 반환한다.
+- 오류: 401 AUTH-003(토큰 없음), AUTH-004(유효하지 않은 토큰·해당 사용자 없음), AUTH-005(만료 토큰), 403 AUTH-002(INACTIVE·SUSPENDED). [현재 인증 오류 코드](04_ERROR_CODE.md#현재-실행-중인-issuerbrokermts-인증-api)
 
 ### MTS-027 · POST /api/v1/accounts
 
@@ -1488,6 +1493,7 @@ MTS-007·022 목록 기본값은 `page=0`과 `size=20`이다. MTS-008은 경로 
 - 성공 HTTP: 202
 - 처리/요구사항 근거: Operator Registry Agent, 클레임 확인 및 국가 코드 0. 개인정보는 업무 DB에 유지 · BC-01-04·35
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+- 구현: Broker 내부 Java `ChainControls.registerIdentity`. SEC-044의 작업을 재사용한다. 공식 TREX Factory의 IdFactory에서 데모 주소에 연결된 ONCHAINID를 조회하고, 등록 전에 신뢰된 발급자의 토픽 1 클레임과 빈 데이터·URI를 검증한다. 등록 후 확정 블록에서 등록 결과와 `isVerified`를 각각 확인한다.
 
 ### BC-004 · GET /api/v1/internal/blockchain/eligibilities/{securityId}/{accountId}
 
@@ -1498,6 +1504,7 @@ MTS-007·022 목록 기본값은 `page=0`과 `size=20`이다. MTS-008은 경로 
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 지정 블록 기준 자격·잔고 제한 · BC-02-20
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+- 구현: Broker 내부 Java `ChainControls.eligibility`. `blockHash` 생략 시 최신 확정 블록을 사용한다. 모든 호출은 같은 정규 블록 해시를 사용하고 `frozenQuantity`는 JSON 문자열로 표현한다.
 
 ### BC-005 · POST /api/v1/internal/blockchain/issuance-operations
 
@@ -1517,7 +1524,7 @@ MTS-007·022 목록 기본값은 `page=0`과 `size=20`이다. MTS-008은 경로 
 - 응답: operationId, status, txHash?
 - 성공 HTTP: 202
 - 처리/요구사항 근거: 해당 투자자 데모 키로 approve. 충분하면 제출 생략 · BC-00-02·02-16
-- Broker 내부 처리: 필요한 한도는 양수이며 매도 예약 좌수 이하여야 합니다. 한도가 부족하면 필요한 한도 전체를 승인 요청합니다. 성공이 확정되면 매도자 서명 주소와 체인을 확인하고 영수증의 확정 블록에서 한도를 조회합니다.
+- Broker 내부 처리: 열린 주문 또는 부분체결 매도 주문에서 유효 좌수예약과 매도 계좌의 활성 주소 매핑을 조회합니다. 필요한 한도는 양수이며 매도 예약 좌수 이하여야 합니다. 한도가 부족하면 필요한 한도 전체를 승인 요청합니다. 성공이 확정되면 매도자 서명 주소와 체인을 확인하고 영수증의 확정 블록에서 한도를 조회합니다.
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
 
 ### BC-007 · POST /api/v1/internal/blockchain/transfer-operations
@@ -1529,7 +1536,7 @@ MTS-007·022 목록 기본값은 `page=0`과 `size=20`이다. MTS-008은 경로 
 - 성공 HTTP: 202
 - 처리/요구사항 근거: 검증·예약된 체결에서 주소와 수량 도출 → Operator settle → transferFrom · BC-02-16·20·24
 - Broker 내부 처리: 체결별로 기존 작업과 `workKey`를 재사용합니다. 전송 차례가 오면 서명 직전에 컨트랙트, 주소 매핑, 자격·거래 제한, 위임 한도를 재확인합니다. 같은 확정 거래의 `TradeSettled`와 `Transfer`를 체결 정보와 대조하며, 제출 결과가 불명확하면 기존 시도를 조회합니다.
-- 공통 전송 연동: `BC-006`은 투자자 서명과 매도자 매핑 ID를, `BC-007`은 Operator 서명과 접수 시 확정한 이전 정보를 공통 전송 작업에 전달합니다. 이전 상태 조회가 연결되기 전에는 이전 거래의 서명을 대기하고, 재검증에서 조건이 바뀌면 작업을 보류합니다.
+- 공통 전송 연동: 새 작업은 유효한 예약과 활성 주소 매핑, 동일 검증 블록에서 검증된 종목 Token·Settlement 등록이 필요합니다. `BC-006`은 투자자 서명과 매도자 매핑 ID를, `BC-007`은 Operator 서명과 작업 등록 시 확인한 이전 정보를 공통 전송 작업에 전달합니다. `BC-004` 기반 서명 직전 조회가 연결되기 전에는 이전 거래의 서명을 대기하고, 재검증에서 조건이 바뀌면 작업을 보류합니다.
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
 
 ### BC-008 · POST /api/v1/internal/blockchain/pause-operations
@@ -1591,6 +1598,7 @@ MTS-007·022 목록 기본값은 `page=0`과 `size=20`이다. MTS-008은 경로 
 - 성공 HTTP: 202
 - 처리/요구사항 근거: 팀원1; ABI 확인 후 활성
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+- 구현: Broker 내부 Java `ChainControls.executeRestriction`. SEC-045가 저장한 작업을 재사용한다. 종목의 검증된 Token과 FinalRedemption에 연결된 TradingControls의 배포 코드 SHA-256 및 Operator·Token Agent 권한을 확인한다.
 
 ### BC-014 · POST /api/v1/internal/blockchain/trading-control-operations
 
@@ -1601,6 +1609,7 @@ MTS-007·022 목록 기본값은 `page=0`과 `size=20`이다. MTS-008은 경로 
 - 성공 HTTP: 202
 - 처리/요구사항 근거: 팀원1; 종료용 pause와 구분
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+- 구현: Broker 내부 Java `ChainControls.executeTradingControl`. 보류 작업의 종목 상태와 실행 권한을 재검사한다. `TradingChanged` 이벤트와 토큰 상태가 확정된 후 재개된 종목의 주문을 허용한다. 종료용 FinalRedemption이 이전을 차단한 종목은 TradingControls에서 재개할 수 없다.
 
 ## Issuer↔Broker 우편함 (ADR-93)
 

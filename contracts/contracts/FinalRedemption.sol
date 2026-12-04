@@ -11,6 +11,7 @@ contract FinalRedemption {
   bytes32 public approvedHash;
   uint256 public approvedTotal;
   bytes32 public redeemedWorkKey;
+  bool public transfersClosed;
 
   error Unauthorized();
   error InvalidStatement();
@@ -38,7 +39,8 @@ contract FinalRedemption {
   function pauseTransfers() external {
     if (msg.sender != operator || msg.sender == Ownable(address(token)).owner())
       revert Unauthorized();
-    token.pause();
+    transfersClosed = true;
+    if (!token.paused()) token.pause();
   }
 
   /// @notice Records the Owner's final settlement approval.

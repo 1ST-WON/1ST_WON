@@ -178,6 +178,7 @@ BROKER_TRADING_SUPPORT_APPROVALS='{"95000000-0000-4000-8000-000000000023":"DEMO-
 - 성공 HTTP: 202
 - 처리/요구사항 근거: Operator Registry Agent, 클레임 확인 및 국가 코드 0. 개인정보는 업무 DB에 유지 · BC-01-04·35
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+- 구현: Broker 내부 Java `ChainControls.registerIdentity`. SEC-044의 작업을 재사용한다. 공식 TREX Factory의 IdFactory에서 데모 주소에 연결된 ONCHAINID를 조회하고, 등록 전에 신뢰된 발급자의 토픽 1 클레임과 빈 데이터·URI를 검증한다. 등록 후 확정 블록에서 등록 결과와 `isVerified`를 각각 확인한다.
 
 ### BC-004 · GET /api/v1/internal/blockchain/eligibilities/{securityId}/{accountId}
 
@@ -188,6 +189,7 @@ BROKER_TRADING_SUPPORT_APPROVALS='{"95000000-0000-4000-8000-000000000023":"DEMO-
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 지정 블록 기준 자격·잔고 제한 · BC-02-20
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+- 구현: Broker 내부 Java `ChainControls.eligibility`. `blockHash` 생략 시 최신 확정 블록을 사용한다. 모든 호출은 같은 정규 블록 해시를 사용하고 `frozenQuantity`는 JSON 문자열로 표현한다.
 
 ### MTS-027 · POST /api/v1/accounts
 
@@ -232,8 +234,8 @@ BROKER_TRADING_SUPPORT_APPROVALS='{"95000000-0000-4000-8000-000000000023":"DEMO-
 - 목적: 투자자 신원 등록
 - 요청: accountId, verificationRecordId
 - 응답: operationId, status
-- 성공 HTTP: 202
-- 처리/요구사항 근거: 팀원1; 검증 근거 및 데모 매핑 필요
+- 성공 HTTP: 202. `status`는 현재 `ON_HOLD`이며 `Location`은 `/api/v1/securities/{id}/control-operations/{operationId}`.
+- 처리/요구사항 근거: 활성 계좌의 투자자에게 속한 유효한 `IDENTITY` 검증 기록과 활성 Sepolia 데모 주소 매핑을 확인한다. 동일 종목·주소 매핑의 별도 등록 시도는 409. 신원 등록과 체인 작업을 함께 저장하며, BC-003이 ONCHAINID·클레임과 권한을 확인한 뒤 제출한다.
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
 
 ### SEC-045 · POST /api/v1/securities/{id}/transfer-restrictions
@@ -242,8 +244,8 @@ BROKER_TRADING_SUPPORT_APPROVALS='{"95000000-0000-4000-8000-000000000023":"DEMO-
 - 목적: 동결 또는 해제
 - 요청: accountId, restrictionType, quantity?, reason, expectedVersion
 - 응답: operationId, status
-- 성공 HTTP: 202
-- 처리/요구사항 근거: 팀원1; 실제 ABI 확인 전 쓰기 비활성
+- 성공 HTTP: 실행 활성화 후 202. 업무 컨트랙트 배포 정보와 실행 권한이 확인될 때까지 503 COMMON-009를 반환하고 작업 생성과 체인 전송을 하지 않는다.
+- 처리/요구사항 근거: `restrictionType`은 `FREEZE`, `UNFREEZE`, `FREEZE_PARTIAL`, `UNFREEZE_PARTIAL`. 부분 동결·해제는 양의 uint256 좌수 문자열을 요구하며 전체 동결·해제에서는 수량을 생략한다.
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
 
 ### SEC-046 · POST /api/v1/securities/{id}/trading-suspensions
@@ -252,8 +254,8 @@ BROKER_TRADING_SUPPORT_APPROVALS='{"95000000-0000-4000-8000-000000000023":"DEMO-
 - 목적: 거래 정지
 - 요청: reason, expectedVersion
 - 응답: operationId, status
-- 성공 HTTP: 202
-- 처리/요구사항 근거: 팀원1; 신규 주문 즉시 차단; 온체인 함수 권한 확인
+- 성공 HTTP: 202. `status`는 현재 `ON_HOLD`이며 `Location`은 `/api/v1/securities/{id}/control-operations/{operationId}`.
+- 처리/요구사항 근거: `ISSUED`이고 거래 상태가 `OPEN`인 종목의 버전을 확인한다. 거래 상태를 `SUSPENDED`로 변경하고 정지 작업을 같은 트랜잭션에서 저장한다. 신규 주문은 즉시 차단하며 온체인 정지는 BC-014가 업무 컨트랙트와 실행 권한을 확인할 때까지 보류한다. 온체인 제출 전에는 종목 상태와 실행 권한을 다시 확인한다.
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
 
 ### SEC-047 · POST /api/v1/securities/{id}/trading-resumptions
@@ -262,9 +264,13 @@ BROKER_TRADING_SUPPORT_APPROVALS='{"95000000-0000-4000-8000-000000000023":"DEMO-
 - 목적: 거래 재개
 - 요청: reason, expectedVersion
 - 응답: operationId, status
-- 성공 HTTP: 202
-- 처리/요구사항 근거: 팀원1; 종료 중 불가; 온체인 확인 후 개시
+- 성공 HTTP: 실행 활성화 후 202. 업무 컨트랙트 배포 정보와 실행 권한이 확인될 때까지 503 COMMON-009를 반환하며, 재개 작업을 저장하지 않고 신규 주문 차단을 유지한다.
+- 처리/요구사항 근거: `ISSUED`이고 거래 상태가 `SUSPENDED`인 종목만 재개 대상이다. 종료 중이거나 버전이 일치하지 않으면 409. BC-014가 온체인 성공을 확정한 후 신규 주문을 허용한다.
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+SEC-044~047은 `Idempotency-Key`가 필수다. SEC-045~047의 `reason`은 공백이 아닌 최대 500자다.
+
+SEC-044·046의 `Location`은 활성 Broker 직원용 `GET /api/v1/securities/{id}/control-operations/{operationId}`를 가리킨다. 응답은 `operationId`, 작업 `status`, `phase`, 현재 종목 `tradingStatus`를 포함한다.
 
 ### SEC-048 · POST /api/v1/investors/{id}/verifications
 
@@ -320,12 +326,12 @@ BROKER_TRADING_SUPPORT_APPROVALS='{"95000000-0000-4000-8000-000000000023":"DEMO-
 ### SEC-053 · GET /api/v1/securities/{id}/identity-registrations
 
 - 서비스/담당: Broker / Broker + 팀원 1 · P1 · v2 추가
-- 목적: 투자자 등록 목록
-- 요청: status?
-- 응답: accountId, status, verifiedAt?
-- 성공 HTTP: 200
-- 처리/요구사항 근거: 팀원1
-- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+- 목적: 종목별 투자자 신원 등록 목록
+- 요청: status? (PENDING, REGISTERED, VERIFIED, FAILED, REVOKED), page (0 이상, 기본 0), size (1~100, 기본 20)
+- 응답: items, page, size, totalCount. items 요소는 accountId, status, verifiedAt(미확인 시 null)이다.
+- 성공 HTTP: 200. 조건에 맞는 등록 기록이 없으면 빈 목록을 반환한다.
+- 처리/요구사항 근거: 활성 Broker 직원만 조회한다. 계좌 ID와 등록 ID 오름차순으로 정렬하고, totalCount에는 상태 필터 적용 후의 전체 건수를 반환한다.
+- 오류: 잘못된 입력 400 COMMON-001, 인증 없음 401, 직원 권한 없음 403 COMMON-003, 종목 없음 404 COMMON-004.
 
 ### BC-013 · POST /api/v1/internal/blockchain/restriction-operations
 
@@ -336,6 +342,7 @@ BROKER_TRADING_SUPPORT_APPROVALS='{"95000000-0000-4000-8000-000000000023":"DEMO-
 - 성공 HTTP: 202
 - 처리/요구사항 근거: 팀원1; ABI 확인 후 활성
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+- 구현: Broker 내부 Java `ChainControls.executeRestriction`. SEC-045가 저장한 작업을 재사용한다. 종목의 검증된 Token과 FinalRedemption에 연결된 TradingControls의 배포 코드 SHA-256 및 Operator·Token Agent 권한을 확인한다.
 
 ### BC-014 · POST /api/v1/internal/blockchain/trading-control-operations
 
@@ -346,6 +353,15 @@ BROKER_TRADING_SUPPORT_APPROVALS='{"95000000-0000-4000-8000-000000000023":"DEMO-
 - 성공 HTTP: 202
 - 처리/요구사항 근거: 팀원1; 종료용 pause와 구분
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+- 구현: Broker 내부 Java `ChainControls.executeTradingControl`. 보류 작업의 종목 상태와 실행 권한을 재검사한다. `TradingChanged` 이벤트와 토큰 상태가 확정된 후 재개된 종목의 주문을 허용한다. 종료용 FinalRedemption이 이전을 차단한 종목은 TradingControls에서 재개할 수 없다.
+
+### Sepolia 실행 준비
+
+Owner가 공식 IdFactory에 시연 지갑별 ONCHAINID를 준비하고, 신뢰된 ClaimIssuer로 토픽 1의 빈 데이터 클레임을 사전 발급한다. Broker는 기존 `BLOCKCHAIN_TREX_FACTORY_ADDRESS`를 사용해 지갑과 ONCHAINID의 연결을 확인한다.
+
+종목별 TradingControls는 해당 Token, Operator 및 `transfersClosed()`를 지원하는 FinalRedemption으로 배포한다. SEC-043의 기존 종목 검증을 완료한 후 Owner가 TradingControls에 Token Agent를 부여한다. 승인된 공개 주소와 배포 런타임 코드의 SHA-256을 `BLOCKCHAIN_TRADING_CONTROLS_<대문자 및 밑줄로 표기한 종목 UUID>_ADDRESS`, `_CODE_HASH`로 Broker에 주입한다. Broker는 두 값을 검증하고 체인에서 Token, FinalRedemption, Operator 및 Agent 권한을 다시 확인한다.
+
+`BLOCKCHAIN_DISPATCH_ENABLED=true`인 Broker의 작업 처리기가 보류된 신원 등록·거래 정지를 조건이 갖춰진 뒤 같은 작업 ID로 제출한다. 거래 제한·재개는 새 요청의 준비 조건이 충족될 때 접수한다. 제출 결과가 불명확한 거래는 저장한 해시로 조회한다.
 
 ### BC-001 · GET /api/v1/internal/blockchain/network-status
 
