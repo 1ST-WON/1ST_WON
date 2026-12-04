@@ -50,7 +50,7 @@
 
 ## 저장소 지도
 
-- frontend/   Next.js 16 앱 3개(issuer 3001, broker 3002, mts 3003), TypeScript strict, pnpm
+- frontend/   Issuer·MTS는 Next.js 16, Broker는 React·Vite(issuer 3001, broker 3002, mts 3003), TypeScript strict, pnpm
 - backend/    Spring Boot 4.1 서비스 3개(issuer 8081, broker 8082, mts 8083), Java 21, Gradle Kotlin DSL, PostgreSQL 18
 - backend/common  issuer·broker가 함께 쓰는 인증·예외 Gradle 모듈(com.woncoin.common), 테스트 도우미는 testFixtures
 - contracts/  Solidity 0.8.17, Hardhat, ERC-3643(T-REX) 공식 라이브러리, Ethereum Sepolia(외부 RPC)
