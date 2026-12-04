@@ -1,62 +1,29 @@
-
-# Base stage
-FROM node:26.13.1-bookworm-slim AS base
-
+FROM node:26.13.1-bookworm-slim AS deps
 WORKDIR /app
-
-ENV PNPM_HOME="/pnpm"
-ENV PATH="$PNPM_HOME:$PATH"
-ENV NEXT_TELEMETRY_DISABLED=1
-
 RUN npm install -g pnpm@12.21.0
 
-
-# 1. Install dependencies
-FROM base AS deps
-
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY frontend/issuer/package.json frontend/issuer/
+COPY frontend/broker/package.json frontend/broker/
+COPY frontend/mts/package.json frontend/mts/
+COPY contracts/package.json contracts/
 
-COPY frontend/issuer/package.json ./frontend/issuer/package.json
-COPY frontend/broker/package.json ./frontend/broker/package.json
-COPY frontend/mts/package.json ./frontend/mts/package.json
-COPY contracts/package.json ./contracts/package.json
-
-RUN pnpm --filter "./frontend/broker..." install --frozen-lockfile --ignore-scripts
-
-
-# 2. Build application
 FROM deps AS builder
+RUN pnpm --filter broker... install --frozen-lockfile --ignore-scripts
+COPY frontend/broker frontend/broker
+RUN pnpm --filter broker build
 
-COPY frontend/broker ./frontend/broker
-
+FROM deps AS portal-api
+ENV NODE_ENV=production PORTAL_API_HOST=0.0.0.0
+RUN pnpm --filter broker... install --prod --frozen-lockfile --ignore-scripts
+COPY --chown=node:node frontend/broker/server frontend/broker/server
+COPY --chown=node:node frontend/broker/src frontend/broker/src
+COPY --chown=node:node frontend/broker/tsconfig.json frontend/broker/
 WORKDIR /app/frontend/broker
-
-RUN mkdir -p public
-RUN pnpm run build
-
-
-# 3. Production runtime
-FROM node:26.13.1-bookworm-slim AS runner
-
-WORKDIR /app
-
-ENV NODE_ENV=production
-ENV NEXT_TELEMETRY_DISABLED=1
-ENV PORT=3000
-ENV HOSTNAME=0.0.0.0
-
-COPY --from=builder --chown=node:node /app/frontend/broker/.next/standalone ./
-
-COPY --from=builder --chown=node:node /app/frontend/broker/public ./frontend/broker/public
-
-COPY --from=builder --chown=node:node /app/frontend/broker/.next/static ./frontend/broker/.next/static
-
-COPY --from=builder --chown=node:node /app/frontend/broker/.next/server ./frontend/broker/.next/server
-
-RUN mkdir -p frontend/broker/.next/cache && chown -R node:node frontend/broker/.next
-
 USER node
+EXPOSE 3102
+CMD ["node", "--import", "tsx", "server/start.ts"]
 
-EXPOSE 3000
-
-CMD ["node", "frontend/broker/server.js"]
+FROM nginx:1.28-alpine AS web
+COPY frontend/broker/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=builder /app/frontend/broker/dist /usr/share/nginx/html
