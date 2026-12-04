@@ -12709,6 +12709,55 @@
         "security": []
       }
     },
+    "/api/v1/broker/auth/me": {
+      "get": {
+        "operationId": "getBrokerAuthMe",
+        "summary": "내 정보 조회",
+        "tags": [
+          "STEP 19"
+        ],
+        "x-api-id": "SEC-041",
+        "x-priority": "P0",
+        "description": "Broker JWT의 subject로 현재 직원의 역할과 상태를 조회합니다.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "AUTH-003 토큰 없음, AUTH-004 잘못된 토큰 또는 해당 사용자 없음, AUTH-005 토큰 만료.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "AUTH-002 비활성 계정",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
     "/api/v1/broker/auth/logout": {
       "post": {
         "operationId": "postBrokerAuthLogout",
@@ -15613,6 +15662,31 @@
             "minimum": 0
           }
         }
+       },
+      "MeResponse": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "STAFF"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE"
+            ]
+          }
+        },
+        "required": [
+          "userId",
+          "role",
+          "status"
+        ]
       },
       "InvestorAccountSummary": {
         "type": "object",

@@ -2,7 +2,7 @@
 
 첨부 v2의 API 및 업무 분담에 #92 전송 정책을 반영했다. 인증 부분의 세션 API는 설계안이다. 기존 Issuer·Broker·MTS JWT 구현은 이번 Flyway 적용 이후에도 유지된다.
 
-로컬 테스트 시 [현재 구현된 인증 경로와 JWT 응답](02_API_SPEC.md#현재-구현된-인증-api)을 사용한다. 아래 인증 목록은 v2 설계 경로다.
+로컬 테스트 시 [현재 구현된 인증 경로와 JWT 응답](02_API_SPEC.md#현재-구현된-인증-api)을 사용한다. 아래 Broker 인증 항목은 실제 구현 경로를 표시한다.
 
 ## 서명과 재처리
 
@@ -198,9 +198,9 @@ Owner 1명당 Operator 1명이며 Broker 업무 서명에는 단일 Operator 계
 | CEO-027 | POST | /api/v1/auth/login | 로그인 | Issuer | P0 |
 | CEO-028 | POST | /api/v1/auth/logout | 로그아웃 | Issuer | P0 |
 | CEO-029 | GET | /api/v1/auth/me | 현재 사용자 조회 | Issuer | P0 |
-| SEC-039 | POST | /api/v1/auth/login | 로그인 | Broker | P0 |
-| SEC-040 | POST | /api/v1/auth/logout | 로그아웃 | Broker | P0 |
-| SEC-041 | GET | /api/v1/auth/me | 현재 사용자 조회 | Broker | P0 |
+| SEC-039 | POST | /api/v1/broker/auth/login | 로그인 | Broker | P0 |
+| SEC-040 | POST | /api/v1/broker/auth/logout | 로그아웃 | Broker | P0 |
+| SEC-041 | GET | /api/v1/broker/auth/me | 현재 사용자 조회 | Broker | P0 |
 | MTS-023 | POST | /api/v1/auth/signup | 회원가입 | MTS | P0 |
 | MTS-024 | POST | /api/v1/auth/login | 로그인 | MTS | P0 |
 | MTS-025 | POST | /api/v1/auth/logout | 로그아웃 | MTS | P0 |

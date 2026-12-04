@@ -11,6 +11,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.jayway.jsonpath.JsonPath;
 import com.woncoin.common.security.JwtTokenProvider;
 import com.woncoin.issuer.global.support.IntegrationTestSupport;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -29,9 +32,12 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 class ProjectQueryIntegrationTest extends IntegrationTestSupport {
 
   private static final String URL = "/api/v1/projects";
+  private static final Instant BASE_TIME = Instant.parse("2026-12-01T00:00:00Z");
 
   @Autowired private MockMvc mockMvc;
   @Autowired private JwtTokenProvider jwtTokenProvider;
+
+  private int createdCount;
 
   @Test
   void 소속_기업들의_사업만_페이지와_totalCount에_들어가고_타사_사업은_빠진다() throws Exception {
@@ -44,8 +50,8 @@ class ProjectQueryIntegrationTest extends IntegrationTestSupport {
     String last = body(perform(me, get(URL).param("page", "2").param("size", "2")));
 
     // then
-    assertThat(JsonPath.<List<String>>read(first, "$.items[*].name")).containsExactly("B0", "B1");
-    assertThat(JsonPath.<List<String>>read(last, "$.items[*].name")).containsExactly("B4", "B5");
+    assertThat(JsonPath.<List<String>>read(first, "$.items[*].name")).containsExactly("B5", "B4");
+    assertThat(JsonPath.<List<String>>read(last, "$.items[*].name")).containsExactly("B1", "B0");
     assertThat(JsonPath.<List<String>>read(first, "$.items[*].projectId"))
         .doesNotContainAnyElementsOf(foreign);
     assertThat(JsonPath.<Integer>read(first, "$.totalCount")).isEqualTo(6);
@@ -85,14 +91,14 @@ class ProjectQueryIntegrationTest extends IntegrationTestSupport {
         body(perform(me, get(URL).param("status", "DRAFT").param("page", "1").param("size", "2")));
 
     // then
-    assertThat(JsonPath.<List<String>>read(first, "$.items[*].name")).containsExactly("B1", "B2");
-    assertThat(JsonPath.<List<String>>read(second, "$.items[*].name")).containsExactly("B3", "B4");
+    assertThat(JsonPath.<List<String>>read(first, "$.items[*].name")).containsExactly("B5", "B4");
+    assertThat(JsonPath.<List<String>>read(second, "$.items[*].name")).containsExactly("B3", "B2");
     assertThat(JsonPath.<Integer>read(first, "$.totalCount")).isEqualTo(5);
     assertThat(JsonPath.<Integer>read(second, "$.totalCount")).isEqualTo(5);
   }
 
   @Test
-  void 세_건을_size_2로_나누면_이름_순으로_페이지_0은_2건_1은_1건_2는_0건이고_totalCount는_3이다() throws Exception {
+  void 세_건을_size_2로_나누면_늦게_등록한_순으로_페이지_0은_2건_1은_1건_2는_0건이고_totalCount는_3이다() throws Exception {
     // given
     long me = createUser("ceo01", "ACTIVE");
     UUID company = createCompany("1111111111", me);
@@ -109,7 +115,7 @@ class ProjectQueryIntegrationTest extends IntegrationTestSupport {
 
     // then
     assertThat(JsonPath.<List<String>>read(pages.get(0), "$.items[*].projectId"))
-        .containsExactly(a, b);
+        .containsExactly(b, a);
     assertThat(JsonPath.<List<String>>read(pages.get(1), "$.items[*].projectId"))
         .containsExactly(c);
     assertThat(JsonPath.<List<String>>read(pages.get(2), "$.items[*].projectId")).isEmpty();
@@ -140,12 +146,14 @@ class ProjectQueryIntegrationTest extends IntegrationTestSupport {
   }
 
   @Test
-  void 이름이_같으면_id_순으로_정렬한다() throws Exception {
+  void 등록_시각이_같으면_id_오름차순으로_정렬한다() throws Exception {
     // given
     long me = createUser("ceo01", "ACTIVE");
     UUID company = createCompany("1111111111", me);
-    String larger = createProject(company, "A", "DRAFT", "ffffffff-ffff-4fff-8fff-ffffffffffff");
-    String smaller = createProject(company, "A", "DRAFT", "00000000-0000-4000-8000-000000000000");
+    String larger =
+        createProject(company, "A", "DRAFT", "ffffffff-ffff-4fff-8fff-ffffffffffff", BASE_TIME);
+    String smaller =
+        createProject(company, "B", "DRAFT", "00000000-0000-4000-8000-000000000000", BASE_TIME);
 
     // when
     ResultActions result = perform(me, get(URL));
@@ -342,19 +350,27 @@ class ProjectQueryIntegrationTest extends IntegrationTestSupport {
     return companyId;
   }
 
+  // 만든 순서대로 1분씩 늦은 등록 시각을 준다. 정렬 기준인 created_at을 DB 기본값에 맡기지 않는다.
   private String createProject(UUID companyId, String name, String status) {
     return createProject(companyId, name, status, UUID.randomUUID().toString());
   }
 
   private String createProject(UUID companyId, String name, String status, String id) {
+    return createProject(
+        companyId, name, status, id, BASE_TIME.plus(Duration.ofMinutes(++createdCount)));
+  }
+
+  private String createProject(
+      UUID companyId, String name, String status, String id, Instant createdAt) {
     ADMIN_JDBC.update(
         "INSERT INTO issuer.projects"
-            + " (id, company_id, name, summary, funding_purpose, business_cost, status)"
-            + " VALUES (?::uuid, ?, ?, '요약', '외주 생산', 9999999999999999999, ?)",
+            + " (id, company_id, name, summary, funding_purpose, business_cost, status, created_at)"
+            + " VALUES (?::uuid, ?, ?, '요약', '외주 생산', 9999999999999999999, ?, ?)",
         id,
         companyId,
         name,
-        status);
+        status,
+        Timestamp.from(createdAt));
     return id;
   }
 

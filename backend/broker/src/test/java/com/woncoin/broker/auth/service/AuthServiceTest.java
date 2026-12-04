@@ -44,6 +44,35 @@ class AuthServiceTest {
   @InjectMocks private AuthService authService;
 
   @Test
+  void 현재_직원의_정보를_조회한다() {
+    // given
+    given(userRepository.findById(1L)).willReturn(Optional.of(user(UserStatus.ACTIVE, HASH)));
+
+    // when
+    var result = authService.me(1L);
+
+    // then
+    assertThat(result.userId()).isEqualTo("1");
+    assertThat(result.role()).isEqualTo(UserRole.STAFF);
+    assertThat(result.status()).isEqualTo(UserStatus.ACTIVE);
+  }
+
+  @Test
+  void 비활성_계정과_없는_계정은_조회할_수_없다() {
+    // given
+    given(userRepository.findById(1L)).willReturn(Optional.of(user(UserStatus.INACTIVE, HASH)));
+    given(userRepository.findById(2L)).willReturn(Optional.empty());
+
+    // when
+    var inactive = catchThrowable(() -> authService.me(1L));
+    var missing = catchThrowable(() -> authService.me(2L));
+
+    // then
+    assertErrorCode(inactive, AuthErrorCode.INACTIVE_ACCOUNT);
+    assertErrorCode(missing, AuthErrorCode.INVALID_TOKEN);
+  }
+
+  @Test
   void 활성_계정이_비밀번호를_맞히면_토큰과_만료_시각을_돌려준다() {
     // given
     Instant expiresAt = Instant.parse("2026-11-30T01:00:00Z");

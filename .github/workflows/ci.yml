@@ -18,6 +18,7 @@ jobs:
       - run: pnpm format:check
       - run: pnpm fe:lint
       - run: pnpm fe:typecheck
+      - run: pnpm --filter broker test
       - run: pnpm fe:build
 
   contracts:

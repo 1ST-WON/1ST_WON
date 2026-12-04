@@ -8,6 +8,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -16,6 +17,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.woncoin.broker.auth.dto.LoginRequest;
 import com.woncoin.broker.auth.dto.LoginResponse;
+import com.woncoin.broker.auth.dto.MeResponse;
+import com.woncoin.broker.auth.entity.UserRole;
+import com.woncoin.broker.auth.entity.UserStatus;
 import com.woncoin.broker.auth.service.AuthService;
 import com.woncoin.broker.global.security.SecurityTestConfig;
 import com.woncoin.broker.global.security.TestTokens;
@@ -43,11 +47,51 @@ class AuthControllerTest {
 
   private static final String LOGIN_URL = "/api/v1/broker/auth/login";
   private static final String LOGOUT_URL = "/api/v1/broker/auth/logout";
+  private static final String ME_URL = "/api/v1/broker/auth/me";
   private static final String VALID_BODY = "{\"loginId\":\"staff01\",\"password\":\"password1\"}";
 
   @Autowired private MockMvc mockMvc;
 
   @MockitoBean private AuthService authService;
+
+  @Test
+  void 인증된_직원의_본인_정보만_반환한다() throws Exception {
+    // given
+    given(authService.me(1L)).willReturn(new MeResponse("1", UserRole.STAFF, UserStatus.ACTIVE));
+
+    // when
+    var result =
+        mockMvc.perform(
+            get(ME_URL)
+                .param("userId", "2")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + TestTokens.valid()));
+
+    // then
+    result
+        .andExpect(status().isOk())
+        .andExpect(
+            content()
+                .json(
+                    """
+                    {"userId":"1","role":"STAFF","status":"ACTIVE"}
+                    """));
+    then(authService).should().me(1L);
+  }
+
+  @Test
+  void 토큰이_없거나_다른_서비스_토큰이면_조회하지_않는다() throws Exception {
+    // given
+    String token = TestTokens.issuerIssued();
+
+    // when
+    var missing = mockMvc.perform(get(ME_URL));
+    var invalid = mockMvc.perform(get(ME_URL).header(HttpHeaders.AUTHORIZATION, "Bearer " + token));
+
+    // then
+    expectProblem(missing, 401, "AUTH-003");
+    expectProblem(invalid, 401, "AUTH-004");
+    then(authService).should(never()).me(org.mockito.ArgumentMatchers.anyLong());
+  }
 
   @Test
   void 로그인에_성공하면_200과_토큰_만료시각을_ISO_8601_UTC로_돌려준다() throws Exception {
