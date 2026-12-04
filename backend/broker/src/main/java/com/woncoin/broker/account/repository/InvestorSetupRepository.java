@@ -18,6 +18,22 @@ public class InvestorSetupRepository {
 
   private final JdbcClient jdbc;
 
+  public Optional<ActiveBinding> findActiveBinding(UUID accountId, long chainId) {
+    return jdbc.sql(
+            """
+            SELECT w.id, w.wallet_address FROM broker.wallet_bindings w
+            JOIN broker.securities_accounts a ON a.id=w.account_id
+            WHERE w.account_id=:accountId AND w.chain_id=:chainId AND w.status='ACTIVE'
+              AND a.status='ACTIVE' AND a.trading_enabled
+            """)
+        .param("accountId", accountId)
+        .param("chainId", chainId)
+        .query((row, index) -> new ActiveBinding(row.getObject(1, UUID.class), row.getString(2)))
+        .optional();
+  }
+
+  public record ActiveBinding(UUID id, String address) {}
+
   public Optional<VerificationCreated> createVerification(
       UUID investorId, long staffId, VerificationRequest request, Instant now) {
     return jdbc.sql(

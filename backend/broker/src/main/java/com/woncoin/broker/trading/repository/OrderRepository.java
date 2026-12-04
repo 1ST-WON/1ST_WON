@@ -38,6 +38,27 @@ public class OrderRepository {
       """;
   private final JdbcClient jdbc;
 
+  public Optional<SellReservation> findActiveSellReservation(UUID orderId) {
+    return jdbc.sql(
+            """
+            SELECT o.security_id, o.account_id, SUM(r.reserved_quantity)
+            FROM broker.trade_orders o
+            JOIN broker.order_reservations r ON r.order_id=o.id AND r.asset_type='SECURITY'
+            WHERE o.id=:id AND o.side='SELL' AND o.status IN ('OPEN','PARTIALLY_FILLED')
+              AND r.status IN ('RESERVED','PARTIALLY_CONSUMED') AND r.reserved_quantity>0
+            GROUP BY o.security_id, o.account_id
+            """)
+        .param("id", orderId)
+        .query((row, index) ->
+            new SellReservation(
+                row.getObject(1, UUID.class),
+                row.getObject(2, UUID.class),
+                row.getBigDecimal(3).toBigIntegerExact()))
+        .optional();
+  }
+
+  public record SellReservation(UUID securityId, UUID accountId, BigInteger quantity) {}
+
   public boolean eligible(long actor, UUID account) {
     return jdbc.sql(
             """
