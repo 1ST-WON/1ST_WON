@@ -71,14 +71,6 @@ Broker 내부 Java 연동 기준이다. 실제 클래스·메서드와 오류 �
 
 | ID | Method | 경로 | 기능 | 개발 담당 | 우선순위 |
 |---|---|---|---|---|---|
-| CEO-014 | GET | /api/v1/offerings/{id}/allocation-results | 모집 성립 여부와 최종 배정·유효 납입 집계를 확인합니다. | Issuer | P1 |
-| CEO-015 | GET | /api/v1/securities/{id}/issuance-results | 온체인 발행과 고객계좌부 대사 완료 여부를 확인합니다. | Issuer | P1 |
-| CEO-016 | GET | /api/v1/securities/{id}/funding-settlements | 기업에 지급될 조달금과 수수료·지급 상태를 확인합니다. | Issuer | P1 |
-| CEO-017 | GET | /api/v1/securities/{id}/overview | 발행한 종목의 유통 중인 좌수와 생애주기 상태를 한눈에 확인합니다. | Issuer | P1 |
-| CEO-018 | GET | /api/v1/securities/{id}/rights-summary | 종목의 확정 권리자 수와 권리 보유량을 집계로 확인합니다. | Issuer | P1 |
-| CEO-019 | GET | /api/v1/securities/{id}/rights-events | 발행·이전·소멸에 따른 권리 수량 변경 이력을 집계로 확인합니다. | Issuer | P1 |
-| CEO-020 | GET | /api/v1/securities/{id}/trading-summary | 매매 체결 수량과 실제 권리 이전이 확정된 수량을 비교합니다. | Issuer | P1 |
-| CEO-025 | GET | /api/v1/securities/{id}/closeout | 사업 최종 정산과 토큰증권 전량 소각 결과를 확인합니다. | Issuer | P1 |
 | SEC-024 | GET | /api/v1/orders | 관리 범위의 매수·매도 주문을 상태별로 조회합니다. | Broker | P1 |
 | SEC-025 | GET | /api/v1/orders/{id} | 개별 주문의 체결량, 예약량, 현재 상태를 확인합니다. | Broker | P1 |
 | SEC-026 | POST | /api/v1/executions | 모의 거래소 체결을 접수해 주문 검증과 결제를 시작합니다. | Broker + 팀원 3 | P1 |
@@ -104,86 +96,7 @@ Broker 내부 Java 연동 기준이다. 실제 클래스·메서드와 오류 �
 | BC-006 | POST | /api/v1/internal/blockchain/transfer-approvals | 매도자 데모 키로 업무 컨트랙트에 필요한 한도를 위임합니다. | 팀원 3 | P1 |
 | BC-007 | POST | /api/v1/internal/blockchain/transfer-operations | 검증된 체결 수량을 Operator가 업무 컨트랙트를 통해 이전합니다. | 팀원 3 | P1 |
 
-### CEO-014 · GET /api/v1/offerings/{id}/allocation-results
-
-- 서비스/담당: Issuer / Issuer · P1 · v1
-- 목적: 모집 성립 여부와 최종 배정·유효 납입 집계를 확인합니다.
-- 요청: —
-- 응답: status, allocatedTotal, validPaidQuantity, failureReason?
-- 성공 HTTP: 200
-
-- 처리/요구사항 근거: 모집 성립·배정 집계 · CEO-022
-- 오류: 공통 + OFFER 해당 코드 (04 참조)
-
-### CEO-015 · GET /api/v1/securities/{id}/issuance-results
-
-- 서비스/담당: Issuer / Issuer · P1 · v1
-- 목적: 온체인 발행과 고객계좌부 대사 완료 여부를 확인합니다.
-- 요청: —
-- 응답: issuanceStatus, issuedQuantity, reconciledAt?
-- 성공 HTTP: 200
-- 처리/요구사항 근거: 발행·권리 등록 · CEO-024
-- 오류: 공통 + ISSUE/REDEEM 해당 코드 (04 참조)
-
-### CEO-016 · GET /api/v1/securities/{id}/funding-settlements
-
-- 서비스/담당: Issuer / Issuer · P1 · v1
-- 목적: 기업에 지급될 조달금과 수수료·지급 상태를 확인합니다.
-- 요청: —
-- 응답: raisedAmount, feeAmount, payableAmount, paidAmount, status
-- 성공 HTTP: 200
-- 처리/요구사항 근거: 모의 조달금 지급 · CEO-025
-- 오류: 공통 + COMMON 해당 코드 (04 참조)
-
-### CEO-017 · GET /api/v1/securities/{id}/overview
-
-- 서비스/담당: Issuer / Issuer · P1 · v1
-- 목적: 발행한 종목의 유통 중인 좌수와 생애주기 상태를 한눈에 확인합니다.
-- 요청: asOf?
-- 응답: securityId, lifecycleStatus, outstandingQuantity, holderCount, confirmedAt
-- 성공 HTTP: 200
-- 처리/요구사항 근거: 발행증권·권리자 집계, 실명·계좌 제외 · CEO-027·028·031
-- 오류: 공통 + COMMON 해당 코드 (04 참조)
-
-### CEO-018 · GET /api/v1/securities/{id}/rights-summary
-
-- 서비스/담당: Issuer / Issuer · P1 · v1
-- 목적: 종목의 확정 권리자 수와 권리 보유량을 집계로 확인합니다.
-- 요청: asOf?
-- 응답: securityId, lifecycleStatus, outstandingQuantity, holderCount, confirmedAt
-- 성공 HTTP: 200
-- 처리/요구사항 근거: 발행증권·권리자 집계, 실명·계좌 제외 · CEO-027·028·031
-- 오류: 공통 + COMMON 해당 코드 (04 참조)
-
-### CEO-019 · GET /api/v1/securities/{id}/rights-events
-
-- 서비스/담당: Issuer / Issuer · P1 · v1
-- 목적: 발행·이전·소멸에 따른 권리 수량 변경 이력을 집계로 확인합니다.
-- 요청: from?, to?, eventType?
-- 응답: eventType, aggregateQuantity, recordedAt
-- 성공 HTTP: 200
-- 처리/요구사항 근거: 권리변동 이력·체결과 이전 확정 구분 · CEO-029·030
-- 오류: 공통 + COMMON 해당 코드 (04 참조)
-
-### CEO-020 · GET /api/v1/securities/{id}/trading-summary
-
-- 서비스/담당: Issuer / Issuer · P1 · v1
-- 목적: 매매 체결 수량과 실제 권리 이전이 확정된 수량을 비교합니다.
-- 요청: from?, to?, eventType?
-- 응답: tradeCount, tradedQuantity, confirmedQuantity
-- 성공 HTTP: 200
-- 처리/요구사항 근거: 권리변동 이력·체결과 이전 확정 구분 · CEO-029·030
-- 오류: 공통 + COMMON 해당 코드 (04 참조)
-
-### CEO-025 · GET /api/v1/securities/{id}/closeout
-
-- 서비스/담당: Issuer / Issuer · P1 · v1
-- 목적: 사업 최종 정산과 토큰증권 전량 소각 결과를 확인합니다.
-- 요청: —
-- 응답: status, outstandingQuantity, extinguishedQuantity, reconciledAt?
-- 성공 HTTP: 200
-- 처리/요구사항 근거: 최종 정산·권리 소멸 집계 · CEO-037
-- 오류: 공통 + COMMON 해당 코드 (04 참조)
+사장님 웹 모집·발행·유통·종료 조회(`CEO-014~020/025`)는 팀원 2 담당이다. 세부 명세는 [TEAM_2_API](06_TEAM_2_API.md#ceo-014--get-apiv1offeringsidallocation-results)를 참조한다.
 
 ### SEC-024 · GET /api/v1/orders
 

@@ -52,9 +52,6 @@ Owner 1명당 Operator 1명이며 Broker 업무 서명에는 단일 Operator 계
 | CEO-019 | GET | /api/v1/securities/{id}/rights-events | 발행·이전·소멸에 따른 권리 수량 변경 이력을 집계로 확인합니다. | Issuer | P1 |
 | CEO-020 | GET | /api/v1/securities/{id}/trading-summary | 매매 체결 수량과 실제 권리 이전이 확정된 수량을 비교합니다. | Issuer | P1 |
 | CEO-025 | GET | /api/v1/securities/{id}/closeout | 사업 최종 정산과 토큰증권 전량 소각 결과를 확인합니다. | Issuer | P1 |
-| SEC-011 | POST | /api/v1/offerings | 발행 수량·가격·청약 한도·일정을 포함한 공모 조건을 확정합니다. | Broker | P1 |
-| SEC-013 | POST | /api/v1/offerings/{id}/publications | 공모 개시 요건을 확인해 투자자에게 상품을 공개합니다. | Broker | P1 |
-| SEC-014 | GET | /api/v1/offerings/{id}/subscriptions | 공모에 접수된 청약과 유효 여부를 확인합니다. | Broker | P1 |
 | SEC-015 | POST | /api/v1/offerings/{id}/allocation-runs | 청약 마감 후 모집 성립을 판정하고 배정을 확정합니다. | Broker | P1 |
 | SEC-016 | POST | /api/v1/offerings/{id}/payment-reconciliations | 증거금을 납입에 충당하고 잔액 환불과 최종 유효 납입량을 확정합니다. | Broker | P1 |
 
@@ -169,35 +166,7 @@ CEO-014~020·025의 Issuer → Broker 인증, 환경변수와 프로젝트 범�
 - 처리/요구사항 근거: 최종 정산·권리 소멸 집계 · CEO-037
 - 오류: 공통 + COMMON 해당 코드 (04 참조)
 
-### SEC-011 · POST /api/v1/offerings
-
-- 서비스/담당: Broker / Broker · P1 · v1
-- 목적: 발행 수량·가격·청약 한도·일정을 포함한 공모 조건을 확정합니다.
-- 요청: applicationId, targetQuantity, unitPrice, subscriptionLimit, marginRateBps, opensAt, closesAt
-- 응답: offeringId, status, version
-- 성공 HTTP: 201
-- 처리/요구사항 근거: 공모 조건 확정, 시연 100% 증거금 · SEC-011
-- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
-
-### SEC-013 · POST /api/v1/offerings/{id}/publications
-
-- 서비스/담당: Broker / Broker · P1 · v1
-- 목적: 공모 개시 요건을 확인해 투자자에게 상품을 공개합니다.
-- 요청: expectedVersion
-- 응답: offeringId, status, publicAt?
-- 성공 HTTP: 200
-- 처리/요구사항 근거: 신고·효력 확인 후 공개 · SEC-012·013
-- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
-
-### SEC-014 · GET /api/v1/offerings/{id}/subscriptions
-
-- 서비스/담당: Broker / Broker · P1 · v1
-- 목적: 공모에 접수된 청약과 유효 여부를 확인합니다.
-- 요청: status?
-- 응답: subscriptionId, quantity, status
-- 성공 HTTP: 200
-- 처리/요구사항 근거: 마감·성립 판정·균등 배정 · SEC-014
-- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+공모 조건 확정·공개·청약 목록 조회(`SEC-011/013/014`)는 팀원 1 담당이다. 세부 명세는 [TEAM_1_API](06_TEAM_1_API.md#sec-011--post-apiv1offerings)를 참조한다.
 
 #### Broker 공모·정산 구현 (#122)
 
