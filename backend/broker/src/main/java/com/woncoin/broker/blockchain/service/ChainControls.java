@@ -3,8 +3,10 @@ package com.woncoin.broker.blockchain.service;
 import static com.woncoin.broker.blockchain.ChainRegistrationErrorCode.INVALID_ROLE;
 import static com.woncoin.broker.blockchain.service.ControlChain.data;
 import static com.woncoin.broker.blockchain.service.ControlFailure.CONFLICT;
+import static com.woncoin.broker.blockchain.service.ControlFailure.INVALID_DISPATCH;
 import static com.woncoin.broker.blockchain.service.ControlFailure.VERIFICATION_INVALID;
 import static com.woncoin.broker.blockchain.service.ControlFailure.WALLET_MISSING;
+import static com.woncoin.common.exception.CommonErrorCode.INTERNAL_ERROR;
 import static com.woncoin.common.exception.CommonErrorCode.INVALID_INPUT;
 import static com.woncoin.common.exception.CommonErrorCode.NOT_FOUND;
 
@@ -20,6 +22,7 @@ import com.woncoin.broker.blockchain.repository.SecurityControlsRepository;
 import com.woncoin.broker.trading.repository.TradingActivationRepository;
 import com.woncoin.common.exception.BusinessException;
 import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.util.HexFormat;
@@ -36,6 +39,7 @@ import org.web3j.abi.datatypes.generated.Uint16;
 import org.web3j.abi.datatypes.generated.Uint256;
 import org.web3j.abi.datatypes.generated.Uint8;
 import org.web3j.utils.Numeric;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 @Service
@@ -79,7 +83,10 @@ public class ChainControls {
         throw new BusinessException(CONFLICT);
       }
       identity = registration.id();
-      operation = repository.operation(securityId, identity, "IDENTITY_REGISTRATION");
+      operation =
+          repository
+              .operation(securityId, identity, "IDENTITY_REGISTRATION")
+              .orElseThrow(() -> new BusinessException(INTERNAL_ERROR));
     } else {
       requireVerification(accountId, verificationRecordId);
       UUID binding =
@@ -100,7 +107,8 @@ public class ChainControls {
               SecurityControlsRepository.OperationType.IDENTITY_REGISTRATION,
               "0x" + HexFormat.of().formatHex(key),
               RegistrationEncoding.sha256(
-                  mapper.writeValueAsBytes(List.of(accountId, verificationRecordId))));
+                  serialize(List.of(accountId, verificationRecordId))
+                      .getBytes(StandardCharsets.UTF_8)));
     }
     var work = work(operation, true);
     if (!"ON_HOLD".equals(work.status())) {
@@ -168,18 +176,28 @@ public class ChainControls {
         new DispatchRequest(
             work.security(), work.type(), work.business(), work.key(), List.of(call));
     repository.activate(work.id(), call.phase().name());
-    dispatch.enqueue(work.id(), mapper.writeValueAsString(request));
+    dispatch.enqueue(work.id(), serialize(request));
     return new Accepted(work.id(), "PENDING");
+  }
+
+  private String serialize(Object value) {
+    try {
+      return mapper.writeValueAsString(value);
+    } catch (JacksonException error) {
+      throw new BusinessException(INTERNAL_ERROR);
+    }
   }
 
   void verifyBeforeSigning(DispatchRequest request, Call call) {
     UUID id =
-        repository.operation(request.securityId(), request.businessId(), request.operationType());
+        repository
+            .operation(request.securityId(), request.businessId(), request.operationType())
+            .orElseThrow(() -> new BusinessException(INVALID_DISPATCH));
     var work = work(id, false);
     if (!work.key().equals(request.workKey())
         || !Role.OPERATOR.equals(call.role())
         || call.walletBindingId() != null) {
-      throw new IllegalArgumentException("Invalid control dispatch");
+      throw new BusinessException(INVALID_DISPATCH);
     }
     String block = chain.block(null);
     Call expected;
@@ -191,8 +209,7 @@ public class ChainControls {
       expected = controlPlan(work, action(work.business(), isTrading), isTrading, block);
     }
     if (!expected.equals(call)) {
-      throw new IllegalArgumentException(
-          "Control dispatch no longer matches the approved operation");
+      throw new BusinessException(INVALID_DISPATCH);
     }
   }
 

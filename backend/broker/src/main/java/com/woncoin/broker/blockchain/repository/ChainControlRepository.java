@@ -147,14 +147,14 @@ public class ChainControlRepository {
         .optional();
   }
 
-  public UUID operation(UUID security, UUID business, String type) {
+  public Optional<UUID> operation(UUID security, UUID business, String type) {
     return jdbc.sql(
             """
             SELECT id FROM broker.chain_operations WHERE security_id=? AND business_id=? AND operation_type=?
             """)
         .params(security, business, type)
         .query(UUID.class)
-        .single();
+        .optional();
   }
 
   public boolean hasPendingResumption(UUID security) {

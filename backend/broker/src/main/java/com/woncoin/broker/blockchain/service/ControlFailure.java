@@ -8,6 +8,7 @@ import org.springframework.http.HttpStatus;
 @Getter
 @RequiredArgsConstructor
 enum ControlFailure implements ErrorCode {
+  INVALID_DISPATCH(HttpStatus.UNPROCESSABLE_CONTENT, "COMMON-007", "저장된 업무와 전송 요청이 일치하지 않습니다."),
   CONFLICT(HttpStatus.CONFLICT, "COMMON-005", "작업과 현재 종목 상태가 일치하지 않습니다."),
   WALLET_MISSING(HttpStatus.UNPROCESSABLE_CONTENT, "IDENTITY-001", "활성 데모 주소 매핑이 필요합니다."),
   VERIFICATION_INVALID(HttpStatus.UNPROCESSABLE_CONTENT, "IDENTITY-002", "유효한 본인확인 검증 기록이 필요합니다."),

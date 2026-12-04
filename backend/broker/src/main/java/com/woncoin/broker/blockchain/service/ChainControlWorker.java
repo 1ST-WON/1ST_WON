@@ -30,14 +30,20 @@ class ChainControlWorker {
           controls.executeTradingControl(held.action());
         }
       } catch (BusinessException error) {
-        log.debug("Blockchain control remains on hold for security {}", held.security());
+        log.debug(
+            "Blockchain control remains on hold for security {} ({})",
+            held.security(),
+            error.getErrorCode().getCode());
       }
     }
     for (var operation : repository.finishedDispatches()) {
       try {
         reconciliation.settle(operation);
       } catch (BusinessException error) {
-        log.warn("Blockchain control reconciliation delayed for operation {}", operation);
+        log.warn(
+            "Blockchain control reconciliation delayed for operation {} ({})",
+            operation,
+            error.getErrorCode().getCode());
       }
     }
   }

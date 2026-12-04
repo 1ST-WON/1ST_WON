@@ -2,8 +2,13 @@ package com.woncoin.broker.blockchain.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.BDDMockito.given;
 
+import com.woncoin.broker.blockchain.dto.DispatchRequest;
+import com.woncoin.broker.blockchain.dto.DispatchRequest.Call;
+import com.woncoin.broker.blockchain.dto.DispatchRequest.Phase;
+import com.woncoin.broker.blockchain.dto.DispatchRequest.Role;
 import com.woncoin.broker.blockchain.repository.ChainControlRepository;
 import com.woncoin.broker.blockchain.repository.SecurityControlsRepository;
 import com.woncoin.broker.blockchain.repository.SecurityControlsRepository.OperationType;
@@ -11,6 +16,7 @@ import com.woncoin.broker.global.support.IntegrationTestSupport;
 import com.woncoin.common.exception.BusinessException;
 import java.math.BigInteger;
 import java.nio.file.Files;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -266,5 +272,32 @@ class ChainControlsIntegrationTest extends IntegrationTestSupport {
   private String tradingStatus() {
     return jdbc.queryForObject(
         "SELECT trading_status FROM broker.securities WHERE id=?", String.class, SECURITY);
+  }
+
+  @Test
+  void 업무에_연결되지_않은_전송은_서명_검증에서_거절한다() {
+    // given
+    var call = new Call(Phase.REGISTER, Role.OPERATOR, null, REGISTRY, "0x12345678");
+    var request =
+        new DispatchRequest(
+            SECURITY, "IDENTITY_REGISTRATION", UUID.randomUUID(), BLOCK, List.of(call));
+    // when
+    var failure = catchThrowable(() -> controls.verifyBeforeSigning(request, call));
+    // then
+    assertThat(failure).isInstanceOf(BusinessException.class).hasMessage("COMMON-007");
+  }
+
+  @Test
+  void 대사에_필요한_전송_정보가_없으면_작업을_확정하지_않는다() {
+    // given
+    UUID operation =
+        registrations.createHeldOperation(
+            SECURITY, CHAIN, UUID.randomUUID(), OperationType.TRADING_RESUMPTION, BLOCK, BLOCK);
+    jdbc.update("UPDATE broker.chain_operations SET status='RECONCILING' WHERE id=?", operation);
+    // when
+    var failure = catchThrowable(() -> reconciliation.settle(operation));
+    // then
+    assertThat(failure).isInstanceOf(BusinessException.class).hasMessage("COMMON-999");
+    assertThat(repository.work(operation, false).orElseThrow().status()).isEqualTo("RECONCILING");
   }
 }

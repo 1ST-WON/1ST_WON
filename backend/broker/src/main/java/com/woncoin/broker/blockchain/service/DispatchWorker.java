@@ -1,5 +1,7 @@
 package com.woncoin.broker.blockchain.service;
 
+import static com.woncoin.broker.blockchain.service.ControlFailure.INVALID_DISPATCH;
+
 import com.woncoin.broker.blockchain.dto.DispatchRequest;
 import com.woncoin.common.exception.BusinessException;
 import java.util.*;
@@ -122,8 +124,9 @@ public class DispatchWorker {
         progress(j, "PROCESSING", null);
       });
     } catch (BusinessException ex) {
-      if (ChainControls.OPERATIONS.contains(j.request().operationType())
-          && ex.getErrorCode().getStatus().is4xxClientError()) {
+      if (ex.getErrorCode() == INVALID_DISPATCH
+          || (ChainControls.OPERATIONS.contains(j.request().operationType())
+              && ex.getErrorCode().getStatus().is4xxClientError())) {
         failUnsigned(j, ex.getErrorCode().getCode());
         return;
       }

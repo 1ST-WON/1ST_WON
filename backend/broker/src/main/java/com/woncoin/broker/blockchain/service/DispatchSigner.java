@@ -1,6 +1,9 @@
 package com.woncoin.broker.blockchain.service;
 
+import static com.woncoin.broker.blockchain.service.ControlFailure.INVALID_DISPATCH;
+
 import com.woncoin.broker.blockchain.dto.DispatchRequest;
+import com.woncoin.common.exception.BusinessException;
 import java.math.BigInteger;
 import java.nio.file.Path;
 import java.util.Locale;
@@ -50,7 +53,7 @@ class DispatchSigner {
 
   void verify(DispatchRequest req, DispatchRequest.Call c) {
     if (ChainControls.OPERATIONS.contains(req.operationType())) {
-      if (controls == null) throw new IllegalArgumentException("Control dispatch unavailable");
+      if (controls == null) throw new BusinessException(INVALID_DISPATCH);
       controls.verifyBeforeSigning(req, c);
       return;
     }
@@ -64,7 +67,7 @@ class DispatchSigner {
           case APPROVE_ALLOWANCE -> "approve(address,uint256)";
           case REGISTER -> "registerIdentity(address,address,uint16)";
           case RESTRICT, SUSPEND_TRADING, RESUME_TRADING ->
-              throw new IllegalArgumentException("Unsupported dispatch operation");
+              throw new BusinessException(INVALID_DISPATCH);
         };
     String kind =
         switch (c.phase()) {
@@ -74,7 +77,7 @@ class DispatchSigner {
           case APPROVE_ALLOWANCE -> "Token";
           case REGISTER -> "IdentityRegistry";
           case RESTRICT, SUSPEND_TRADING, RESUME_TRADING ->
-              throw new IllegalArgumentException("Unsupported dispatch operation");
+              throw new BusinessException(INVALID_DISPATCH);
         };
     if (!c.data().startsWith(Hash.sha3String(signature).substring(0, 10))
         || !registered(req, c.target(), kind))
