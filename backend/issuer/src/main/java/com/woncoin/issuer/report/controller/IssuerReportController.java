@@ -1,19 +1,65 @@
 package com.woncoin.issuer.report.controller;
 
 import com.woncoin.issuer.report.dto.IssuerReports.*;
+import com.woncoin.issuer.report.dto.ReportPageCondition;
 import com.woncoin.issuer.report.service.IssuerReportService;
+import jakarta.validation.Valid;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.support.ExtendedServletRequestDataBinder;
 
 @RestController
 @RequestMapping("/api/v1")
 @RequiredArgsConstructor
 public class IssuerReportController {
   private final IssuerReportService reports;
+
+  @InitBinder
+  void canonicalUuidOnly(WebDataBinder binder) {
+    binder.registerCustomEditor(UUID.class, new StrictUuidEditor());
+  }
+
+  // @ModelAttribute는 같은 이름의 헤더와 !·_ 접두사 파라미터도 바인딩한다. 페이지 조건은 그 이름의 쿼리 파라미터에서만 받는다.
+  @InitBinder("reportPageCondition")
+  void queryParametersOnly(WebDataBinder binder) {
+    ((ExtendedServletRequestDataBinder) binder).setHeaderPredicate(name -> false);
+    binder.setFieldDefaultPrefix(null);
+    binder.setFieldMarkerPrefix(null);
+  }
+
+  @GetMapping("/projects/{id}/reviews")
+  public Reviews reviews(
+      @AuthenticationPrincipal Jwt jwt,
+      @PathVariable UUID id,
+      @Valid @ModelAttribute ReportPageCondition page) {
+    return reports.reviews(Long.parseLong(jwt.getSubject()), id, page);
+  }
+
+  @GetMapping("/projects/{id}/valuations")
+  public Valuations valuations(
+      @AuthenticationPrincipal Jwt jwt,
+      @PathVariable UUID id,
+      @Valid @ModelAttribute ReportPageCondition page) {
+    return reports.valuations(Long.parseLong(jwt.getSubject()), id, page);
+  }
+
+  @GetMapping("/offerings/{id}")
+  public Offering offering(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+    return reports.offering(Long.parseLong(jwt.getSubject()), id);
+  }
+
+  @GetMapping("/securities/{id}/distributions")
+  public Distributions distributions(
+      @AuthenticationPrincipal Jwt jwt,
+      @PathVariable UUID id,
+      @Valid @ModelAttribute ReportPageCondition page) {
+    return reports.distributions(Long.parseLong(jwt.getSubject()), id, page);
+  }
 
   @GetMapping("/offerings/{id}/allocation-results")
   public Allocation allocation(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {

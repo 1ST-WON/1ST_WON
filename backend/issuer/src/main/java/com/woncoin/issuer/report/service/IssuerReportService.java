@@ -4,6 +4,7 @@ import com.woncoin.common.exception.BusinessException;
 import com.woncoin.common.exception.CommonErrorCode;
 import com.woncoin.issuer.global.client.BrokerIssuerReportClient;
 import com.woncoin.issuer.report.dto.IssuerReports.*;
+import com.woncoin.issuer.report.dto.ReportPageCondition;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -68,6 +69,30 @@ public class IssuerReportService {
     return scoped(actor, "securities", id, "closeout", Map.of(), Closeout.class);
   }
 
+  public Reviews reviews(long actor, UUID projectId, ReportPageCondition page) {
+    return projectScoped(actor, projectId, "reviews", page.query(), Reviews.class);
+  }
+
+  public Valuations valuations(long actor, UUID projectId, ReportPageCondition page) {
+    return projectScoped(actor, projectId, "valuations", page.query(), Valuations.class);
+  }
+
+  public Offering offering(long actor, UUID id) {
+    return scoped(actor, "offerings", id, "subscription-summary", Map.of(), Offering.class);
+  }
+
+  public Distributions distributions(long actor, UUID id, ReportPageCondition page) {
+    return scoped(actor, "securities", id, "distributions", page.query(), Distributions.class);
+  }
+
+  // 경로가 사업 ID라 Broker로 사업을 확인할 필요가 없다. Issuer DB에서 멤버를 확인한 뒤에만 Broker를 부른다.
+  private <T> T projectScoped(
+      long actor, UUID projectId, String report, Map<String, Object> query, Class<T> type) {
+    access.requireActiveUser(actor);
+    access.requireProject(actor, projectId);
+    return broker.report("projects", projectId, report, projectId, query, type);
+  }
+
   private <T> T scoped(
       long actor,
       String resource,
@@ -75,8 +100,8 @@ public class IssuerReportService {
       String report,
       Map<String, Object> query,
       Class<T> type) {
+    access.requireActiveUser(actor);
     UUID project = broker.project(resource, id);
-    if (project == null) throw new BusinessException(IssuerReportErrorCode.BROKER_UNAVAILABLE);
     access.requireProject(actor, project);
     return broker.report(resource, id, report, project, query, type);
   }

@@ -51,6 +51,112 @@ public class IssuerReportRepository {
         .optional();
   }
 
+  public Reviews reviews(UUID project, int page, int size) {
+    var items =
+        jdbc.sql(
+                """
+                SELECT p.id,p.status,d.reason,d.occurred_at FROM broker.project_reviews p
+                LEFT JOIN LATERAL (SELECT a.reason,a.occurred_at FROM broker.review_actions a
+                  WHERE a.review_id=p.id AND a.action_type IN ('APPROVE','REJECT','REQUEST_SUPPLEMENT')
+                  ORDER BY a.occurred_at DESC,a.id DESC LIMIT 1) d ON true
+                WHERE p.external_project_id=:project
+                ORDER BY d.occurred_at DESC NULLS FIRST,p.id LIMIT :size OFFSET :offset
+                """)
+            .param("project", project)
+            .param("size", size)
+            .param("offset", (long) page * size)
+            .query((r, i) ->
+                new Review(
+                    r.getObject(1, UUID.class), r.getString(2), r.getString(3), instant(r, 4)))
+            .list();
+    long total =
+        jdbc.sql("SELECT count(*) FROM broker.project_reviews WHERE external_project_id=?")
+            .param(project)
+            .query(Long.class)
+            .single();
+    return new Reviews(items, page, size, total);
+  }
+
+  public Valuations valuations(UUID project, int page, int size) {
+    String from =
+        """
+         FROM broker.valuations v JOIN broker.project_reviews p ON p.id=v.review_id
+        WHERE p.external_project_id=:project
+        """;
+    var items =
+        jdbc.sql(
+                "SELECT v.id,v.estimated_value::text,v.outcome,v.summary"
+                    + from
+                    + " ORDER BY v.evaluated_at DESC,v.id LIMIT :size OFFSET :offset")
+            .param("project", project)
+            .param("size", size)
+            .param("offset", (long) page * size)
+            .query((r, i) ->
+                new Valuation(
+                    r.getObject(1, UUID.class), r.getString(2), r.getString(3), r.getString(4)))
+            .list();
+    long total =
+        jdbc.sql("SELECT count(*)" + from).param("project", project).query(Long.class).single();
+    return new Valuations(items, page, size, total);
+  }
+
+  public Offering offering(UUID id) {
+    return jdbc.sql(
+            """
+            SELECT o.status,o.unit_price::text,o.target_quantity::text,o.opens_at,o.closes_at,
+              coalesce(sum(s.quantity),0)::text,count(DISTINCT s.account_id)
+            FROM broker.offerings o LEFT JOIN broker.subscriptions s ON s.offering_id=o.id
+              AND s.status NOT IN ('INVALID','CANCELLED')
+            WHERE o.id=? GROUP BY o.id
+            """)
+        .param(id)
+        .query((r, i) ->
+            new Offering(
+                id,
+                r.getString(1),
+                r.getString(2),
+                r.getString(3),
+                instant(r, 4),
+                instant(r, 5),
+                r.getString(6),
+                r.getLong(7)))
+        .single();
+  }
+
+  public Distributions distributions(UUID id, int page, int size) {
+    var items =
+        jdbc.sql(
+                """
+                SELECT r.id,r.status,r.record_at,
+                  coalesce((SELECT sum(l.payable_amount) FROM broker.distribution_lines l
+                    WHERE l.round_id=r.id),0)::text,
+                  coalesce((SELECT sum(m.paid_amount) FROM broker.distribution_lines l
+                    JOIN broker.distribution_payments m ON m.line_id=l.id
+                    WHERE l.round_id=r.id AND m.status='PAID'),0)::text,
+                  q.id
+                FROM broker.distribution_rounds r LEFT JOIN broker.payout_requests q ON q.round_id=r.id
+                WHERE r.security_id=:id ORDER BY r.record_at DESC,r.id LIMIT :size OFFSET :offset
+                """)
+            .param("id", id)
+            .param("size", size)
+            .param("offset", (long) page * size)
+            .query((r, i) ->
+                new Distribution(
+                    r.getObject(1, UUID.class),
+                    r.getString(2),
+                    instant(r, 3),
+                    r.getString(4),
+                    r.getString(5),
+                    r.getObject(6, UUID.class)))
+            .list();
+    long total =
+        jdbc.sql("SELECT count(*) FROM broker.distribution_rounds WHERE security_id=?")
+            .param(id)
+            .query(Long.class)
+            .single();
+    return new Distributions(items, page, size, total);
+  }
+
   public Allocation allocation(UUID id) {
     return jdbc.sql(
             """
