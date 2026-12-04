@@ -6,6 +6,7 @@ import com.woncoin.common.security.IssuedToken;
 import com.woncoin.common.security.JwtTokenProvider;
 import com.woncoin.mts.auth.dto.LoginRequest;
 import com.woncoin.mts.auth.dto.LoginResponse;
+import com.woncoin.mts.auth.dto.MeResponse;
 import com.woncoin.mts.auth.dto.RegisterRequest;
 import com.woncoin.mts.auth.dto.RegisterResponse;
 import com.woncoin.mts.auth.entity.Investor;
@@ -57,6 +58,18 @@ public class AuthService {
 
     IssuedToken token = jwtTokenProvider.issue(user.getId(), user.getRole().name());
     return new LoginResponse(token.value(), token.expiresAt());
+  }
+
+  @Transactional(readOnly = true)
+  public MeResponse me(long userId) {
+    User user =
+        userRepository
+            .findById(userId)
+            .orElseThrow(() -> new BusinessException(AuthErrorCode.INVALID_TOKEN));
+    if (!user.isActive()) {
+      throw new BusinessException(AuthErrorCode.INACTIVE_ACCOUNT);
+    }
+    return new MeResponse(user.getId().toString(), user.getRole(), user.getStatus());
   }
 
   @Transactional

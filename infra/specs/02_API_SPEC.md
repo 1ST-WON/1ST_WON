@@ -4,7 +4,7 @@
 
 ## 현재 구현된 인증 API
 
-아래 표는 현재 로컬 서버에서 호출할 수 있는 경로다. 뒤의 CEO·SEC·MTS 인증 항목은 v2 세션 설계다.
+아래 표는 현재 로컬 서버에서 호출할 수 있는 경로다. 뒤의 CEO·SEC·MTS 인증 항목 중 구현 경로가 명시되지 않은 항목은 v2 세션 설계다.
 
 | 서비스 (기본 포트) | 실제 경로 | 성공 응답 |
 |---|---|---|
@@ -15,6 +15,7 @@
 | Issuer / Broker | `POST /api/v1/issuer/auth/logout` / `POST /api/v1/broker/auth/logout` | 204 · 클라이언트가 JWT를 폐기 |
 | MTS (8083) | `POST /api/v1/mts/auth/register` | 201 · `userId`, `investorId`, `status` |
 | MTS (8083) | `POST /api/v1/mts/auth/login` · `POST /api/v1/mts/auth/logout` | 로그인 200 · `accessToken`, `expiresAt`. 로그아웃 204 |
+| MTS (8083) | `GET /api/v1/auth/me` | 200 · `userId`(문자열), `role`, `status` |
 
 로그인 본문은 `loginId`, `password`다. 보호 API에는 `Authorization: Bearer <accessToken>`을 사용한다. Broker의 `/auth/me`는 후속 설계에 해당한다. [Issuer 컨트롤러](../../backend/issuer/src/main/java/com/woncoin/issuer/auth/controller/AuthController.java) · [Broker 컨트롤러](../../backend/broker/src/main/java/com/woncoin/broker/auth/controller/AuthController.java) · [현재 인증 오류와 v2 오류 코드](04_ERROR_CODE.md)
 
@@ -1417,10 +1418,10 @@ MTS-007·022 목록 기본값은 `page=0`과 `size=20`이다. MTS-008은 경로 
 - 서비스/담당: MTS / MTS · P0 · v2 추가
 - 목적: 현재 사용자 조회
 - 요청: —
-- 응답: userId, role, status
+- 응답: userId(문자열), role, status
 - 성공 HTTP: 200
-- 처리/요구사항 근거: 본인 세션
-- 오류: 공통 + AUTH 해당 코드 (04 참조)
+- 처리: MTS Bearer JWT의 subject로 현재 `mts.users`의 본인 계정을 조회한다. 활성 계정은 `role=INVESTOR`, `status=ACTIVE`를 반환한다.
+- 오류: 401 AUTH-003(토큰 없음), AUTH-004(유효하지 않은 토큰·해당 사용자 없음), AUTH-005(만료 토큰), 403 AUTH-002(INACTIVE·SUSPENDED). [현재 인증 오류 코드](04_ERROR_CODE.md#현재-실행-중인-issuerbrokermts-인증-api)
 
 ### MTS-027 · POST /api/v1/accounts
 
