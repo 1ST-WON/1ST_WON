@@ -2,6 +2,7 @@ package com.woncoin.broker.blockchain.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -31,6 +32,7 @@ class SecurityControlsIntegrationTest extends IntegrationTestSupport {
   private static final UUID SECURITY = UUID.fromString("92000000-0000-4000-8000-000000000010");
   private static final UUID ACCOUNT = UUID.fromString("92000000-0000-4000-8000-000000000006");
   private static final String BASE = "/api/v1/securities/" + SECURITY;
+  private static final String REGISTRATIONS = BASE + "/identity-registrations";
   private static final String TRADING =
       """
       {"reason":"운영 점검","expectedVersion":0}
@@ -213,6 +215,125 @@ class SecurityControlsIntegrationTest extends IntegrationTestSupport {
                 SECURITY))
         .containsExactly("PENDING");
     submit(path, "duplicate", identity(valid)).andExpect(status().isConflict());
+  }
+
+  @Test
+  void 등록_목록은_페이지와_상태_필터를_적용한다() throws Exception {
+    // given
+    UUID other = UUID.fromString("92000000-0000-4000-8000-000000000020");
+    jdbc.update(
+        """
+        INSERT INTO broker.securities_accounts (id, investor_id, institution_id)
+        SELECT ?, investor_id, institution_id FROM broker.securities_accounts WHERE id = ?
+        """,
+        other,
+        ACCOUNT);
+    UUID verifiedRecord = verification("NULL");
+    insertRegistration(ACCOUNT, verifiedRecord, "PENDING", "0x" + "1".repeat(40));
+    insertRegistration(other, verifiedRecord, "VERIFIED", "0x" + "2".repeat(40));
+    // when
+    var all =
+        mvc.perform(
+            get(REGISTRATIONS)
+                .header(HttpHeaders.AUTHORIZATION, authorization)
+                .header("status", "FAILED"));
+    var second =
+        mvc.perform(
+            get(REGISTRATIONS)
+                .header(HttpHeaders.AUTHORIZATION, authorization)
+                .param("page", "1")
+                .param("size", "1"));
+    var verified =
+        mvc.perform(
+            get(REGISTRATIONS)
+                .header(HttpHeaders.AUTHORIZATION, authorization)
+                .param("status", "VERIFIED"));
+    // then
+    all.andExpect(status().isOk())
+        .andExpect(jsonPath("$.page").value(0))
+        .andExpect(jsonPath("$.size").value(20))
+        .andExpect(jsonPath("$.totalCount").value(2))
+        .andExpect(jsonPath("$.items[0].accountId").value(ACCOUNT.toString()))
+        .andExpect(jsonPath("$.items[0].status").value("PENDING"))
+        .andExpect(jsonPath("$.items[0].verifiedAt").value(nullValue()));
+    second
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.page").value(1))
+        .andExpect(jsonPath("$.size").value(1))
+        .andExpect(jsonPath("$.totalCount").value(2))
+        .andExpect(jsonPath("$.items.length()").value(1))
+        .andExpect(jsonPath("$.items[0].accountId").value(other.toString()));
+    verified
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalCount").value(1))
+        .andExpect(jsonPath("$.items[0].status").value("VERIFIED"))
+        .andExpect(jsonPath("$.items[0].verifiedAt").value("2026-12-04T01:00:00Z"));
+  }
+
+  @Test
+  void 빈_등록_목록과_없는_종목을_구분한다() throws Exception {
+    // given
+    String missing = "/api/v1/securities/" + UUID.randomUUID() + "/identity-registrations";
+    // when
+    var empty =
+        mvc.perform(
+            get(REGISTRATIONS)
+                .header(HttpHeaders.AUTHORIZATION, authorization)
+                .param("status", "FAILED"));
+    var unknown = mvc.perform(get(missing).header(HttpHeaders.AUTHORIZATION, authorization));
+    // then
+    empty
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items").isEmpty())
+        .andExpect(jsonPath("$.totalCount").value(0));
+    unknown.andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("COMMON-004"));
+  }
+
+  @Test
+  void 잘못된_목록_필터와_조회_권한을_거절한다() throws Exception {
+    // given
+    var authenticated = get(REGISTRATIONS).header(HttpHeaders.AUTHORIZATION, authorization);
+    // when
+    var badStatus = mvc.perform(authenticated.param("status", "ON_HOLD"));
+    var badPage =
+        mvc.perform(
+            get(REGISTRATIONS)
+                .header(HttpHeaders.AUTHORIZATION, authorization)
+                .param("page", "-1"));
+    var badSize =
+        mvc.perform(
+            get(REGISTRATIONS)
+                .header(HttpHeaders.AUTHORIZATION, authorization)
+                .param("size", "101"));
+    var anonymous = mvc.perform(get(REGISTRATIONS));
+    jdbc.update("UPDATE broker.users SET status = 'INACTIVE' WHERE login_id = 'control-staff'");
+    var inactive = mvc.perform(get(REGISTRATIONS).header(HttpHeaders.AUTHORIZATION, authorization));
+    // then
+    badStatus.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("COMMON-001"));
+    badPage.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("COMMON-001"));
+    badSize.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("COMMON-001"));
+    anonymous.andExpect(status().isUnauthorized());
+    inactive.andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("COMMON-003"));
+  }
+
+  private void insertRegistration(UUID account, UUID verification, String state, String wallet) {
+    jdbc.update(
+        """
+        WITH binding AS (
+          INSERT INTO broker.wallet_bindings (account_id, chain_id, wallet_address, valid_from)
+          VALUES (?, 11155111, ?, now()) RETURNING id
+        )
+        INSERT INTO broker.identity_registrations
+          (security_id, wallet_binding_id, verification_record_id, status, verified_at)
+        SELECT ?, id, ?, ?, CASE WHEN ? = 'VERIFIED' THEN TIMESTAMPTZ '2026-12-04T01:00:00Z' END
+        FROM binding
+        """,
+        account,
+        wallet,
+        SECURITY,
+        verification,
+        state,
+        state);
   }
 
   private UUID verification(String expiryExpression) {

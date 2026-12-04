@@ -1,9 +1,15 @@
 package com.woncoin.broker.blockchain.repository;
 
 import com.woncoin.broker.blockchain.dto.SecurityControls.Details;
+import com.woncoin.broker.blockchain.dto.SecurityControls.IdentityRegistration;
+import com.woncoin.broker.blockchain.dto.SecurityControls.IdentityRegistrationFilter;
+import com.woncoin.broker.blockchain.dto.SecurityControls.IdentityRegistrationPage;
+import com.woncoin.broker.blockchain.dto.SecurityControls.IdentityStatus;
+import java.sql.Types;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -15,6 +21,41 @@ import org.springframework.stereotype.Repository;
 public class SecurityControlsRepository {
 
   private final JdbcClient jdbc;
+
+  public IdentityRegistrationPage findIdentityRegistrations(
+      UUID securityId, IdentityRegistrationFilter filter) {
+    String status = filter.status() == null ? null : filter.status().name();
+    String where =
+        " WHERE r.security_id = :id AND (CAST(:status AS TEXT) IS NULL OR r.status = :status)";
+    long count =
+        jdbc.sql("SELECT count(*) FROM broker.identity_registrations r" + where)
+            .param("id", securityId)
+            .param("status", status, Types.VARCHAR)
+            .query(Long.class)
+            .single();
+    var items =
+        jdbc.sql(
+                """
+                SELECT b.account_id, r.status, r.verified_at
+                FROM broker.identity_registrations r
+                JOIN broker.wallet_bindings b ON b.id = r.wallet_binding_id
+                """
+                    + where
+                    + " ORDER BY b.account_id, r.id LIMIT :size OFFSET :offset")
+            .param("id", securityId)
+            .param("status", status, Types.VARCHAR)
+            .param("size", filter.size())
+            .param("offset", (long) filter.page() * filter.size())
+            .query((row, index) -> {
+              OffsetDateTime verifiedAt = row.getObject("verified_at", OffsetDateTime.class);
+              return new IdentityRegistration(
+                  row.getObject("account_id", UUID.class),
+                  IdentityStatus.valueOf(row.getString("status")),
+                  verifiedAt == null ? null : verifiedAt.toInstant());
+            })
+            .list();
+    return new IdentityRegistrationPage(List.copyOf(items), filter.page(), filter.size(), count);
+  }
 
   public Optional<Account> lockIdentityAccount(UUID accountId) {
     return jdbc.sql(

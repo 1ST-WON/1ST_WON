@@ -10,6 +10,8 @@ import static com.woncoin.common.exception.CommonErrorCode.NOT_FOUND;
 
 import com.woncoin.broker.blockchain.dto.SecurityControls.Accepted;
 import com.woncoin.broker.blockchain.dto.SecurityControls.Details;
+import com.woncoin.broker.blockchain.dto.SecurityControls.IdentityRegistrationFilter;
+import com.woncoin.broker.blockchain.dto.SecurityControls.IdentityRegistrationPage;
 import com.woncoin.broker.blockchain.dto.SecurityControls.IdentityRequest;
 import com.woncoin.broker.blockchain.dto.SecurityControls.RestrictionRequest;
 import com.woncoin.broker.blockchain.dto.SecurityControls.TradingRequest;
@@ -18,6 +20,7 @@ import com.woncoin.broker.blockchain.repository.SecurityControlsRepository;
 import com.woncoin.broker.blockchain.repository.SecurityControlsRepository.OperationType;
 import com.woncoin.broker.global.idempotency.BrokerIdempotencyService;
 import com.woncoin.broker.global.web.BrokerStaffAccess;
+import com.woncoin.broker.securities.repository.SecurityRepository;
 import com.woncoin.broker.trading.repository.TradingActivationRepository;
 import com.woncoin.broker.trading.repository.TradingActivationRepository.SecurityState;
 import com.woncoin.common.exception.BusinessException;
@@ -33,6 +36,7 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
@@ -49,11 +53,20 @@ public class SecurityControlsService {
   private final BrokerIdempotencyService idempotency;
   private final TradingActivationRepository trading;
   private final SecurityControlsRepository repository;
+  private final SecurityRepository securities;
   private final ChainControls controls;
   private final ChainControlRepository chainControls;
   private final SepoliaRpc rpc;
   private final ObjectMapper mapper;
   private final Clock clock;
+
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+  public IdentityRegistrationPage listIdentityRegistrations(
+      String actor, UUID securityId, IdentityRegistrationFilter filter) {
+    staff.requireActiveStaff(actor);
+    securities.findById(securityId).orElseThrow(() -> new BusinessException(NOT_FOUND));
+    return repository.findIdentityRegistrations(securityId, filter);
+  }
 
   @Transactional
   public Accepted registerIdentity(String actor, String key, UUID id, IdentityRequest request) {
