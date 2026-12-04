@@ -14,4 +14,9 @@ public class BrokerClientConfig {
       BrokerClientProperties properties, Validator validator) {
     return new BrokerIssuerReportClient(properties, validator);
   }
+
+  @Bean
+  public BrokerEventClient brokerEventClient(BrokerClientProperties properties) {
+    return new BrokerEventClient(properties);
+  }
 }

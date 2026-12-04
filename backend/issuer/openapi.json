@@ -1069,58 +1069,6 @@
         }
       }
     },
-    "/api/v1/issuer/me/company": {
-      "get": {
-        "operationId": "getIssuerMeCompany",
-        "summary": "API-001 소속 기업 및 승인 상태",
-        "tags": [
-          "STEP 1"
-        ],
-        "x-api-id": "API-001",
-        "x-priority": "상",
-        "x-requirements": "CEO004",
-        "description": "검증·처리: 소속 기업만 조회\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: issuer.company_members; corp.companies; corp.company_registrations",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "companyId": {
-                      "type": "integer",
-                      "format": "int64"
-                    },
-                    "name": {
-                      "type": "string"
-                    },
-                    "registrationStatus": {
-                      "type": "string"
-                    },
-                    "reason": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "companyId",
-                    "name",
-                    "registrationStatus",
-                    "reason"
-                  ]
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          }
-        }
-      }
-    },
     "/api/v1/projects/{id}/documents": {
       "post": {
         "operationId": "postProjectDocuments",
@@ -1280,97 +1228,6 @@
         "security": [
           {
             "bearerAuth": []
-          }
-        ]
-      }
-    },
-    "/api/v1/issuer/projects/{projectId}/review-requests": {
-      "post": {
-        "operationId": "postIssuerProjectsByProjectIdReviewRequests",
-        "summary": "API-011 사업 심사 신청",
-        "tags": [
-          "STEP 2"
-        ],
-        "x-api-id": "API-011",
-        "x-priority": "상",
-        "x-requirements": "CEO011; SEC006",
-        "description": "검증·처리: 필수 서류 충족; 제출 버전 고정; 중복 방지\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: corp.project_reviews; corp.project_versions; common.status_history (상태 변경 시)",
-        "responses": {
-          "201": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "reviewId": {
-                      "type": "integer",
-                      "format": "int64"
-                    },
-                    "status": {
-                      "type": "string"
-                    },
-                    "submittedAt": {
-                      "type": "string",
-                      "format": "date-time"
-                    }
-                  },
-                  "required": [
-                    "reviewId",
-                    "status",
-                    "submittedAt"
-                  ]
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "versionId": {
-                    "type": "integer",
-                    "format": "int64"
-                  }
-                },
-                "required": [
-                  "versionId"
-                ]
-              }
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "projectId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          },
-          {
-            "$ref": "#/components/parameters/IdempotencyKey"
           }
         ]
       }
@@ -2940,7 +2797,7 @@
         ],
         "x-api-id": "CEO-030",
         "x-priority": "P2",
-        "description": "검증·처리: 등록자(토큰 sub)가 ACTIVE인지 확인한 뒤 issuer.companies에 status=PENDING으로 저장하고, 등록자를 issuer.company_members에 role=OWNER로 저장한다. 같은 트랜잭션이다\n입력: businessNumber는 숫자 10자리(하이픈 불가, 체크섬 검증 없음), name은 공백이 아닌 1~100자\n상한: 한 사용자의 소속 기업은 최대 3개(기업 상태와 무관). 같은 사용자의 동시 등록은 사용자 행 잠금으로 한 줄로 처리한다\n중복: business_number는 UNIQUE. 미리 조회와 DB 제약 위반 모두 COMPANY-001\n멱등: Idempotency-Key 필수(1~255자). 같은 사용자·경로·키·본문이면 처음 응답을 그대로 돌려주고, 본문이 다르면 COMMON-006. 거절된 요청은 기록하지 않는다\n인증·접근: aud=issuer 토큰 필요\n참조 테이블: issuer.users; issuer.companies; issuer.company_members; issuer.idempotency_records",
+        "description": "검증·처리: 등록자(토큰 sub)가 ACTIVE인지 확인한 뒤 issuer.companies에 status=PENDING으로 저장하고, 등록자를 issuer.company_members에 role=OWNER로 저장한다. 같은 트랜잭션에 Broker 승인 요청 편지 COMPANY_REGISTRATION_REQUESTED를 issuer.integration_outboxes에 저장한다(ADR-93)\n입력: businessNumber는 숫자 10자리(하이픈 불가, 체크섬 검증 없음), name은 공백이 아닌 1~100자\n상한: 한 사용자의 소속 기업은 최대 3개(기업 상태와 무관). 같은 사용자의 동시 등록은 사용자 행 잠금으로 한 줄로 처리한다\n중복: business_number는 UNIQUE. 미리 조회와 DB 제약 위반 모두 COMPANY-001\n멱등: Idempotency-Key 필수(1~255자). 같은 사용자·경로·키·본문이면 처음 응답을 그대로 돌려주고, 본문이 다르면 COMMON-006. 거절된 요청은 기록·편지를 남기지 않는다\n인증·접근: aud=issuer 토큰 필요\n참조 테이블: issuer.users; issuer.companies; issuer.company_members; issuer.idempotency_records; issuer.integration_outboxes",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -3009,6 +2866,16 @@
           },
           "415": {
             "description": "COMMON-002 지원하지 않는 요청 형식",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "COMMON-999 내부 오류(편지 저장 실패 등). 업무 저장·편지·멱등 기록이 함께 롤백되어 같은 키로 다시 보내면 된다",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3188,7 +3055,7 @@
         "x-api-id": "CEO-004",
         "x-priority": "P2",
         "x-requirements": "CEO010",
-        "description": "검증·처리: 요청자(토큰 sub)가 ACTIVE인지 확인한 뒤, 요청자가 멤버인 모든 기업의 사업을 페이징해 돌려준다(company_id IN 요청자의 company_members). 쿼리는 사용자 확인 1회, 목록 1회, 필요하면 카운트 1회다(가져온 행이 size보다 적으면 카운트 생략. 단, 첫 페이지가 아닌데 0건이면 카운트). 읽기 전용이며 잠금이 없다\n입력: status는 선택(ProjectStatus 값만, 대소문자 구분). page는 0 이상(기본 0), size는 1~100(기본 20), page × size는 2147483647 이하. page·size는 부호 없는 10진수만(+1, 01 불가)\n입력 규칙: 쿼리 파라미터에서만 읽고 같은 이름의 HTTP 헤더는 무시한다. 빈 값(page=, size=, status=)은 지정하지 않은 것과 같다(기본값, 필터 없음). 앞뒤 공백을 지우지 않아 공백이 섞인 값은 400. 같은 이름이 두 번 이상 오면 400\n정렬: name, id 오름차순(created_at 도입 후 변경 예정, ADR-92)\n응답: 남의 기업 사업은 items와 totalCount 모두에서 빠진다. 소속 기업이 없으면 빈 목록. offeringId·securityId는 공모·증권 기능 전까지 null\n인증·접근: aud=issuer 토큰 필요\n참조 테이블: issuer.users; issuer.company_members; issuer.projects",
+        "description": "검증·처리: 요청자(토큰 sub)가 ACTIVE인지 확인한 뒤, 요청자가 멤버인 모든 기업의 사업을 페이징해 돌려준다(company_id IN 요청자의 company_members). 쿼리는 사용자 확인 1회, 목록 1회, 필요하면 카운트 1회다(가져온 행이 size보다 적으면 카운트 생략. 단, 첫 페이지가 아닌데 0건이면 카운트). 읽기 전용이며 잠금이 없다\n입력: status는 선택(ProjectStatus 값만, 대소문자 구분). page는 0 이상(기본 0), size는 1~100(기본 20), page × size는 2147483647 이하. page·size는 부호 없는 10진수만(+1, 01 불가)\n입력 규칙: 쿼리 파라미터에서만 읽고 같은 이름의 HTTP 헤더는 무시한다. 빈 값(page=, size=, status=)은 지정하지 않은 것과 같다(기본값, 필터 없음). 앞뒤 공백을 지우지 않아 공백이 섞인 값은 400. 같은 이름이 두 번 이상 오면 400\n정렬: created_at 내림차순(최근 등록 먼저), 같으면 id 오름차순(ADR-92)\n응답: 남의 기업 사업은 items와 totalCount 모두에서 빠진다. 소속 기업이 없으면 빈 목록. offeringId·securityId는 공모·증권 기능 전까지 null\n인증·접근: aud=issuer 토큰 필요\n참조 테이블: issuer.users; issuer.company_members; issuer.projects",
         "parameters": [
           {
             "name": "status",
@@ -3804,188 +3671,6 @@
               "type": "integer",
               "format": "int64"
             }
-          }
-        ]
-      }
-    },
-    "/api/v1/issuer/projects/{projectId}/supplements": {
-      "get": {
-        "operationId": "getIssuerProjectsByProjectIdSupplements",
-        "summary": "API-131 보완 요청 및 이력 조회",
-        "tags": [
-          "STEP 19"
-        ],
-        "x-api-id": "API-131",
-        "x-priority": "하",
-        "x-requirements": "CEO013",
-        "description": "검증·처리: 소속 기업만\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: corp.supplement_requests; corp.supplement_submissions",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "items": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "requestId": {
-                            "type": "integer",
-                            "format": "int64"
-                          },
-                          "reason": {
-                            "type": "string"
-                          },
-                          "dueAt": {
-                            "type": "string",
-                            "format": "date-time"
-                          },
-                          "status": {
-                            "type": "string"
-                          },
-                          "submissions": {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "additionalProperties": true,
-                              "description": "세부 필드 미정"
-                            }
-                          }
-                        },
-                        "required": [
-                          "requestId",
-                          "reason",
-                          "dueAt",
-                          "status",
-                          "submissions"
-                        ]
-                      }
-                    }
-                  },
-                  "required": [
-                    "items"
-                  ]
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          }
-        },
-        "parameters": [
-          {
-            "name": "projectId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          }
-        ]
-      }
-    },
-    "/api/v1/issuer/supplements/{requestId}/submissions": {
-      "post": {
-        "operationId": "postIssuerSupplementsByRequestIdSubmissions",
-        "summary": "API-132 보완 자료 재제출",
-        "tags": [
-          "STEP 19"
-        ],
-        "x-api-id": "API-132",
-        "x-priority": "하",
-        "x-requirements": "CEO013; SEC007",
-        "description": "검증·처리: 최초·재제출 버전 연결\n인증·접근: issuer.users → issuer.company_members; 소속·역할 검증\n참조 테이블: corp.supplement_submissions; corp.project_versions; common.status_history (상태 변경 시)",
-        "responses": {
-          "201": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "submissionId": {
-                      "type": "integer",
-                      "format": "int64"
-                    },
-                    "status": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "submissionId",
-                    "status"
-                  ]
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "newVersionId": {
-                    "type": "integer",
-                    "format": "int64"
-                  },
-                  "documentIds": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "additionalProperties": true,
-                      "description": "세부 필드 미정"
-                    }
-                  }
-                },
-                "required": [
-                  "newVersionId",
-                  "documentIds"
-                ]
-              }
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "requestId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          },
-          {
-            "$ref": "#/components/parameters/IdempotencyKey"
           }
         ]
       }
@@ -5029,6 +4714,544 @@
           }
         }
       }
+    },
+    "/api/v1/companies/{companyId}/registration": {
+      "get": {
+        "operationId": "getCompanyRegistration",
+        "summary": "기업 승인 상태 조회",
+        "tags": [
+          "STEP 19"
+        ],
+        "x-api-id": "CEO-001",
+        "x-priority": "P2",
+        "description": "검증·처리: 요청자(토큰 sub)가 ACTIVE인지 확인한 뒤 요청자가 그 기업의 멤버인지 확인하고 상태·사유·변경 시각을 돌려준다. 읽기 전용이며 잠금이 없다\n접근: 없는 기업과 멤버가 아닌 기업은 같은 404 COMMON-004(본문은 같고 instance만 요청 경로)\n응답: 승인 결과는 Broker 편지(COMPANY_REGISTRATION_DECIDED)로 받아 저장한 값이다(ADR-92). updatedAt은 status_changed_at\n인증·접근: aud=issuer 토큰 필요\n참조 테이블: issuer.users; issuer.company_members; issuer.companies",
+        "parameters": [
+          {
+            "name": "companyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyRegistrationStatusResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "COMMON-001 companyId가 UUID 형식이 아님",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "AUTH-003 토큰 없음, AUTH-004 잘못된 토큰 또는 해당 사용자 없음, AUTH-005 토큰 만료. WWW-Authenticate: Bearer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "AUTH-002 비활성 계정",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "COMMON-004 없는 기업 또는 멤버가 아닌 기업",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/companies/{companyId}/registration-requests": {
+      "post": {
+        "operationId": "postCompanyRegistrationRequests",
+        "summary": "반려 기업 승인 재신청",
+        "tags": [
+          "STEP 19"
+        ],
+        "x-api-id": "CEO-039",
+        "x-priority": "P2",
+        "description": "검증·처리: 사용자 행 잠금·ACTIVE → 멤버 → 멱등 처리 → (새 요청만) 기업 행 잠금, REJECTED 확인 → status=PENDING, review_reason=NULL, status_changed_at=지금 → COMPANY_REGISTRATION_REQUESTED 편지를 issuer.integration_outboxes에 저장. 한 트랜잭션이다(ADR-92·93)\n입력: 본문 없음\n멱등: Idempotency-Key 필수(1~255자). 같은 사용자·경로·키·기업이면 처음 응답을 돌려주고 편지는 한 통이다. 같은 키를 다른 기업에 쓰면 COMMON-006. 거절된 요청은 기록·편지를 남기지 않는다\n인증·접근: aud=issuer 토큰 필요\n참조 테이블: issuer.users; issuer.company_members; issuer.companies; issuer.idempotency_records; issuer.integration_outboxes",
+        "parameters": [
+          {
+            "name": "companyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistrationRequestResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "COMMON-001 companyId 형식, Idempotency-Key 없음·빈 값·255자 초과",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "AUTH-003 토큰 없음, AUTH-004 잘못된 토큰 또는 해당 사용자 없음, AUTH-005 토큰 만료. WWW-Authenticate: Bearer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "AUTH-002 비활성 계정",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "COMMON-004 없는 기업 또는 멤버가 아닌 기업",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "COMMON-006 같은 멱등 키를 다른 기업에 사용",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "COMMON-007 기업이 REJECTED가 아님",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "COMMON-999 내부 오류(편지 저장 실패 등). 업무 저장·편지·멱등 기록이 함께 롤백되어 같은 키로 다시 보내면 된다",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/projects/{id}/review-requests": {
+      "post": {
+        "operationId": "postProjectReviewRequests",
+        "summary": "사업 심사 요청",
+        "tags": [
+          "STEP 2"
+        ],
+        "x-api-id": "CEO-006",
+        "x-priority": "P2",
+        "description": "검증·처리: 사용자 행 잠금·ACTIVE → 사업 있음·멤버 → 멱등 처리 → (새 요청만) 사업 행 잠금·상태 확인 → 증빙이 모두 이 사업의 것인지 확인 → DRAFT·REJECTED만 받고 status=SUBMITTED, current_review_id=새 reviewId → PROJECT_REVIEW_REQUESTED 편지를 issuer.integration_outboxes에 저장. 한 트랜잭션이다(ADR-93)\n입력: documentIds는 UUID 1~100개, 중복·null 불가. 임시 규칙: 증빙 종류는 보지 않는다\n접근: 없는 사업과 멤버가 아닌 기업의 사업은 같은 404. 다른 사업의 증빙과 없는 증빙 ID는 같은 422\n응답: 202는 접수됨이다. 심사 결과는 Broker 편지(PROJECT_REVIEW_STATUS_CHANGED)로 바뀐다\n멱등: Idempotency-Key 필수. 같은 키·본문이면 처음 응답, 편지는 한 통. 거절된 요청은 기록·편지를 남기지 않는다\n인증·접근: aud=issuer 토큰 필요\n참조 테이블: issuer.users; issuer.company_members; issuer.projects; issuer.project_documents; issuer.idempotency_records; issuer.integration_outboxes",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewRequestResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "COMMON-001 id·reviewId·documentIds 형식·개수·중복, Idempotency-Key 없음·빈 값·255자 초과",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "AUTH-003 토큰 없음, AUTH-004 잘못된 토큰 또는 해당 사용자 없음, AUTH-005 토큰 만료. WWW-Authenticate: Bearer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "AUTH-002 비활성 계정",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "COMMON-004 없는 사업 또는 멤버가 아닌 기업의 사업",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "COMMON-006 같은 멱등 키에 다른 본문",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "COMMON-002 지원하지 않는 요청 형식",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "COMMON-007 사업이 DRAFT·REJECTED가 아님, 이 사업의 증빙이 아닌 ID",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "COMMON-999 내부 오류(편지 저장 실패 등). 업무 저장·편지·멱등 기록이 함께 롤백되어 같은 키로 다시 보내면 된다",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/projects/{id}/review-supplements": {
+      "post": {
+        "operationId": "postProjectReviewSupplements",
+        "summary": "보완 자료 제출",
+        "tags": [
+          "STEP 2"
+        ],
+        "x-api-id": "CEO-032",
+        "x-priority": "P2",
+        "description": "검증·처리: 사용자 행 잠금·ACTIVE → 사업 있음·멤버 → 멱등 처리 → (새 요청만) 사업 행 잠금·상태 확인 → 증빙이 모두 이 사업의 것인지 확인 → SUPPLEMENT_REQUIRED이고 reviewId가 current_review_id일 때만 받고 status=SUBMITTED → PROJECT_REVIEW_SUPPLEMENTED 편지를 issuer.integration_outboxes에 저장. 한 트랜잭션이다(ADR-93)\n입력: documentIds는 UUID 1~100개, 중복·null 불가. 임시 규칙: 증빙 종류는 보지 않는다\n접근: 없는 사업과 멤버가 아닌 기업의 사업은 같은 404. 다른 사업의 증빙과 없는 증빙 ID는 같은 422\n응답: 202는 접수됨이다. 심사 결과는 Broker 편지(PROJECT_REVIEW_STATUS_CHANGED)로 바뀐다\n멱등: Idempotency-Key 필수. 같은 키·본문이면 처음 응답, 편지는 한 통. 거절된 요청은 기록·편지를 남기지 않는다\n인증·접근: aud=issuer 토큰 필요\n참조 테이블: issuer.users; issuer.company_members; issuer.projects; issuer.project_documents; issuer.idempotency_records; issuer.integration_outboxes",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewSupplementRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewRequestResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "COMMON-001 id·reviewId·documentIds 형식·개수·중복, Idempotency-Key 없음·빈 값·255자 초과",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "AUTH-003 토큰 없음, AUTH-004 잘못된 토큰 또는 해당 사용자 없음, AUTH-005 토큰 만료. WWW-Authenticate: Bearer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "AUTH-002 비활성 계정",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "COMMON-004 없는 사업 또는 멤버가 아닌 기업의 사업",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "COMMON-006 같은 멱등 키에 다른 본문",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "COMMON-002 지원하지 않는 요청 형식",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "COMMON-007 사업이 SUPPLEMENT_REQUIRED가 아님, reviewId가 지금 심사가 아님, 이 사업의 증빙이 아닌 ID",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "COMMON-999 내부 오류(편지 저장 실패 등). 업무 저장·편지·멱등 기록이 함께 롤백되어 같은 키로 다시 보내면 된다",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/internal/broker/events": {
+      "post": {
+        "operationId": "postInternalBrokerEvents",
+        "summary": "Broker 편지 수신(내부)",
+        "tags": [
+          "INTERNAL"
+        ],
+        "x-api-id": "INTERNAL-BROKER-EVENTS",
+        "x-priority": "P2",
+        "description": "Broker 전달기만 부른다(ADR-93). 사용자 JWT로는 부를 수 없다\n검증·처리: 봉투·payload 형식과 eventType 확인 → issuer.integration_inboxes에 (broker, eventId) INSERT ON CONFLICT DO NOTHING(0행이면 DUPLICATE) → 반영. 한 트랜잭션이다\n반영: COMPANY_REGISTRATION_DECIDED는 기업이 PENDING이고 requestedAt이 status_changed_at과 같을 때만, PROJECT_REVIEW_STATUS_CHANGED는 reviewId가 current_review_id이고 sequence가 current_review_sequence보다 크며 상태 전이가 허용될 때만 바꾼다. 아니면 IGNORED\n참조 테이블: issuer.integration_inboxes; issuer.companies; issuer.projects",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrokerEvent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK(APPLIED·IGNORED·DUPLICATE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrokerEventResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "COMMON-001 봉투·payload 형식 오류, aggregateId 불일치, 모르는 eventType, 반려인데 reason 없음, sequence 없음·양의 정수 아님. inbox에 남지 않는다",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "AUTH-003 서비스 토큰 없음·틀림·서버에 토큰 미설정",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "COMMON-002 JSON이 아닌 요청",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "COMMON-999 처리 중 내부 오류. inbox도 롤백되어 다시 보내면 처리된다",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "brokerServiceToken": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -5037,6 +5260,11 @@
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "JWT"
+      },
+      "brokerServiceToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "BROKER_ISSUER_SERVICE_TOKEN(32자 이상 보이는 ASCII, ISSUER_BROKER_SERVICE_TOKEN과 달라야 함)"
       }
     },
     "parameters": {
@@ -5374,6 +5602,273 @@
           "documentType",
           "version",
           "uploadedAt"
+        ]
+      },
+      "CompanyRegistrationStatusResponse": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "APPROVED",
+              "REJECTED"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "반려 사유. 없으면 null"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "상태가 마지막으로 바뀐 시각(issuer.companies.status_changed_at)"
+          }
+        },
+        "required": [
+          "companyId",
+          "status",
+          "reason",
+          "updatedAt"
+        ]
+      },
+      "RegistrationRequestResponse": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING"
+            ]
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "companyId",
+          "status",
+          "updatedAt"
+        ]
+      },
+      "ReviewRequest": {
+        "type": "object",
+        "properties": {
+          "documentIds": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "required": [
+          "documentIds"
+        ]
+      },
+      "ReviewSupplementRequest": {
+        "type": "object",
+        "properties": {
+          "reviewId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "documentIds": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "required": [
+          "reviewId",
+          "documentIds"
+        ]
+      },
+      "ReviewRequestResponse": {
+        "type": "object",
+        "properties": {
+          "reviewId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "SUBMITTED"
+            ]
+          }
+        },
+        "required": [
+          "reviewId",
+          "status"
+        ]
+      },
+      "BrokerEvent": {
+        "type": "object",
+        "description": "우편함 봉투(ADR-93). payload 모양은 eventType마다 다르다(02_API_SPEC 우편함 표)",
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "eventType": {
+            "type": "string",
+            "enum": [
+              "COMPANY_REGISTRATION_DECIDED",
+              "PROJECT_REVIEW_STATUS_CHANGED"
+            ]
+          },
+          "aggregateId": {
+            "type": "string"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "payload": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CompanyRegistrationDecided"
+              },
+              {
+                "$ref": "#/components/schemas/ProjectReviewStatusChanged"
+              }
+            ]
+          }
+        },
+        "required": [
+          "eventId",
+          "eventType",
+          "aggregateId",
+          "occurredAt",
+          "payload"
+        ]
+      },
+      "CompanyRegistrationDecided": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "APPROVED",
+              "REJECTED"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2000,
+            "description": "REJECTED면 공백이 아닌 값 필수"
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "COMPANY_REGISTRATION_REQUESTED의 requestedAt 그대로"
+          }
+        },
+        "required": [
+          "companyId",
+          "decision",
+          "decidedAt",
+          "requestedAt"
+        ]
+      },
+      "ProjectReviewStatusChanged": {
+        "type": "object",
+        "properties": {
+          "reviewId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sequence": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "description": "같은 reviewId 안에서 Broker가 1부터 1씩 올리는 순번. long 범위의 JSON 정수만(소수·숫자 문자열·지수 표기 거절). current_review_sequence보다 커야 반영",
+            "maximum": 9223372036854775807
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "UNDER_REVIEW",
+              "SUPPLEMENT_REQUIRED",
+              "APPROVED",
+              "REJECTED"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2000
+          },
+          "changedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "reviewId",
+          "projectId",
+          "sequence",
+          "status",
+          "changedAt"
+        ]
+      },
+      "BrokerEventResponse": {
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "APPLIED",
+              "IGNORED",
+              "DUPLICATE"
+            ]
+          }
+        },
+        "required": [
+          "eventId",
+          "outcome"
         ]
       }
     },

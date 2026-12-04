@@ -1,13 +1,18 @@
 package com.woncoin.issuer.company.controller;
 
 import com.woncoin.issuer.company.dto.CompanyRegistrationResponse;
+import com.woncoin.issuer.company.dto.CompanyRegistrationStatusResponse;
 import com.woncoin.issuer.company.dto.CreateCompanyRequest;
+import com.woncoin.issuer.company.dto.RegistrationRequestResponse;
 import com.woncoin.issuer.company.service.CompanyService;
 import jakarta.validation.Valid;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -29,5 +34,20 @@ public class CompanyController {
       @RequestHeader(value = "Idempotency-Key", required = false) String key,
       @Valid @RequestBody CreateCompanyRequest request) {
     return companyService.register(Long.parseLong(jwt.getSubject()), key, request);
+  }
+
+  @GetMapping("/{companyId}/registration")
+  public CompanyRegistrationStatusResponse registration(
+      @AuthenticationPrincipal Jwt jwt, @PathVariable UUID companyId) {
+    return companyService.registration(Long.parseLong(jwt.getSubject()), companyId);
+  }
+
+  @PostMapping("/{companyId}/registration-requests")
+  @ResponseStatus(HttpStatus.ACCEPTED)
+  public RegistrationRequestResponse requestRegistration(
+      @AuthenticationPrincipal Jwt jwt,
+      @RequestHeader(value = "Idempotency-Key", required = false) String key,
+      @PathVariable UUID companyId) {
+    return companyService.requestRegistration(Long.parseLong(jwt.getSubject()), key, companyId);
   }
 }

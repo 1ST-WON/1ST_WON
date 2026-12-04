@@ -9,6 +9,7 @@
 | MTS 회원 | Broker 투자자 | `investors.mts_user_id → mts.users.id` |
 | Issuer 기업 | Broker 기업 판정·분배 지급 요청 | `company_decisions.company_id`와 `payout_requests.requested_by → issuer.companies.id` |
 | Issuer 사업 | Broker 심사·실적 접수 | `external_project_id → issuer.projects.id` |
+| Issuer 심사 요청 | Broker 심사 | Issuer가 만든 심사 ID를 `project_reviews.id`로 쓴다(`issuer.projects.current_review_id`) |
 | Issuer 문서·계약 동의 | Broker 문서 참조·투자계약 | 원본 문서 ID·버전·체크섬, `accepted_by → issuer.users.id` |
 
 ## 전송과 장부
@@ -207,3 +208,7 @@ nonce 조회나 초안 생성 실패는 거래 시도 행 없이 `broker.chain_o
 ## Issuer 심사 결과·생성 시각 (#131, ADR-92)
 
 `issuer.companies`에 심사 결과 사유 `review_reason`(NULL 허용)과 상태 변경 시각 `status_changed_at`, `issuer.projects`에 등록 시각 `created_at`을 추가했다. 컬럼 추가만 했으며 FK·제약 변경은 없다. 기존 행의 두 시각은 마이그레이션 실행 시각으로 채웠다. [변경 DDL](../flyway/sql/V20261203103310__add_issuer_review_and_created_at_columns.sql)
+
+## Issuer 우편함 재시도·심사 ID (#147, ADR-93)
+
+`issuer.integration_outboxes`에 재시도 컬럼 `attempt_count`·`next_attempt_at`·`last_error_code`와 저장 순서 번호 `delivery_order`(BIGINT 자동 증가)를 추가하고 `status`에 FAILED를 허용했다. `issuer.projects`에 지금 심사의 ID `current_review_id`(NULL 허용, Broker `project_reviews.id`와 같은 값을 쓰는 논리 참조)와 마지막으로 반영한 심사 결과 순번 `current_review_sequence`(BIGINT, 기본 0, 0 이상 CHECK)를 추가했다. 전달기 실행 잠금 `issuer.shedlock`을 새로 만들었다(독립 테이블). FK 추가는 없다. [변경 DDL](../flyway/sql/V20261204011850__add_issuer_outbox_retry_shedlock_and_current_review.sql)

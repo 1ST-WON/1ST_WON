@@ -9,6 +9,8 @@
         exclude(group = "software.amazon.awssdk", module = "netty-nio-client")
     }
     implementation(libs.aws.sdk.url.connection.client)
+    implementation(libs.shedlock.spring)
+    implementation(libs.shedlock.provider.jdbc.template)
 
     testImplementation(testFixtures(project(":common")))
     testImplementation("org.springframework.boot:spring-boot-starter-security-test")

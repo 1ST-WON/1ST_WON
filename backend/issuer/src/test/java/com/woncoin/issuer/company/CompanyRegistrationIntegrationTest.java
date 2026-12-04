@@ -18,6 +18,8 @@ import com.woncoin.issuer.company.repository.CompanyRepository;
 import com.woncoin.issuer.global.support.IntegrationTestSupport;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
@@ -375,6 +377,73 @@ class CompanyRegistrationIntegrationTest extends IntegrationTestSupport {
     assertThat(waited).isTrue();
     expectProblem(result, 403, "AUTH-002");
     assertCounts(0, 0, 0);
+  }
+
+  @Test
+  void 등록하면_기업_등록_요청_편지_한_통이_PENDING으로_함께_저장된다() throws Exception {
+    // given
+    long userId = createUser("ceo01", "ACTIVE");
+
+    // when
+    ResultActions result = register(userId, "key-1", body("1234567890", "원코인"));
+
+    // then
+    result.andExpect(status().isCreated());
+    String companyId = companyId(result);
+    Map<String, Object> outbox =
+        issuerJdbc.queryForMap(
+            "SELECT event_type, aggregate_id, status, attempt_count, payload::text AS payload"
+                + " FROM issuer.integration_outboxes");
+    assertThat(outbox)
+        .containsEntry("event_type", "COMPANY_REGISTRATION_REQUESTED")
+        .containsEntry("aggregate_id", companyId)
+        .containsEntry("status", "PENDING")
+        .containsEntry("attempt_count", 0);
+    Map<String, Object> payload = JsonPath.read((String) outbox.get("payload"), "$");
+    assertThat(payload)
+        .containsOnlyKeys("companyId", "name", "businessNumber", "requestedAt")
+        .containsEntry("companyId", companyId)
+        .containsEntry("name", "원코인")
+        .containsEntry("businessNumber", "1234567890");
+    Timestamp changedAt =
+        issuerJdbc.queryForObject(
+            "SELECT status_changed_at FROM issuer.companies WHERE id = ?::uuid",
+            Timestamp.class,
+            companyId);
+    assertThat(Instant.parse((String) payload.get("requestedAt"))).isEqualTo(changedAt.toInstant());
+  }
+
+  @Test
+  void 같은_키로_다시_보내거나_중복_사업자등록번호로_거절되어도_편지는_한_통이다() throws Exception {
+    // given
+    long userId = createUser("ceo01", "ACTIVE");
+    register(userId, "key-1", body("1234567890", "원코인")).andExpect(status().isCreated());
+
+    // when
+    ResultActions retry = register(userId, "key-1", body("1234567890", "원코인"));
+    ResultActions duplicate = register(userId, "key-2", body("1234567890", "다른회사"));
+
+    // then
+    retry.andExpect(status().isCreated());
+    expectProblem(duplicate, 409, "COMPANY-001");
+    assertThat(count("issuer.integration_outboxes")).isEqualTo(1);
+  }
+
+  @Test
+  void 소속_저장이_실패하면_편지도_롤백된다() throws Exception {
+    // given
+    long userId = createUser("ceo01", "ACTIVE");
+    willThrow(new IllegalStateException("member insert failed"))
+        .willAnswer(realAnswer(companyMemberRepository))
+        .given(companyMemberRepository)
+        .saveAndFlush(any(CompanyMember.class));
+
+    // when
+    ResultActions failed = register(userId, "key-1", body("1234567890", "원코인"));
+
+    // then
+    expectProblem(failed, 500, "COMMON-999");
+    assertThat(count("issuer.integration_outboxes")).isZero();
   }
 
   private long createUser(String loginId, String status) {
