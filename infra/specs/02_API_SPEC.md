@@ -1175,21 +1175,24 @@ SEC-044·046의 `Location`은 활성 Broker 직원용 `GET /api/v1/securities/{i
 
 - 서비스/담당: MTS / MTS · P2 · v1
 - 목적: 공개된 공모 상품을 목록에서 탐색합니다.
-- 요청: status?
-- 응답: offeringId, title, unitPrice, targetQuantity, riskSummary, disclosureVersion, opensAt, closesAt
+- 요청: status?, page(기본 0), size(기본 20, 1~100).
+- 응답: {items, page, size, totalCount}. 항목은 MTS-004와 동일하다. 공개 시각 내림차순, 같은 시각은 ID 오름차순이다.
 - 성공 HTTP: 200
-- 처리/요구사항 근거: 승인된 공개 자료만 노출 · MTS-006
-- 오류: 공통 + OFFER 해당 코드 (04 참조)
+- 인증: MTS Bearer JWT가 필요하다. MTS가 현재 사용자 계정이 ACTIVE인지 확인한 뒤 Broker를 호출한다. 별도의 증권계좌 개설은 조회 요건에 포함되지 않는다.
+- 공개 범위: Broker의 공개 이력이 있는 공모만 표시한다. 모집 마감·배정·납입 확정·완료·취소된 공모도 포함하며, 미공개 상태는 필터를 지정해도 노출하지 않는다. 알 수 없는 상태값은 400이다.
+- 내부 연동: Broker의 `GET /api/v1/internal/mts/offerings` 및 `GET /api/v1/internal/mts/offerings/{id}`를 기존 `MTS_BROKER_SERVICE_TOKEN`으로 호출한다.
+- 오류: 400 COMMON-001(필터·페이지 입력), 401 AUTH-003·004·005, 403 AUTH-002, 500 COMMON-999(Broker 요청·응답 계약 오류), 503 COMMON-009(Broker 일시 장애).
 
 ### MTS-004 · GET /api/v1/offerings/{id}
 
 - 서비스/담당: MTS / MTS · P2 · v1
 - 목적: 개별 공모의 조건, 위험 요약, 투자설명서 버전을 확인합니다.
 - 요청: —
-- 응답: offeringId, title, unitPrice, targetQuantity, riskSummary, disclosureVersion, opensAt, closesAt
+- 응답: offeringId, title, unitPrice, targetQuantity, riskSummary, disclosureVersion, opensAt, closesAt. 단가와 목표 좌수는 문자열, 위험 요약이 저장되지 않았으면 null이다.
 - 성공 HTTP: 200
-- 처리/요구사항 근거: 승인된 공개 자료만 노출 · MTS-006
-- 오류: 공통 + OFFER 해당 코드 (04 참조)
+- 인증·공개 범위: MTS-003과 같다. 미공개 공모와 없는 공모는 모두 404 COMMON-004를 반환한다.
+- 투자설명서 버전은 MTS-005가 확인하는 Broker 공모의 같은 disclosure_version 필드에서 읽는다. 청약 접수·자격 판정은 기존 MTS-005·006의 모집 기간과 상태 조건을 따른다.
+- 오류: 400 COMMON-001(ID 형식), 401 AUTH-003·004·005, 403 AUTH-002, 404 COMMON-004, 500 COMMON-999, 503 COMMON-009.
 
 ### MTS-005 · POST /api/v1/offerings/{id}/disclosure-acknowledgments
 

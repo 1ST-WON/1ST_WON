@@ -7,8 +7,13 @@ import com.woncoin.broker.offering.dto.OfferingResponses.Created;
 import com.woncoin.broker.offering.dto.OfferingResponses.Published;
 import com.woncoin.broker.offering.dto.OfferingResponses.Subscription;
 import com.woncoin.broker.offering.dto.OfferingResponses.Subscriptions;
+import com.woncoin.common.mts.PublicOfferings.Filter;
+import com.woncoin.common.mts.PublicOfferings.Offering;
+import com.woncoin.common.mts.PublicOfferings.Page;
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Types;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -25,7 +30,56 @@ import org.springframework.stereotype.Repository;
 @RequiredArgsConstructor
 public class OfferingRepository {
 
+  private static final String PUBLIC_COLUMNS =
+      "SELECT id, title, unit_price, target_quantity, risk_summary, disclosure_version, opens_at, closes_at ";
+  private static final String PUBLIC_OFFERINGS =
+      """
+      FROM broker.offerings
+      WHERE published_at IS NOT NULL AND opens_at IS NOT NULL AND closes_at IS NOT NULL
+        AND status IN ('PUBLISHED', 'OPEN', 'CLOSED', 'ALLOCATED', 'PAYMENT_CONFIRMED', 'COMPLETED', 'CANCELLED')
+      """;
+
   private final JdbcClient jdbc;
+
+  public Page publicOfferings(Filter filter) {
+    String status = filter.status() == null ? null : filter.status().name();
+    String where = PUBLIC_OFFERINGS + " AND (CAST(:status AS TEXT) IS NULL OR status = :status)";
+    long total =
+        jdbc.sql("SELECT count(*) " + where)
+            .param("status", status, Types.VARCHAR)
+            .query(Long.class)
+            .single();
+    var items =
+        jdbc.sql(
+                PUBLIC_COLUMNS
+                    + where
+                    + " ORDER BY published_at DESC, id ASC LIMIT :size OFFSET :offset")
+            .param("status", status, Types.VARCHAR)
+            .param("size", filter.size())
+            .param("offset", (long) filter.page() * filter.size())
+            .query(OfferingRepository::publicOffering)
+            .list();
+    return new Page(items, filter.page(), filter.size(), total);
+  }
+
+  public Optional<Offering> publicOffering(UUID id) {
+    return jdbc.sql(PUBLIC_COLUMNS + PUBLIC_OFFERINGS + " AND id = :id")
+        .param("id", id)
+        .query(OfferingRepository::publicOffering)
+        .optional();
+  }
+
+  private static Offering publicOffering(ResultSet row, int index) throws SQLException {
+    return new Offering(
+        row.getObject("id", UUID.class),
+        row.getString("title"),
+        row.getBigDecimal("unit_price").toBigIntegerExact().toString(),
+        row.getBigDecimal("target_quantity").toBigIntegerExact().toString(),
+        row.getString("risk_summary"),
+        row.getInt("disclosure_version"),
+        row.getObject("opens_at", OffsetDateTime.class).toInstant(),
+        row.getObject("closes_at", OffsetDateTime.class).toInstant());
+  }
 
   public Optional<String> lockApplication(UUID id) {
     return jdbc.sql("SELECT status FROM broker.issuance_applications WHERE id = :id FOR UPDATE")
