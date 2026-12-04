@@ -12,12 +12,13 @@
 | Issuer (8081) | `POST /api/v1/issuer/auth/login` | 200 · `accessToken`, `expiresAt` |
 | Issuer (8081) | `GET /api/v1/issuer/auth/me` | 200 · `userId`(문자열), `role`, `status` |
 | Broker (8082) | `POST /api/v1/broker/auth/login` | 200 · `accessToken`, `expiresAt` |
+| Broker (8082) | `GET /api/v1/broker/auth/me` | 200 · `userId`(문자열), `role`, `status` |
 | Issuer / Broker | `POST /api/v1/issuer/auth/logout` / `POST /api/v1/broker/auth/logout` | 204 · 클라이언트가 JWT를 폐기 |
 | MTS (8083) | `POST /api/v1/mts/auth/register` | 201 · `userId`, `investorId`, `status` |
 | MTS (8083) | `POST /api/v1/mts/auth/login` · `POST /api/v1/mts/auth/logout` | 로그인 200 · `accessToken`, `expiresAt`. 로그아웃 204 |
 | MTS (8083) | `GET /api/v1/auth/me` | 200 · `userId`(문자열), `role`, `status` |
 
-로그인 본문은 `loginId`, `password`다. 보호 API에는 `Authorization: Bearer <accessToken>`을 사용한다. Broker의 `/auth/me`는 후속 설계에 해당한다. [Issuer 컨트롤러](../../backend/issuer/src/main/java/com/woncoin/issuer/auth/controller/AuthController.java) · [Broker 컨트롤러](../../backend/broker/src/main/java/com/woncoin/broker/auth/controller/AuthController.java) · [현재 인증 오류와 v2 오류 코드](04_ERROR_CODE.md)
+로그인 본문은 `loginId`, `password`다. 보호 API에는 `Authorization: Bearer <accessToken>`을 사용한다. [Issuer 컨트롤러](../../backend/issuer/src/main/java/com/woncoin/issuer/auth/controller/AuthController.java) · [Broker 컨트롤러](../../backend/broker/src/main/java/com/woncoin/broker/auth/controller/AuthController.java) · [현재 인증 오류와 v2 오류 코드](04_ERROR_CODE.md)
 
 ## 서명과 재처리
 
@@ -470,9 +471,9 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 | SEC-036 | POST | /api/v1/closeouts/{id}/owner-approvals | Owner가 제출한 최종 소각 명세 승인 거래 해시를 등록합니다. | Broker + 팀원 2 | P1 |
 | SEC-037 | GET | /api/v1/reconciliation-cases | 원장 실패, 장부 불일치와 복구 대기 사례를 조회합니다. | Broker + 팀원 3 | P1 |
 | SEC-038 | POST | /api/v1/reconciliation-cases/{id}/retries | 장부 불일치나 미확정 처리에 대해 수동 재처리를 | Broker + 팀원 3 | P1 |
-| SEC-039 | POST | /api/v1/auth/login | 로그인 | Broker | P0 |
-| SEC-040 | POST | /api/v1/auth/logout | 로그아웃 | Broker | P0 |
-| SEC-041 | GET | /api/v1/auth/me | 현재 사용자 조회 | Broker | P0 |
+| SEC-039 | POST | /api/v1/broker/auth/login | 로그인 | Broker | P0 |
+| SEC-040 | POST | /api/v1/broker/auth/logout | 로그아웃 | Broker | P0 |
+| SEC-041 | GET | /api/v1/broker/auth/me | 현재 사용자 조회 | Broker | P0 |
 
 | ID | Method | 경로 | 기능 | 개발 담당 | 우선순위 |
 |---|---|---|---|---|---|
@@ -888,34 +889,34 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 처리/요구사항 근거: 활성 Broker STAFF가 확정된 체결 이전의 DB 반영 실패(BC-007)만 접수합니다. 같은 사례의 대기 요청은 재사용합니다. 요청자·사유를 기록하고 기존 확정 증빙으로 원화·증권·예약을 한 트랜잭션에서 반영합니다. 대사가 일치하면 RESOLVED, 증빙이나 예약이 맞지 않으면 ON_HOLD입니다. 결과 불명(BC-005)은 기존 체인 작업에서 조회하며, 잔고 불일치(BC-008)는 조사 대상으로 유지합니다. · SEC-031
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
 
-### SEC-039 · POST /api/v1/auth/login
+### SEC-039 · POST /api/v1/broker/auth/login
 
 - 서비스/담당: Broker / Broker · P0 · v2 추가
 - 목적: 로그인
 - 요청: loginId, password
-- 응답: userId, role, expiresAt
+- 응답: accessToken, expiresAt
 - 성공 HTTP: 200
-- 처리/요구사항 근거: 공개; HttpOnly 세션 쿠키 발급; 직원 사전 등록
+- 처리/요구사항 근거: 사전 등록된 활성 직원의 자격 증명을 확인하고 Broker JWT를 발급합니다.
 - 오류: 공통 + AUTH 해당 코드 (04 참조)
 
-### SEC-040 · POST /api/v1/auth/logout
+### SEC-040 · POST /api/v1/broker/auth/logout
 
 - 서비스/담당: Broker / Broker · P0 · v2 추가
 - 목적: 로그아웃
 - 요청: —
 - 응답: —
 - 성공 HTTP: 204
-- 처리/요구사항 근거: 세션 폐기; 204
+- 처리/요구사항 근거: 유효한 Broker JWT가 필요하며, 클라이언트가 토큰을 폐기합니다.
 - 오류: 공통 + AUTH 해당 코드 (04 참조)
 
-### SEC-041 · GET /api/v1/auth/me
+### SEC-041 · GET /api/v1/broker/auth/me
 
 - 서비스/담당: Broker / Broker · P0 · v2 추가
 - 목적: 현재 사용자 조회
 - 요청: —
-- 응답: userId, role, status
+- 응답: userId(문자열), role, status
 - 성공 HTTP: 200
-- 처리/요구사항 근거: 본인 세션
+- 처리/요구사항 근거: Broker JWT의 subject로 현재 직원 레코드를 조회합니다. 계정이 없으면 401 AUTH-004, 비활성 계정이면 403 AUTH-002를 반환합니다.
 - 오류: 공통 + AUTH 해당 코드 (04 참조)
 
 ### SEC-042 · POST /api/v1/securities

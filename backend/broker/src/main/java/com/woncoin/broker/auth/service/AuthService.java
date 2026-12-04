@@ -2,6 +2,7 @@ package com.woncoin.broker.auth.service;
 
 import com.woncoin.broker.auth.dto.LoginRequest;
 import com.woncoin.broker.auth.dto.LoginResponse;
+import com.woncoin.broker.auth.dto.MeResponse;
 import com.woncoin.broker.auth.entity.User;
 import com.woncoin.broker.auth.repository.UserRepository;
 import com.woncoin.common.exception.BusinessException;
@@ -44,6 +45,18 @@ public class AuthService {
 
     IssuedToken token = jwtTokenProvider.issue(user.getId(), user.getRole().name());
     return new LoginResponse(token.value(), token.expiresAt());
+  }
+
+  @Transactional(readOnly = true)
+  public MeResponse me(long userId) {
+    User user =
+        userRepository
+            .findById(userId)
+            .orElseThrow(() -> new BusinessException(AuthErrorCode.INVALID_TOKEN));
+    if (!user.isActive()) {
+      throw new BusinessException(AuthErrorCode.INACTIVE_ACCOUNT);
+    }
+    return new MeResponse(user.getId().toString(), user.getRole(), user.getStatus());
   }
 
   private boolean passwordMatches(String rawPassword, String hash) {
