@@ -36,8 +36,10 @@ export function stageOf(status: ApplicationStatus): ReviewStage {
   }
 }
 
+export const PATENT_COMMERCIALIZATION_CATEGORY = "특허/IP 사업화";
+
 export const PROJECT_CATEGORIES = [
-  "특허/IP 사업화",
+  PATENT_COMMERCIALIZATION_CATEGORY,
   "신제품 양산",
   "콘텐츠 제작",
 ] as const;

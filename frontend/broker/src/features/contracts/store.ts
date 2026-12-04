@@ -1,3 +1,4 @@
+import { PATENT_COMMERCIALIZATION_CATEGORY } from "@/features/applications/stage";
 import { getApplication } from "@/features/applications/store";
 import type { Application } from "@/features/applications/types";
 import {
@@ -10,6 +11,7 @@ import {
   CONTRACT_NO_PREFIX,
   CONTRACT_STATUSES,
   EDITABLE_STATUSES,
+  INVESTMENT_CONTRACT_SECURITY,
   MEMO_MAX,
   PURPOSE_MAX,
   type Contract,
@@ -30,13 +32,13 @@ export class ContractRuleError extends Error {
 const REVIEWER = "김우리";
 
 const PURPOSE_BY_CATEGORY: Record<string, string> = {
-  "특허/IP 사업화": "시제품 양산 및 시장 검증",
+  [PATENT_COMMERCIALIZATION_CATEGORY]: "시제품 양산 및 시장 검증",
   "신제품 양산": "양산 설비 확충 및 초도 물량 생산",
   "콘텐츠 제작": "콘텐츠 제작비 및 마케팅",
 };
 
 const RIGHTS_BY_TYPE: Record<ContractType, string> = {
-  투자계약증권: "사업 수익 배분, 주요 사업 진행 현황 보고",
+  [INVESTMENT_CONTRACT_SECURITY]: "사업 수익 배분, 주요 사업 진행 현황 보고",
   "수익증권(공동사업)": "공동사업 수익 배분, 사업 실적 정보 열람",
 };
 

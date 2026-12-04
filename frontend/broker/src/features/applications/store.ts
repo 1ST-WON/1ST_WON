@@ -59,8 +59,7 @@ function matchesFilters(application: Application, filters: ReviewFilters) {
     return false;
   const dateKey = kstDateKey(application.submittedAt);
   if (filters.from && dateKey < filters.from) return false;
-  if (filters.to && dateKey > filters.to) return false;
-  return true;
+  return !filters.to || dateKey <= filters.to;
 }
 
 export function searchApplications(

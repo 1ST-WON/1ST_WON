@@ -143,7 +143,7 @@ export function PublishDetailClient({
     setError(null);
     startTransition(async () => {
       let result: ActionResult;
-      let success = "";
+      let success: string;
       if (mode === "edit") {
         result = await savePublicInfoAction(
           view.productNo,

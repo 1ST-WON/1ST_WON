@@ -33,7 +33,12 @@ export function isContractStatus(value: unknown): value is ContractStatus {
   );
 }
 
-export const CONTRACT_TYPES = ["투자계약증권", "수익증권(공동사업)"] as const;
+export const INVESTMENT_CONTRACT_SECURITY = "투자계약증권";
+
+export const CONTRACT_TYPES = [
+  INVESTMENT_CONTRACT_SECURITY,
+  "수익증권(공동사업)",
+] as const;
 export type ContractType = (typeof CONTRACT_TYPES)[number];
 
 export function isContractType(value: unknown): value is ContractType {

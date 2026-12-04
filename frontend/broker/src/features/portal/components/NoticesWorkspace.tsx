@@ -31,8 +31,8 @@ export const NoticesWorkspace = asyncView(async function NoticesWorkspace({
     notices.find((notice) => notice.id === single(raw.id)) ?? list[0] ?? null;
   const counts = {
     ALL: notices.length,
-    안내: notices.filter((notice) => notice.tag === "안내").length,
-    점검: notices.filter((notice) => notice.tag === "점검").length,
+    announcements: notices.filter((notice) => notice.tag === "안내").length,
+    maintenance: notices.filter((notice) => notice.tag === "점검").length,
   };
   const tabs: Array<{
     key: NoticeTag | undefined;
@@ -40,8 +40,8 @@ export const NoticesWorkspace = asyncView(async function NoticesWorkspace({
     count: number;
   }> = [
     { key: undefined, label: "전체", count: counts.ALL },
-    { key: "안내", label: "안내", count: counts.안내 },
-    { key: "점검", label: "점검", count: counts.점검 },
+    { key: "안내", label: "안내", count: counts.announcements },
+    { key: "점검", label: "점검", count: counts.maintenance },
   ];
 
   return (

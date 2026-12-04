@@ -91,8 +91,7 @@ function matches(row: PrRow, filter: PrQuery) {
   if (filter.kind && row.kind !== filter.kind) return false;
   const date = kstDateKey(row.allocation.confirmedAt ?? "");
   if (filter.from && date < filter.from) return false;
-  if (filter.to && date > filter.to) return false;
-  return true;
+  return !filter.to || date <= filter.to;
 }
 
 export function searchPayments(

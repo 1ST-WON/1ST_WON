@@ -714,14 +714,13 @@ export function confirmConditions(no: string, actor: string) {
     context.contract,
     context.request.id,
   );
-  const confirmation: Confirmation = {
+  condition.confirmation = {
     confirmedAt: new Date().toISOString(),
     confirmedBy: actor,
     refs,
     draft: { ...condition.draft },
     checks,
   };
-  condition.confirmation = confirmation;
   condition.status = "CONFIRMED";
   const derived = deriveOffer(condition.draft);
   record(condition, actor, "조건 확정", confirmationNote(refs));

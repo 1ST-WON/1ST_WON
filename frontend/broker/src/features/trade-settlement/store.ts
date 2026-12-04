@@ -627,8 +627,7 @@ export function commitSettlement(
 export function releaseHold(tradeId: string, actor: string, nowIso: string) {
   const { settlement } = mustGet(tradeId);
   assertStatus(settlement, ["ON_HOLD"], "보류를 해제");
-  const from = settlement.hold?.fromStatus ?? "READY";
-  settlement.status = from;
+  settlement.status = settlement.hold?.fromStatus ?? "READY";
   const reason = settlement.hold?.reason;
   settlement.hold = undefined;
   // 이전 요청 전 단계에서 걸린 보류가 아니면 요청 기록을 지우고 요청 단계부터 다시 한다.

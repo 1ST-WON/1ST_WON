@@ -1,3 +1,4 @@
+import { PATENT_COMMERCIALIZATION_CATEGORY } from "./stage";
 import type { Application } from "./types";
 
 const EOK = 100_000_000;
@@ -22,7 +23,7 @@ export interface FundUseItem {
 
 // 사업유형별 자금 사용 항목과 기본 비중(%, 합계 100)
 const FUND_USE_TEMPLATES: Record<string, Array<[string, number]>> = {
-  "특허/IP 사업화": [
+  [PATENT_COMMERCIALIZATION_CATEGORY]: [
     ["연구개발", 30],
     ["설비·양산 준비", 25],
     ["인허가·특허 유지", 20],

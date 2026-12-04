@@ -274,7 +274,11 @@ export function saveJointVentureStructure(
       "투자자 몫이 0%이면 손익이 투자자에게 귀속되지 않습니다.",
     );
   }
-  if (!input.confirmsJointBusiness || !input.confirmsProfitAttribution) {
+  const confirmations: readonly unknown[] = [
+    input.confirmsJointBusiness,
+    input.confirmsProfitAttribution,
+  ];
+  if (!confirmations.every((confirmation) => confirmation === true)) {
     throw new ProductRuleError(
       "PRD-013",
       "투자계약증권 요건(공동사업·손익 귀속) 확인이 필요합니다.",

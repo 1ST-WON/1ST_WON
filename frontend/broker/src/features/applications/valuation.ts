@@ -1,3 +1,4 @@
+import { PATENT_COMMERCIALIZATION_CATEGORY } from "./stage";
 import type { Application, EvidenceFile, IpValuationMethod } from "./types";
 
 export interface ExternalValuationResult {
@@ -13,7 +14,7 @@ export interface ExternalValuationResult {
 const MOCK_EVALUATOR = "한국IP평가원";
 
 const METHOD_BY_CATEGORY: Record<string, IpValuationMethod> = {
-  "특허/IP 사업화": "INCOME",
+  [PATENT_COMMERCIALIZATION_CATEGORY]: "INCOME",
   "신제품 양산": "COST",
   "콘텐츠 제작": "MARKET",
 };

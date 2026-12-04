@@ -1,3 +1,4 @@
+import { PATENT_COMMERCIALIZATION_CATEGORY } from "./stage";
 import { formatWon } from "@/shared/lib/money";
 import { CHECKLIST_DEFINITIONS, IP_APPROVAL_ITEM_ID } from "./checklist";
 import type {
@@ -29,7 +30,7 @@ interface SeedInput {
 }
 
 const CORE_DOCUMENT_BY_CATEGORY: Record<SeedInput["category"], string> = {
-  "특허/IP 사업화": "특허 등록원부",
+  [PATENT_COMMERCIALIZATION_CATEGORY]: "특허 등록원부",
   "신제품 양산": "제품 설계·양산 계획서",
   "콘텐츠 제작": "콘텐츠 제작 기획서",
 };

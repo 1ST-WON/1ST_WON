@@ -1,3 +1,4 @@
+import { PATENT_COMMERCIALIZATION_CATEGORY } from "@/features/applications/stage";
 import { getApplication } from "@/features/applications/store";
 import { STATUS_LABELS, type Application } from "@/features/applications/types";
 import { kstDateKey } from "@/shared/lib/datetime";
@@ -25,7 +26,8 @@ export class RequestRuleError extends Error {
 const REVIEWER = "김우리";
 
 const REASON_BY_CATEGORY: Record<string, string> = {
-  "특허/IP 사업화": "등록 특허 기반 제품의 양산 및 시장 검증 자금 조달",
+  [PATENT_COMMERCIALIZATION_CATEGORY]:
+    "등록 특허 기반 제품의 양산 및 시장 검증 자금 조달",
   "신제품 양산": "신제품 양산 설비 확충 및 시장 검증 자금 조달",
   "콘텐츠 제작": "콘텐츠 제작비 및 마케팅 자금 조달",
 };
