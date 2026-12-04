@@ -19,7 +19,10 @@ public record DispatchRequest(
     ISSUE,
     TRANSFER,
     PAUSE,
-    REDEEM
+    REDEEM,
+    RESTRICT,
+    SUSPEND_TRADING,
+    RESUME_TRADING
   }
 
   public record Call(

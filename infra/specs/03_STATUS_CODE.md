@@ -66,7 +66,7 @@
 
 - 시도: CREATED → SIGNED → SUBMITTED → MINED → FINALIZED 또는 REVERTED(실패 receipt도 확정 확인). UNKNOWN은 조회로 해소; REPLACED는 같은 작업 단계·주소·nonce의 교체 시도; REJECTED는 제출 전 거절. receipt_status null/0/1은 별도.
 
-- 단계 phase: VALIDATE, OWNER_APPROVAL, REGISTER, APPROVE_ALLOWANCE, UNPAUSE, ISSUE, TRANSFER, PAUSE, REDEEM, VERIFY_EVENT, APPLY_LEDGER, RECONCILE. 업무별 필요한 단계만 사용. phase와 상태는 별도.
+- 단계 phase: VALIDATE, OWNER_APPROVAL, REGISTER, APPROVE_ALLOWANCE, UNPAUSE, ISSUE, TRANSFER, PAUSE, REDEEM, VERIFY_EVENT, APPLY_LEDGER, RECONCILE, RESTRICT, SUSPEND_TRADING, RESUME_TRADING. 업무별 필요한 단계만 사용. phase와 상태는 별도.
 
 - 체결: PENDING → PROCESSING → COMPLETED; 체인 결과 불명/DB 실패는 ON_HOLD. FINALIZED + SETTLED + APPLIED일 때만 COMPLETED. MTS rightsTransferStatus는 API.chainStatus를 동일 값으로 전달. 주문 FILLED는 체결 완료이지 결제 완료가 아님. 취소는 미체결 잔량만, 미결 체결 예약 유지.
 

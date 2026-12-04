@@ -613,7 +613,7 @@
 |---|---|---|---|---|
 | `id` | uuid | 아니오 | `gen_random_uuid()` | UK, PK |
 | `operation_id` | uuid | 아니오 | — | UK, FK |
-| `step_type` | text | 아니오 | — |  |
+| `step_type` | text | 아니오 | — | [거래 제어 단계 추가](../flyway/sql/V20261204014017__add_chain_control_phases.sql) |
 | `sequence` | integer | 아니오 | — | UK |
 | `status` | text | 아니오 | `'PENDING'::text` |  |
 | `failure_code` | text | 예 | — | 단계 실패 코드 |
@@ -631,7 +631,7 @@
 | `work_key` | text | 아니오 | — | UK |
 | `payload_hash` | text | 아니오 | — |  |
 | `status` | text | 아니오 | `'PENDING'::text` |  |
-| `phase` | text | 아니오 | `'VALIDATE'::text` |  |
+| `phase` | text | 아니오 | `'VALIDATE'::text` | [거래 제어 단계 추가](../flyway/sql/V20261204014017__add_chain_control_phases.sql) |
 | `chain_id` | bigint | 아니오 | — | UK |
 | `created_at` | timestamp with time zone | 아니오 | `now()` |  |
 | `updated_at` | timestamp with time zone | 아니오 | `now()` |  |
