@@ -31,6 +31,30 @@ public class ChainRegistrationRepository {
   private final JdbcClient jdbc;
   private final ObjectMapper mapper;
 
+  public Optional<TradingContracts> findTradingContracts(UUID securityId, long chainId) {
+    return jdbc.sql(
+            """
+            SELECT token.id, token.status, token.contract_address, settlement.contract_address
+            FROM broker.contract_registrations token
+            LEFT JOIN broker.contract_registrations settlement
+              ON settlement.security_id=token.security_id AND settlement.chain_id=token.chain_id
+              AND settlement.contract_type='TRADE_SETTLEMENT' AND settlement.status='VERIFIED'
+              AND settlement.verified_block_hash=token.verified_block_hash
+            WHERE token.security_id=:securityId AND token.chain_id=:chainId
+              AND token.contract_type='TOKEN' AND token.status IN ('PENDING','VERIFIED')
+            ORDER BY (token.status='VERIFIED') DESC, token.id LIMIT 1
+            """)
+        .param("securityId", securityId)
+        .param("chainId", chainId)
+        .query((row, index) ->
+            new TradingContracts(
+                row.getObject(1, UUID.class), row.getString(2), row.getString(3), row.getString(4)))
+        .optional();
+  }
+
+  public record TradingContracts(
+      UUID registrationId, String status, String token, String settlement) {}
+
   public Optional<String> lockSecurity(UUID id) {
     return jdbc.sql("SELECT lifecycle_status FROM broker.securities WHERE id = :id FOR UPDATE")
         .param("id", id)

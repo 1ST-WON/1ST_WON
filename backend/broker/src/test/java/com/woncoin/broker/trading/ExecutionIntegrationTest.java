@@ -1,6 +1,7 @@
 package com.woncoin.broker.trading;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
@@ -21,6 +22,7 @@ import com.woncoin.broker.blockchain.service.SettlementSubmission.PendingSettlem
 import com.woncoin.broker.blockchain.service.TradeDispatchAdapter;
 import com.woncoin.broker.blockchain.service.TradeSnapshotChain;
 import com.woncoin.broker.blockchain.service.TradeSnapshotChain.FinalizedBlock;
+import com.woncoin.broker.blockchain.service.TransferApprovalOperations;
 import com.woncoin.broker.global.support.IntegrationTestSupport;
 import com.woncoin.broker.trading.repository.ExecutionRepository;
 import com.woncoin.broker.trading.repository.ReconciliationRepository;
@@ -30,6 +32,8 @@ import com.woncoin.broker.trading.service.TradeLedgerRetryWorker;
 import com.woncoin.broker.trading.service.TradeLedgerService;
 import com.woncoin.broker.trading.service.TradeReconciliationService;
 import com.woncoin.broker.trading.service.TradeSettlementBasis;
+import com.woncoin.broker.trading.service.TradeSettlementLookups;
+import com.woncoin.common.exception.BusinessException;
 import com.woncoin.common.security.JwtTokenProvider;
 import java.math.BigInteger;
 import java.nio.file.Files;
@@ -42,10 +46,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
 @Transactional
+@TestPropertySource(
+    properties = "BLOCKCHAIN_OPERATOR_ADDRESS=0x0000000000000000000000000000000000000030")
 class ExecutionIntegrationTest extends IntegrationTestSupport {
   private static final UUID SECURITY = UUID.fromString("92000000-0000-4000-8000-000000000010");
   private static final UUID SELLER = UUID.fromString("92000000-0000-4000-8000-000000000006");
@@ -61,6 +68,117 @@ class ExecutionIntegrationTest extends IntegrationTestSupport {
   @Autowired TradeSettlementBasis basis;
   @Autowired TradeLedgerService ledger;
   @Autowired TradeDispatchAdapter dispatch;
+  @Autowired TradeSettlementLookups lookups;
+  @Autowired SettlementOperations settlements;
+
+  @Test
+  void 주문과_체결의_실제_주소를_조회하고_전송_작업을_재사용한다() throws Exception {
+    // given
+    jdbc.execute(Files.readString(localSeedDir().resolve("broker_demo.sql")));
+    jdbc.update(
+        "UPDATE broker.securities SET lifecycle_status='ISSUED',trading_status='OPEN' WHERE id=?",
+        SECURITY);
+    jdbc.update(
+        "UPDATE broker.securities_accounts SET status='ACTIVE',trading_enabled=true WHERE id=?",
+        SELLER);
+    jdbc.update(
+        """
+        INSERT INTO broker.securities_accounts(id,investor_id,institution_id,status,trading_enabled)
+        SELECT ?,investor_id,institution_id,'ACTIVE',true FROM broker.securities_accounts WHERE id=?
+        """,
+        BUYER,
+        SELLER);
+    UUID buy = order(BUYER, "BUY", "CASH", 0, 5000);
+    UUID sell = order(SELLER, "SELL", "SECURITY", 5, 0);
+    Binding seller = binding(SELLER, "0x" + "1".repeat(40));
+    Binding buyer = binding(BUYER, "0x" + "2".repeat(40));
+    String token = "0x" + "3".repeat(40);
+    String settlement = "0x" + "4".repeat(40);
+    String block = "0x" + "5".repeat(64);
+    jdbc.update(
+        """
+        INSERT INTO broker.contract_registrations
+          (security_id,chain_id,contract_type,contract_address,abi_version,status,verified_block_hash,verified_at)
+        VALUES (?,11155111,'TOKEN',?,'4.1.3','VERIFIED',?,now()),
+               (?,11155111,'TRADE_SETTLEMENT',?,'4.1.3','VERIFIED',?,now())
+        """,
+        SECURITY,
+        token,
+        block,
+        SECURITY,
+        settlement,
+        block);
+    String input =
+        """
+        {"tradeId":"LOOKUP","securityId":"%s","buyOrderId":"%s","sellOrderId":"%s",
+         "quantity":"3","price":"900","executedAt":"2026-12-02T00:00:00Z"}
+        """
+            .formatted(SECURITY, buy, sell);
+    Long staff =
+        jdbc.queryForObject(
+            """
+            INSERT INTO broker.users(login_id,role,status) VALUES ('lookup-test','STAFF','ACTIVE') RETURNING id
+            """,
+            Long.class);
+    var approvals =
+        new TransferApprovalOperations(lookups, (order, hash) -> BigInteger.ZERO, dispatch);
+
+    // when
+    mvc.perform(post("/api/v1/executions").contentType(MediaType.APPLICATION_JSON).content(input))
+        .andExpect(status().isUnauthorized());
+    assertThatThrownBy(() -> settlements.request("LOOKUP")).isInstanceOf(BusinessException.class);
+    mvc.perform(
+            post("/api/v1/executions")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokens.issue(staff, "STAFF").value())
+                .header("Idempotency-Key", "lookup")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(input))
+        .andExpect(status().isAccepted());
+    jdbc.update(
+        "UPDATE broker.cash_settlements SET status='FAILED' WHERE execution_id=(SELECT id FROM broker.executions WHERE trade_id='LOOKUP')");
+    assertThatThrownBy(() -> settlements.request("LOOKUP")).isInstanceOf(BusinessException.class);
+    jdbc.update(
+        "UPDATE broker.cash_settlements SET status='RESERVED' WHERE execution_id=(SELECT id FROM broker.executions WHERE trade_id='LOOKUP')");
+    var approval = approvals.request(sell, BigInteger.TWO);
+    var pending = settlements.request("LOOKUP");
+
+    // then
+    assertThat(approval.operationId()).isNotNull();
+    assertThat(approvals.request(sell, BigInteger.TWO)).isEqualTo(approval);
+    assertThat(settlements.request("LOOKUP")).isEqualTo(pending);
+    assertThat(pending.expected())
+        .isEqualTo(
+            new ExpectedSettlement(
+                "0x0000000000000000000000000000000000000030",
+                token,
+                settlement,
+                seller,
+                buyer,
+                BigInteger.valueOf(3)));
+    jdbc.update("UPDATE broker.trade_orders SET status='CANCELLED' WHERE id=?", sell);
+    assertThatThrownBy(() -> approvals.request(sell, BigInteger.TWO))
+        .isInstanceOf(BusinessException.class);
+    jdbc.update(
+        "UPDATE broker.wallet_bindings SET status='REVOKED', valid_to=now() WHERE id=?",
+        buyer.id());
+    var execution = service.requireReserved("LOOKUP");
+    assertThatThrownBy(() -> lookups.resolve(execution)).isInstanceOf(BusinessException.class);
+    jdbc.update(
+        "UPDATE broker.wallet_bindings SET status='ACTIVE', valid_to=NULL WHERE id=?", buyer.id());
+    jdbc.update(
+        "UPDATE broker.contract_registrations SET status='PENDING' WHERE security_id=? AND contract_type='TOKEN'",
+        SECURITY);
+    assertThatThrownBy(() -> lookups.resolve(execution)).isInstanceOf(BusinessException.class);
+    assertThat(
+            jdbc.queryForObject(
+                """
+                SELECT count(*) FROM broker.chain_operations WHERE security_id=?
+                  AND operation_type IN ('SELL_ORDER_APPROVAL','EXECUTION')
+                """,
+                Long.class,
+                SECURITY))
+        .isEqualTo(2);
+  }
 
   @Test
   void 직원이_체결을_한_번_접수하고_상태와_확정_권리를_조회한다() throws Exception {

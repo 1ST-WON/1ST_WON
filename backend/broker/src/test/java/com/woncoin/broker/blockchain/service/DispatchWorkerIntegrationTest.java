@@ -75,8 +75,9 @@ class DispatchWorkerIntegrationTest extends IntegrationTestSupport {
         .isEqualTo("0x095ea7b3" + "0".repeat(24) + settlement.substring(2) + "0".repeat(63) + "1");
   }
 
-  @Test
-  void 같은_체결은_같은_공통_작업을_반환하고_매핑_변경시_서명하지_않는다() throws Exception {
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  void 같은_체결을_재사용하고_검증할_수_없는_이전은_서명하지_않는다(boolean stateAvailable) throws Exception {
     // given
     jdbc.execute(Files.readString(localSeedDir().resolve("broker_demo.sql")));
     UUID security = UUID.fromString("92000000-0000-4000-8000-000000000010");
@@ -107,7 +108,9 @@ class DispatchWorkerIntegrationTest extends IntegrationTestSupport {
                 true,
                 BigInteger.ONE);
     var factory = new StaticListableBeanFactory();
-    factory.addBean("currentSettlementState", state);
+    if (stateAvailable) {
+      factory.addBean("currentSettlementState", state);
+    }
     var preflight =
         new SettlementDispatchPreflight(
             new SettlementSigningGuard(), factory.getBeanProvider(CurrentSettlementState.class));
@@ -128,7 +131,7 @@ class DispatchWorkerIntegrationTest extends IntegrationTestSupport {
                 "SELECT status FROM broker.chain_operations WHERE id=?",
                 String.class,
                 pending.operationId()))
-        .isEqualTo("ON_HOLD");
+        .isEqualTo(stateAvailable ? "ON_HOLD" : "PENDING");
     verify(signer, never()).sign(any(), any());
     verify(rpc, never()).rpc(eq("eth_sendRawTransaction"), any());
   }
