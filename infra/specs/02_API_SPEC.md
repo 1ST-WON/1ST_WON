@@ -1037,12 +1037,12 @@ SEC-044·046의 `Location`은 활성 Broker 직원용 `GET /api/v1/securities/{i
 ### SEC-053 · GET /api/v1/securities/{id}/identity-registrations
 
 - 서비스/담당: Broker / Broker + 팀원 1 · P1 · v2 추가
-- 목적: 투자자 등록 목록
-- 요청: status?
-- 응답: accountId, status, verifiedAt?
-- 성공 HTTP: 200
-- 처리/요구사항 근거: 팀원1
-- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+- 목적: 종목별 투자자 신원 등록 목록
+- 요청: status? (PENDING, REGISTERED, VERIFIED, FAILED, REVOKED), page (0 이상, 기본 0), size (1~100, 기본 20)
+- 응답: items, page, size, totalCount. items 요소는 accountId, status, verifiedAt(미확인 시 null)이다.
+- 성공 HTTP: 200. 조건에 맞는 등록 기록이 없으면 빈 목록을 반환한다.
+- 처리/요구사항 근거: 활성 Broker 직원만 조회한다. 계좌 ID와 등록 ID 오름차순으로 정렬하고, totalCount에는 상태 필터 적용 후의 전체 건수를 반환한다.
+- 오류: 잘못된 입력 400 COMMON-001, 인증 없음 401, 직원 권한 없음 403 COMMON-003, 종목 없음 404 COMMON-004.
 
 ### SEC-054 · GET /api/v1/issuances/{id}/manifest
 

@@ -2,6 +2,8 @@ package com.woncoin.broker.blockchain.controller;
 
 import com.woncoin.broker.blockchain.dto.SecurityControls.Accepted;
 import com.woncoin.broker.blockchain.dto.SecurityControls.Details;
+import com.woncoin.broker.blockchain.dto.SecurityControls.IdentityRegistrationFilter;
+import com.woncoin.broker.blockchain.dto.SecurityControls.IdentityRegistrationPage;
 import com.woncoin.broker.blockchain.dto.SecurityControls.IdentityRequest;
 import com.woncoin.broker.blockchain.dto.SecurityControls.RestrictionRequest;
 import com.woncoin.broker.blockchain.dto.SecurityControls.TradingRequest;
@@ -13,13 +15,17 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.InitBinder;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.support.ExtendedServletRequestDataBinder;
 
 @RestController
 @RequestMapping("/api/v1/securities/{id}")
@@ -28,6 +34,21 @@ public class SecurityControlsController {
 
   private static final String OPERATIONS = "/control-operations";
   private final SecurityControlsService service;
+
+  @InitBinder("identityRegistrationFilter")
+  void queryParametersOnly(WebDataBinder binder) {
+    ((ExtendedServletRequestDataBinder) binder).setHeaderPredicate(name -> false);
+    binder.setFieldDefaultPrefix(null);
+    binder.setFieldMarkerPrefix(null);
+  }
+
+  @GetMapping("/identity-registrations")
+  public IdentityRegistrationPage listIdentityRegistrations(
+      @AuthenticationPrincipal Jwt jwt,
+      @PathVariable UUID id,
+      @Valid @ModelAttribute IdentityRegistrationFilter filter) {
+    return service.listIdentityRegistrations(jwt.getSubject(), id, filter);
+  }
 
   @PostMapping("/identity-registrations")
   public ResponseEntity<Accepted> registerIdentity(
