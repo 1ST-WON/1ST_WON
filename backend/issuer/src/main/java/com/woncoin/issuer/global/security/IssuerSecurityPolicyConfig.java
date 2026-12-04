@@ -35,6 +35,13 @@ public class IssuerSecurityPolicyConfig {
             PathPatternRequestMatcher.withDefaults()
                 .matcher(HttpMethod.GET, "/api/v1/projects/{id}"),
             PathPatternRequestMatcher.withDefaults()
+                .matcher(HttpMethod.GET, "/api/v1/projects/*/reviews"),
+            PathPatternRequestMatcher.withDefaults()
+                .matcher(HttpMethod.GET, "/api/v1/projects/*/valuations"),
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/api/v1/offerings/*"),
+            PathPatternRequestMatcher.withDefaults()
+                .matcher(HttpMethod.GET, "/api/v1/securities/*/distributions"),
+            PathPatternRequestMatcher.withDefaults()
                 .matcher(HttpMethod.GET, "/api/v1/offerings/*/allocation-results"),
             PathPatternRequestMatcher.withDefaults()
                 .matcher(HttpMethod.GET, "/api/v1/securities/*/issuance-results"),

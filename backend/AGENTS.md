@@ -11,6 +11,9 @@
 - 호출은 controller → service → repository 한 방향. controller는 Entity를 반환하지 않고 DTO로 바꾼다.
 - DTO는 Java record.
 - 다른 서비스 조회는 {서비스}.global.client의 RestClient 클래스에서만 한다. 연결·읽기 타임아웃, 리다이렉트 금지, 서비스 토큰 확인을 두고 실패는 BusinessException으로 바꾼다.
+- 다른 서비스 응답 분류: 404 → 404 COMMON-004, 그 밖의 4xx·리다이렉트(토큰·요청 오류) → 500 COMMON-999 error 로그, 5xx·429·연결 실패·시간 초과 → 503 COMMON-009 warn 로그, 본문 없음·파싱 실패·필수 필드 없음 → 500 COMMON-999. 원인 예외는 담고, 로그에는 경로·상태 코드만 남긴다(토큰 금지). 타임아웃은 설정값으로 둔다. 상태 코드를 먼저 분류하고 2xx일 때만 본문을 읽는다.
+- BusinessException의 원인으로는 응답 원문이나 하위 라이브러리 예외(본문 조각·헤더 값이 들어갈 수 있다)를 넣지 않고, 경로·상태 코드·원인 예외의 클래스 이름만 담은 예외를 넣는다.
+- 다른 서비스를 부르는 조회 API 확인 순서: 사용자 존재·ACTIVE → (필요하면) 다른 서비스로 대상의 사업 확인 → 사업 있음·멤버 → 다른 서비스 조회. 사용자 확인에서 거절되면 다른 서비스를 부르지 않는다.
 
 ## Lombok
 - 허용: @Getter, @RequiredArgsConstructor, @Slf4j, @NoArgsConstructor(access = PROTECTED),

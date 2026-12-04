@@ -20,6 +20,8 @@ services:
       ISSUER_PORT: "8081"
       ISSUER_BROKER_SERVICE_TOKEN: ${ISSUER_BROKER_SERVICE_TOKEN:-}
       BROKER_API_URL: http://broker:8082
+      ISSUER_BROKER_CONNECT_TIMEOUT: ${ISSUER_BROKER_CONNECT_TIMEOUT:-3s}
+      ISSUER_BROKER_READ_TIMEOUT: ${ISSUER_BROKER_READ_TIMEOUT:-5s}
       JWT_SECRET: ${JWT_SECRET:-}
 
       # ADR-91: 배포는 S3다. endpoint를 비워 AWS 기본 주소를 쓰고, 키가 비면 기본 자격증명 체인(IAM 역할)을 쓴다.

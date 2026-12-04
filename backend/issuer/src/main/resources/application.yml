@@ -35,5 +35,12 @@ storage:
   api-call-attempt-timeout: ${ISSUER_STORAGE_API_CALL_ATTEMPT_TIMEOUT:10s}
   api-call-timeout: ${ISSUER_STORAGE_API_CALL_TIMEOUT:25s}
 
+# Broker 내부 조회(/api/v1/internal/issuer/**). 토큰이 없거나 32자 미만이면 Broker를 부르지 않고 500을 준다.
+broker:
+  api-url: ${BROKER_API_URL:http://localhost:8082}
+  service-token: ${ISSUER_BROKER_SERVICE_TOKEN:}
+  connect-timeout: ${ISSUER_BROKER_CONNECT_TIMEOUT:3s}
+  read-timeout: ${ISSUER_BROKER_READ_TIMEOUT:5s}
+
 server:
   port: ${ISSUER_PORT:8081}

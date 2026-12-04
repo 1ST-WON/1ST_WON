@@ -2,7 +2,9 @@ package com.woncoin.issuer.report.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -11,12 +13,15 @@ import static org.mockito.Mockito.when;
 
 import com.woncoin.common.exception.BusinessException;
 import com.woncoin.common.exception.CommonErrorCode;
+import com.woncoin.common.security.AuthErrorCode;
 import com.woncoin.issuer.global.client.BrokerIssuerReportClient;
+import com.woncoin.issuer.report.dto.IssuerReports.Closeout;
 import com.woncoin.issuer.report.dto.IssuerReports.Issuance;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 
 class IssuerReportServiceTest {
   private static final long ACTOR = 126;
@@ -50,6 +55,39 @@ class IssuerReportServiceTest {
         .hasMessage("COMMON-004");
     verify(broker).project("securities", SECURITY);
     verifyNoMoreInteractions(broker);
+  }
+
+  @Test
+  void 사용자_확인을_Broker_호출보다_먼저_하고_실패하면_Broker를_부르지_않는다() {
+    // given
+    doThrow(new BusinessException(AuthErrorCode.INACTIVE_ACCOUNT))
+        .when(access)
+        .requireActiveUser(ACTOR);
+
+    // when
+    Throwable thrown = catchThrowable(() -> reports.issuance(ACTOR, SECURITY));
+
+    // then
+    assertThat(thrown).isInstanceOf(BusinessException.class).hasMessage("AUTH-002");
+    verifyNoInteractions(broker);
+  }
+
+  @Test
+  void 사용자_확인_뒤_프로젝트_확인_소속_확인_집계_순서로_부른다() {
+    // given
+    when(broker.project("securities", SECURITY)).thenReturn(PROJECT);
+
+    // when
+    reports.closeout(ACTOR, SECURITY);
+
+    // then
+    InOrder order = inOrder(access, broker);
+    order.verify(access).requireActiveUser(ACTOR);
+    order.verify(broker).project("securities", SECURITY);
+    order.verify(access).requireProject(ACTOR, PROJECT);
+    order
+        .verify(broker)
+        .report("securities", SECURITY, "closeout", PROJECT, Map.of(), Closeout.class);
   }
 
   @Test

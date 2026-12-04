@@ -2512,7 +2512,8 @@
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
           },
           {
             "name": "X-Issuer-Project-Id",
@@ -2590,7 +2591,8 @@
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
           },
           {
             "name": "X-Issuer-Project-Id",
@@ -2665,7 +2667,8 @@
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
           },
           {
             "name": "X-Issuer-Project-Id",
@@ -2744,7 +2747,8 @@
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
           },
           {
             "name": "X-Issuer-Project-Id",
@@ -2838,7 +2842,8 @@
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
           },
           {
             "name": "X-Issuer-Project-Id",
@@ -2932,7 +2937,8 @@
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
           },
           {
             "name": "X-Issuer-Project-Id",
@@ -3087,7 +3093,8 @@
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
           },
           {
             "name": "X-Issuer-Project-Id",
@@ -3190,7 +3197,8 @@
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
           },
           {
             "name": "X-Issuer-Project-Id",
@@ -3269,7 +3277,8 @@
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
           }
         ],
         "responses": {
@@ -3324,7 +3333,8 @@
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
           }
         ],
         "responses": {
@@ -14626,6 +14636,517 @@
             }
           }
         ]
+      }
+    },
+    "/api/v1/internal/issuer/projects/{id}/reviews": {
+      "get": {
+        "operationId": "brokerIssuerReviews",
+        "summary": "Issuer 사업 심사 결과",
+        "security": [
+          {
+            "issuerServiceBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
+          },
+          {
+            "name": "X-Issuer-Project-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "description": "0 이상의 부호 없는 10진수(기본 0). 빈 값이면 기본값. 공백·부호·선행 0이 있거나 두 번 오면 400. 같은 이름의 헤더와 !page·_page는 무시. page × size는 2147483647 이하"
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "description": "1~100의 부호 없는 10진수(기본 20). 빈 값이면 기본값. 공백·부호·선행 0이 있거나 두 번 오면 400. 같은 이름의 헤더와 !size·_size는 무시"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "조회 성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "reviewId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "status": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "decidedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          }
+                        },
+                        "required": [
+                          "reviewId",
+                          "status",
+                          "reason",
+                          "decidedAt"
+                        ]
+                      }
+                    },
+                    "page": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "size": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 100
+                    },
+                    "totalCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "page",
+                    "size",
+                    "totalCount"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "잘못된 요청"
+          },
+          "401": {
+            "description": "인증 필요"
+          },
+          "403": {
+            "description": "권한 없음"
+          },
+          "404": {
+            "description": "리소스를 찾을 수 없음"
+          }
+        },
+        "description": "X-Issuer-Project-Id가 경로의 사업 ID와 다르면 404. 결과가 없으면 빈 목록. reason·decidedAt은 APPROVE·REJECT·REQUEST_SUPPLEMENT 마지막 행 기준. 정렬: 마지막 결정 시각 내림차순(결정 없는 심사 먼저), 같으면 id 오름차순. 한 심사 안에서 결정 시각이 같으면 review_actions.id가 큰 행을 쓴다. page·size는 Issuer ReportPageCondition(CEO-004)과 같은 규칙이고 어기면 400 COMMON-001"
+      }
+    },
+    "/api/v1/internal/issuer/projects/{id}/valuations": {
+      "get": {
+        "operationId": "brokerIssuerValuations",
+        "summary": "Issuer 모의 가치평가 결과",
+        "security": [
+          {
+            "issuerServiceBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
+          },
+          {
+            "name": "X-Issuer-Project-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "description": "0 이상의 부호 없는 10진수(기본 0). 빈 값이면 기본값. 공백·부호·선행 0이 있거나 두 번 오면 400. 같은 이름의 헤더와 !page·_page는 무시. page × size는 2147483647 이하"
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "description": "1~100의 부호 없는 10진수(기본 20). 빈 값이면 기본값. 공백·부호·선행 0이 있거나 두 번 오면 400. 같은 이름의 헤더와 !size·_size는 무시"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "조회 성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "valuationId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "estimatedValue": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "APPROVED",
+                              "REJECTED"
+                            ]
+                          },
+                          "summary": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "valuationId",
+                          "estimatedValue",
+                          "status",
+                          "summary"
+                        ]
+                      }
+                    },
+                    "page": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "size": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 100
+                    },
+                    "totalCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "page",
+                    "size",
+                    "totalCount"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "잘못된 요청"
+          },
+          "401": {
+            "description": "인증 필요"
+          },
+          "403": {
+            "description": "권한 없음"
+          },
+          "404": {
+            "description": "리소스를 찾을 수 없음"
+          }
+        },
+        "description": "X-Issuer-Project-Id가 경로의 사업 ID와 다르면 404. 결과가 없으면 빈 목록. status는 valuations.outcome. 정렬: evaluated_at 내림차순, 같으면 id 오름차순. page·size는 Issuer ReportPageCondition(CEO-004)과 같은 규칙이고 어기면 400 COMMON-001"
+      }
+    },
+    "/api/v1/internal/issuer/offerings/{id}/subscription-summary": {
+      "get": {
+        "operationId": "brokerIssuerSubscriptionSummary",
+        "summary": "Issuer 공모 조건·청약 집계",
+        "security": [
+          {
+            "issuerServiceBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
+          },
+          {
+            "name": "X-Issuer-Project-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "조회 성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "offeringId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "unitPrice": {
+                      "type": "string"
+                    },
+                    "targetQuantity": {
+                      "type": "string"
+                    },
+                    "opensAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    },
+                    "closesAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    },
+                    "subscribedQuantity": {
+                      "type": "string"
+                    },
+                    "enrollmentCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "offeringId",
+                    "status",
+                    "unitPrice",
+                    "targetQuantity",
+                    "opensAt",
+                    "closesAt",
+                    "subscribedQuantity",
+                    "enrollmentCount"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "잘못된 요청"
+          },
+          "401": {
+            "description": "인증 필요"
+          },
+          "403": {
+            "description": "권한 없음"
+          },
+          "404": {
+            "description": "리소스를 찾을 수 없음"
+          }
+        },
+        "description": "X-Issuer-Project-Id가 공모의 사업과 다르면 404. 청약은 INVALID·CANCELLED만 빼고 합산, enrollmentCount는 서로 다른 계좌 수"
+      }
+    },
+    "/api/v1/internal/issuer/securities/{id}/distributions": {
+      "get": {
+        "operationId": "brokerIssuerDistributions",
+        "summary": "Issuer 분배 회차 현황",
+        "security": [
+          {
+            "issuerServiceBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
+          },
+          {
+            "name": "X-Issuer-Project-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "description": "0 이상의 부호 없는 10진수(기본 0). 빈 값이면 기본값. 공백·부호·선행 0이 있거나 두 번 오면 400. 같은 이름의 헤더와 !page·_page는 무시. page × size는 2147483647 이하"
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "description": "1~100의 부호 없는 10진수(기본 20). 빈 값이면 기본값. 공백·부호·선행 0이 있거나 두 번 오면 400. 같은 이름의 헤더와 !size·_size는 무시"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "조회 성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "roundId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "status": {
+                            "type": "string"
+                          },
+                          "recordAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "totalPayableAmount": {
+                            "type": "string"
+                          },
+                          "paidAmount": {
+                            "type": "string"
+                          },
+                          "payoutRequestId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid"
+                          }
+                        },
+                        "required": [
+                          "roundId",
+                          "status",
+                          "recordAt",
+                          "totalPayableAmount",
+                          "paidAmount",
+                          "payoutRequestId"
+                        ]
+                      }
+                    },
+                    "page": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "size": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 100
+                    },
+                    "totalCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "page",
+                    "size",
+                    "totalCount"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "잘못된 요청"
+          },
+          "401": {
+            "description": "인증 필요"
+          },
+          "403": {
+            "description": "권한 없음"
+          },
+          "404": {
+            "description": "리소스를 찾을 수 없음"
+          }
+        },
+        "description": "X-Issuer-Project-Id가 종목의 사업과 다르면 404. totalPayableAmount는 지급 행 합계, paidAmount는 PAID 지급 합계. 정렬: record_at 내림차순, 같으면 id 오름차순. page·size는 Issuer ReportPageCondition(CEO-004)과 같은 규칙이고 어기면 400 COMMON-001"
       }
     }
   },

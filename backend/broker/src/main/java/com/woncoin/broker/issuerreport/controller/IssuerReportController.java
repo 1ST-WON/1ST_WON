@@ -1,17 +1,33 @@
 package com.woncoin.broker.issuerreport.controller;
 
 import com.woncoin.broker.issuerreport.dto.IssuerReports.*;
+import com.woncoin.broker.issuerreport.dto.ReportPageCondition;
 import com.woncoin.broker.issuerreport.service.IssuerReportService;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.support.ExtendedServletRequestDataBinder;
 
 @RestController
 @RequestMapping("/api/v1/internal/issuer")
 @RequiredArgsConstructor
 public class IssuerReportController {
   private final IssuerReportService reports;
+
+  @InitBinder
+  void canonicalUuidOnly(WebDataBinder binder) {
+    binder.registerCustomEditor(UUID.class, new StrictUuidEditor());
+  }
+
+  // @ModelAttribute는 같은 이름의 헤더와 !·_ 접두사 파라미터도 바인딩한다. 페이지 조건은 그 이름의 쿼리 파라미터에서만 받는다.
+  @InitBinder("reportPageCondition")
+  void queryParametersOnly(WebDataBinder binder) {
+    ((ExtendedServletRequestDataBinder) binder).setHeaderPredicate(name -> false);
+    binder.setFieldDefaultPrefix(null);
+    binder.setFieldMarkerPrefix(null);
+  }
 
   @GetMapping("/offerings/{id}/project")
   public ProjectScope offeringProject(@PathVariable UUID id) {
@@ -21,6 +37,36 @@ public class IssuerReportController {
   @GetMapping("/securities/{id}/project")
   public ProjectScope securityProject(@PathVariable UUID id) {
     return new ProjectScope(reports.securityProject(id));
+  }
+
+  @GetMapping("/projects/{id}/reviews")
+  public Reviews reviews(
+      @PathVariable UUID id,
+      @RequestHeader("X-Issuer-Project-Id") UUID project,
+      @ModelAttribute ReportPageCondition page) {
+    return reports.reviews(id, project, page);
+  }
+
+  @GetMapping("/projects/{id}/valuations")
+  public Valuations valuations(
+      @PathVariable UUID id,
+      @RequestHeader("X-Issuer-Project-Id") UUID project,
+      @ModelAttribute ReportPageCondition page) {
+    return reports.valuations(id, project, page);
+  }
+
+  @GetMapping("/offerings/{id}/subscription-summary")
+  public Offering offering(
+      @PathVariable UUID id, @RequestHeader("X-Issuer-Project-Id") UUID project) {
+    return reports.offering(id, project);
+  }
+
+  @GetMapping("/securities/{id}/distributions")
+  public Distributions distributions(
+      @PathVariable UUID id,
+      @RequestHeader("X-Issuer-Project-Id") UUID project,
+      @ModelAttribute ReportPageCondition page) {
+    return reports.distributions(id, project, page);
   }
 
   @GetMapping("/offerings/{id}/allocation-results")
