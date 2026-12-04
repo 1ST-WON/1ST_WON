@@ -60,8 +60,9 @@ class BlockchainQueryIntegrationTest extends IntegrationTestSupport {
     UUID buyer =
         insertId(
             """
+            WITH new_investor AS (INSERT INTO broker.investors DEFAULT VALUES RETURNING id)
             INSERT INTO broker.securities_accounts (investor_id, institution_id)
-            SELECT investor_id, institution_id FROM broker.securities_accounts WHERE id = ?
+            SELECT new_investor.id, institution_id FROM broker.securities_accounts CROSS JOIN new_investor WHERE securities_accounts.id = ?
             RETURNING id
             """,
             ACCOUNT);
@@ -197,8 +198,9 @@ class BlockchainQueryIntegrationTest extends IntegrationTestSupport {
     UUID otherAccount =
         insertId(
             """
+            WITH new_investor AS (INSERT INTO broker.investors DEFAULT VALUES RETURNING id)
             INSERT INTO broker.securities_accounts (investor_id, institution_id)
-            SELECT investor_id, institution_id FROM broker.securities_accounts WHERE id = ?
+            SELECT new_investor.id, institution_id FROM broker.securities_accounts CROSS JOIN new_investor WHERE securities_accounts.id = ?
             RETURNING id
             """,
             ACCOUNT);

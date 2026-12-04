@@ -107,6 +107,8 @@ nonce 조회나 초안 생성 실패는 거래 시도 행 없이 `broker.chain_o
 
 ### create_broker_investors_and_accounts
 
+투자자와 모의 증권계좌는 `1 → 0..1` 관계다. 폐쇄 계좌도 포함하며 [투자자 ID 유일성 제약](../flyway/sql/V20261204080840__enforce_single_securities_account_per_investor.sql)을 적용한다.
+
 | 자식 테이블 | FK → 부모 |
 |---|---|
 | `broker.institutions` | 독립 테이블 또는 외부 논리 참조 |
