@@ -4297,6 +4297,257 @@
         }
       }
     },
+    "/api/v1/internal/mts/accounts": {
+      "get": {
+        "operationId": "internalInvestorAccount",
+        "x-api-id": "MTS-001",
+        "summary": "본인 모의 증권계좌 조회",
+        "security": [
+          {
+            "mtsServiceBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Mts-User-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "본인 모의 증권계좌 조회",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvestorAccountSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "post": {
+        "operationId": "internalInvestorOpenAccount",
+        "x-api-id": "MTS-027",
+        "summary": "모의 증권계좌 개설 또는 기존 계좌 반환",
+        "security": [
+          {
+            "mtsServiceBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Mts-User-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "모의 증권계좌 개설 또는 기존 계좌 반환",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvestorAccountSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/api/v1/internal/mts/offerings/{id}/disclosure-acknowledgments": {
+      "post": {
+        "operationId": "internalInvestorDisclosure",
+        "x-api-id": "MTS-005",
+        "summary": "투자설명서 확인 기록과 청약 자격 점검",
+        "security": [
+          {
+            "mtsServiceBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Mts-User-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvestorDisclosureRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "투자설명서 확인 기록과 청약 자격 점검",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvestorDisclosureAcknowledgment"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "description": "최신 투자설명서 버전이 아님",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/internal/mts/order-validations": {
+      "post": {
+        "operationId": "internalInvestorOrderValidation",
+        "x-api-id": "MTS-013",
+        "summary": "예약 없이 주문 가능 여부와 예상 수수료 확인",
+        "security": [
+          {
+            "mtsServiceBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Mts-User-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvestorOrderValidationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "예약 없이 주문 가능 여부와 예상 수수료 확인",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvestorOrderValidation"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
     "/api/v1/internal/mts/offerings/{id}/subscriptions": {
       "post": {
         "operationId": "internalMtsApplySubscription",
@@ -13906,6 +14157,154 @@
       }
     },
     "schemas": {
+      "InvestorAccountSummary": {
+        "type": "object",
+        "required": [
+          "accountId",
+          "status",
+          "subscriptionEnabled",
+          "tradingEnabled"
+        ],
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "ACTIVE",
+              "SUSPENDED",
+              "CLOSED"
+            ]
+          },
+          "subscriptionEnabled": {
+            "type": "boolean"
+          },
+          "tradingEnabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "InvestorDisclosureRequest": {
+        "type": "object",
+        "required": [
+          "accountId",
+          "disclosureVersion"
+        ],
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "disclosureVersion": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int32"
+          }
+        }
+      },
+      "InvestorDisclosureAcknowledgment": {
+        "type": "object",
+        "required": [
+          "acknowledgmentId",
+          "eligible",
+          "reasonCodes",
+          "checkedAt"
+        ],
+        "properties": {
+          "acknowledgmentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "eligible": {
+            "type": "boolean"
+          },
+          "reasonCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "InvestorOrderValidationRequest": {
+        "type": "object",
+        "required": [
+          "accountId",
+          "securityId",
+          "side",
+          "quantity",
+          "limitPrice"
+        ],
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "securityId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "side": {
+            "type": "string",
+            "enum": [
+              "BUY",
+              "SELL"
+            ]
+          },
+          "quantity": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,77}$"
+          },
+          "limitPrice": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          }
+        }
+      },
+      "InvestorOrderValidation": {
+        "type": "object",
+        "required": [
+          "eligible",
+          "estimatedFee",
+          "reasonCodes"
+        ],
+        "properties": {
+          "eligible": {
+            "type": "boolean"
+          },
+          "estimatedFee": {
+            "type": "string",
+            "pattern": "^[0-9]+$"
+          },
+          "requiredCash": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9]+$"
+          },
+          "availableQuantity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9]+$"
+          },
+          "reasonCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "CreateOfferingRequest": {
         "type": "object",
         "required": [
