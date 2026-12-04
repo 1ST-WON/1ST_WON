@@ -17,11 +17,20 @@ public class TradingActivationRepository {
   private final JdbcClient jdbc;
 
   public Optional<SecurityState> lockSecurity(UUID id) {
+    return security(id, true);
+  }
+
+  public Optional<SecurityState> findSecurity(UUID id) {
+    return security(id, false);
+  }
+
+  private Optional<SecurityState> security(UUID id, boolean lock) {
     return jdbc.sql(
             """
             SELECT lifecycle_status, trading_status, version FROM broker.securities
-            WHERE id = :id FOR UPDATE
-            """)
+            WHERE id = :id
+            """
+                + (lock ? " FOR UPDATE" : ""))
         .param("id", id)
         .query((row, index) ->
             new SecurityState(
@@ -61,6 +70,16 @@ public class TradingActivationRepository {
   }
 
   public record SecurityState(String lifecycleStatus, String tradingStatus, long version) {}
+
+  public void resume(UUID id) {
+    jdbc.sql(
+            """
+            UPDATE broker.securities SET trading_status='OPEN', version=version+1
+            WHERE id=? AND lifecycle_status='ISSUED' AND trading_status='SUSPENDED'
+            """)
+        .param(id)
+        .update();
+  }
 
   public void suspend(UUID id) {
     jdbc.sql(

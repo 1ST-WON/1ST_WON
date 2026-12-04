@@ -121,17 +121,29 @@ public class DispatchWorker {
             "INSERT INTO broker.chain_dispatch_envelopes VALUES (?,?)", attempt, signed.raw());
         progress(j, "PROCESSING", null);
       });
+    } catch (BusinessException ex) {
+      if (ChainControls.OPERATIONS.contains(j.request().operationType())
+          && ex.getErrorCode().getStatus().is4xxClientError()) {
+        failUnsigned(j, ex.getErrorCode().getCode());
+        return;
+      }
+      throw ex;
     } catch (IllegalArgumentException ex) {
-      db.executeWithoutResult(tx -> {
-        if (jdbc.update(
-                "UPDATE broker.chain_operation_steps SET status='FAILED',failure_code='COMMON-007' WHERE id=? AND status='PENDING'",
-                j.step())
-            == 1) {
-          progress(j, "FAILED", "COMMON-007");
-          delivered(j);
-        }
-      });
+      failUnsigned(j, "COMMON-007");
     }
+  }
+
+  private void failUnsigned(Job j, String failure) {
+    db.executeWithoutResult(tx -> {
+      if (jdbc.update(
+              "UPDATE broker.chain_operation_steps SET status='FAILED',failure_code=? WHERE id=? AND status='PENDING'",
+              failure,
+              j.step())
+          == 1) {
+        progress(j, "FAILED", failure);
+        delivered(j);
+      }
+    });
   }
 
   private void holdSettlement(Job job, SettlementSigningGuard.Decision decision) {
@@ -188,14 +200,31 @@ public class DispatchWorker {
       }
       if (j.submitted()
           || ("UNKNOWN".equals(j.state())
-              && j.request().calls().get(j.sequence() - 1).phase()
-                  == DispatchRequest.Phase.TRANSFER)
+              && (j.request().calls().get(j.sequence() - 1).phase()
+                      == DispatchRequest.Phase.TRANSFER
+                  || ChainControls.OPERATIONS.contains(j.request().operationType())))
           || ("UNKNOWN".equals(j.state())
               && rpc.quantity(rpc.rpc("eth_getTransactionCount", j.sender(), "pending"))
                       .compareTo(j.nonce())
                   > 0)) {
         mark(j, "UNKNOWN");
         return;
+      }
+      if (ChainControls.OPERATIONS.contains(j.request().operationType())) {
+        try {
+          signer.verify(j.request(), j.request().calls().get(j.sequence() - 1));
+        } catch (BusinessException ex) {
+          if (ex.getErrorCode().getStatus().is4xxClientError()) {
+            rejectSignedControl(j, ex.getErrorCode().getCode());
+            return;
+          }
+          throw ex;
+        } catch (IllegalArgumentException ex) {
+          rejectSignedControl(j, "COMMON-007");
+          return;
+        }
+        // RPC 요청 직전에 제출 불명 상태를 남겨 재시작 후 자동 재전송을 차단한다.
+        if (!reserveFirstSubmission(j)) return;
       }
       try {
         String hash = rpc.rpc("eth_sendRawTransaction", j.raw()).stringValue("");
@@ -238,6 +267,48 @@ public class DispatchWorker {
           status == 0 ? "BC-004" : null);
       jdbc.update("DELETE FROM broker.chain_dispatch_envelopes WHERE attempt_id=?", j.attempt());
       if (last || status == 0) delivered(j);
+    });
+  }
+
+  private boolean reserveFirstSubmission(Job job) {
+    return Boolean.TRUE.equals(
+        db.execute(tx -> {
+          if (jdbc.update(
+                  """
+                  UPDATE broker.chain_attempts SET submission_status='UNKNOWN',failure_code='BC-005'
+                  WHERE id=? AND submission_status='SIGNED' AND submitted_at IS NULL
+                  """,
+                  job.attempt())
+              != 1) {
+            return false;
+          }
+          jdbc.update(
+              "UPDATE broker.chain_operation_steps SET status='WAITING_FINALITY' WHERE id=?",
+              job.step());
+          progress(job, "WAITING_FINALITY", "BC-005");
+          return true;
+        }));
+  }
+
+  private void rejectSignedControl(Job job, String failure) {
+    db.executeWithoutResult(tx -> {
+      if (jdbc.update(
+              """
+              UPDATE broker.chain_attempts SET submission_status='REJECTED',failure_code=?
+              WHERE id=? AND submission_status='SIGNED' AND submitted_at IS NULL
+              """,
+              failure,
+              job.attempt())
+          != 1) {
+        return;
+      }
+      jdbc.update(
+          "UPDATE broker.chain_operation_steps SET status='FAILED',failure_code=? WHERE id=?",
+          failure,
+          job.step());
+      jdbc.update("DELETE FROM broker.chain_dispatch_envelopes WHERE attempt_id=?", job.attempt());
+      progress(job, "FAILED", failure);
+      delivered(job);
     });
   }
 

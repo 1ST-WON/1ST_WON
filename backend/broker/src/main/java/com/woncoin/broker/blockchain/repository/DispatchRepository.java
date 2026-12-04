@@ -73,5 +73,16 @@ public class DispatchRepository {
         .optional();
   }
 
+  public Optional<String> payload(UUID operation) {
+    return jdbc.sql(
+            """
+            SELECT payload::text FROM broker.integration_outboxes
+            WHERE aggregate_id=? AND event_type='CHAIN_DISPATCH'
+            """)
+        .param(operation.toString())
+        .query(String.class)
+        .optional();
+  }
+
   public record StoredDispatch(UUID operationId, String payload) {}
 }

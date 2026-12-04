@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.util.Locale;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -18,6 +19,8 @@ class DispatchSigner {
   private final Environment env;
   private final JdbcClient jdbc;
   private final SepoliaRpc rpc;
+
+  @Autowired private ChainControls controls;
 
   record Signed(String sender, BigInteger nonce, String hash, String raw) {
     @Override
@@ -46,6 +49,11 @@ class DispatchSigner {
   }
 
   void verify(DispatchRequest req, DispatchRequest.Call c) {
+    if (ChainControls.OPERATIONS.contains(req.operationType())) {
+      if (controls == null) throw new IllegalArgumentException("Control dispatch unavailable");
+      controls.verifyBeforeSigning(req, c);
+      return;
+    }
     String signature =
         switch (c.phase()) {
           case ISSUE -> "issue(bytes32,address[],uint256[])";
@@ -55,6 +63,8 @@ class DispatchSigner {
           case PAUSE -> "pauseTransfers()";
           case APPROVE_ALLOWANCE -> "approve(address,uint256)";
           case REGISTER -> "registerIdentity(address,address,uint16)";
+          case RESTRICT, SUSPEND_TRADING, RESUME_TRADING ->
+              throw new IllegalArgumentException("Unsupported dispatch operation");
         };
     String kind =
         switch (c.phase()) {
@@ -63,6 +73,8 @@ class DispatchSigner {
           case TRANSFER -> "TradeSettlement";
           case APPROVE_ALLOWANCE -> "Token";
           case REGISTER -> "IdentityRegistry";
+          case RESTRICT, SUSPEND_TRADING, RESUME_TRADING ->
+              throw new IllegalArgumentException("Unsupported dispatch operation");
         };
     if (!c.data().startsWith(Hash.sha3String(signature).substring(0, 10))
         || !registered(req, c.target(), kind))

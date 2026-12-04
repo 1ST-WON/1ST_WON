@@ -1,17 +1,19 @@
 package com.woncoin.broker.blockchain.service;
 
 import static com.woncoin.broker.blockchain.repository.SecurityControlsRepository.OperationType.IDENTITY_REGISTRATION;
+import static com.woncoin.broker.blockchain.repository.SecurityControlsRepository.OperationType.TRADING_RESUMPTION;
 import static com.woncoin.broker.blockchain.repository.SecurityControlsRepository.OperationType.TRADING_SUSPENSION;
+import static com.woncoin.broker.blockchain.repository.SecurityControlsRepository.OperationType.TRANSFER_RESTRICTION;
 import static com.woncoin.common.exception.CommonErrorCode.INTERNAL_ERROR;
 import static com.woncoin.common.exception.CommonErrorCode.INVALID_INPUT;
 import static com.woncoin.common.exception.CommonErrorCode.NOT_FOUND;
-import static com.woncoin.common.exception.CommonErrorCode.SERVICE_UNAVAILABLE;
 
 import com.woncoin.broker.blockchain.dto.SecurityControls.Accepted;
 import com.woncoin.broker.blockchain.dto.SecurityControls.Details;
 import com.woncoin.broker.blockchain.dto.SecurityControls.IdentityRequest;
 import com.woncoin.broker.blockchain.dto.SecurityControls.RestrictionRequest;
 import com.woncoin.broker.blockchain.dto.SecurityControls.TradingRequest;
+import com.woncoin.broker.blockchain.repository.ChainControlRepository;
 import com.woncoin.broker.blockchain.repository.SecurityControlsRepository;
 import com.woncoin.broker.blockchain.repository.SecurityControlsRepository.OperationType;
 import com.woncoin.broker.global.idempotency.BrokerIdempotencyService;
@@ -47,6 +49,8 @@ public class SecurityControlsService {
   private final BrokerIdempotencyService idempotency;
   private final TradingActivationRepository trading;
   private final SecurityControlsRepository repository;
+  private final ChainControls controls;
+  private final ChainControlRepository chainControls;
   private final SepoliaRpc rpc;
   private final ObjectMapper mapper;
   private final Clock clock;
@@ -101,7 +105,19 @@ public class SecurityControlsService {
             throw new BusinessException(INVALID_INPUT);
           }
           checkVersion(lockSecurity(id), request.expectedVersion());
-          throw new BusinessException(SERVICE_UNAVAILABLE);
+          controls.requireControlConfiguration(id);
+          UUID action = UUID.randomUUID();
+          var operation = hold(id, rpc.chainId(), action, TRANSFER_RESTRICTION, request);
+          chainControls.addRestriction(
+              action,
+              id,
+              request.accountId(),
+              operation.operationId(),
+              request.restrictionType().name(),
+              quantity == null ? null : new BigInteger(quantity),
+              Long.parseLong(actor),
+              request.reason());
+          return accepted(controls.executeRestriction(action));
         });
   }
 
@@ -117,8 +133,13 @@ public class SecurityControlsService {
           requireTradingState(id, request.expectedVersion(), "OPEN");
           UUID actionId = UUID.randomUUID();
           var operation = hold(id, rpc.chainId(), actionId, TRADING_SUSPENSION, request);
-          repository.createSuspension(
-              actionId, id, operation.operationId(), Long.parseLong(actor), request.reason());
+          repository.createTradingAction(
+              actionId,
+              id,
+              operation.operationId(),
+              Long.parseLong(actor),
+              request.reason(),
+              "SUSPEND");
           trading.suspend(id);
           return operation;
         });
@@ -134,7 +155,20 @@ public class SecurityControlsService {
         request,
         () -> {
           requireTradingState(id, request.expectedVersion(), "SUSPENDED");
-          throw new BusinessException(SERVICE_UNAVAILABLE);
+          controls.requireControlConfiguration(id);
+          if (chainControls.hasActiveTradingAction(id)) {
+            throw new BusinessException(Failure.CONFLICT);
+          }
+          UUID action = UUID.randomUUID();
+          var operation = hold(id, rpc.chainId(), action, TRADING_RESUMPTION, request);
+          repository.createTradingAction(
+              action,
+              id,
+              operation.operationId(),
+              Long.parseLong(actor),
+              request.reason(),
+              "RESUME");
+          return accepted(controls.executeTradingControl(action));
         });
   }
 
@@ -144,6 +178,10 @@ public class SecurityControlsService {
     return repository
         .findOperation(id, operationId)
         .orElseThrow(() -> new BusinessException(NOT_FOUND));
+  }
+
+  private Accepted accepted(ChainControls.Accepted operation) {
+    return new Accepted(operation.operationId(), operation.status());
   }
 
   private Accepted accept(
