@@ -1158,7 +1158,7 @@ SEC-044·046의 `Location`은 활성 Broker 직원용 `GET /api/v1/securities/{i
 - 요청: —
 - 응답: accountId, status, subscriptionEnabled, tradingEnabled
 - 성공 HTTP: 200
-- 처리/요구사항 근거: 로그인 투자자와 연결된 Broker 계좌를 조회한다. 계좌가 없으면 404를 반환한다.
+- 처리/요구사항 근거: 로그인 투자자에게 연결된 유일한 Broker 계좌를 조회한다. 계좌 개설 전에는 404를 반환하며, 폐쇄 계좌도 기존 계좌로 조회한다.
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
 
 ### MTS-002 · GET /api/v1/accounts/{id}/cash-balances
@@ -1244,7 +1244,7 @@ MTS-007·022 목록 기본값은 `page=0`과 `size=20`이다. MTS-008은 경로 
 - 목적: 본인의 종목별 확정 보유 좌수와 예약량을 조회합니다.
 - 요청: accountId?, page?, size?
 - 응답: securityId, confirmedQuantity, reservedQuantity, availableQuantity, asOf
-- 조회 기준: accountId 생략 시 활성 계좌가 하나면 그 계좌를 사용합니다. 여러 개면 계좌 지정을 요청합니다. availableQuantity는 확정 좌수에서 예약 좌수를 뺀 값이며, asOf는 조회 기준 시각입니다.
+- 조회 기준: accountId 생략 시 본인의 활성 계좌를 사용합니다. availableQuantity는 확정 좌수에서 예약 좌수를 뺀 값이며, asOf는 조회 기준 시각입니다.
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 최초·거래 후 확정 보유량 · MTS-011·018
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
@@ -1358,21 +1358,22 @@ MTS-007·022 목록 기본값은 `page=0`과 `size=20`이다. MTS-008은 경로 
 
 - 서비스/담당: MTS / MTS · P2 · v1
 - 목적: 참여한 분배 회차와 지급 상태를 목록으로 조회합니다.
-- 요청: securityId?
-- 응답: roundId, recordAt, eligibleQuantity, payableAmount, paymentStatus
-- 성공 HTTP: 200
-- 처리/요구사항 근거: 기준일 권리 및 본인 분배 결과 · MTS-020
-- 오류: 공통 + COMMON 해당 코드 (04 참조)
+- 요청: securityId?, page(기본 0), size(기본 20, 1~100).
+- 응답: {items, page, size, totalCount}. 항목은 MTS-021과 동일하다. 기준 시각 내림차순, 같은 시각은 roundId 오름차순이다.
+- 성공 HTTP: 200. 본인 분배 내역이 없으면 빈 목록이다.
+- 처리: 활성 MTS 계정의 JWT 사용자 ID로 Broker가 본인 모의 증권계좌를 확인한다. 저장된 회차별 분배 명세만 조회하며 폐쇄된 계좌의 이력도 포함한다.
+- 인증·연동: MTS JWT를 사용한다. 서버 간 호출은 MTS 서비스 토큰과 JWT에서 가져온 X-Mts-User-Id로 Broker의 /api/v1/internal/mts/distributions를 조회한다.
+- 오류: 400 COMMON-001, 401 AUTH-003·004·005, 403 AUTH-002, 500 COMMON-999, 503 COMMON-009.
 
 ### MTS-021 · GET /api/v1/distributions/{id}
 
 - 서비스/담당: MTS / MTS · P2 · v1
 - 목적: 개별 분배 회차의 본인 기준 좌수와 지급액을 확인합니다.
-- 요청: securityId?
-- 응답: roundId, recordAt, eligibleQuantity, payableAmount, paymentStatus
+- 요청: id(회차 UUID), securityId?.
+- 응답: roundId, recordAt, eligibleQuantity(좌수 문자열), payableAmount(원화 문자열), paymentStatus(PENDING·PAID·ZERO_AMOUNT·FAILED).
 - 성공 HTTP: 200
-- 처리/요구사항 근거: 기준일 권리 및 본인 분배 결과 · MTS-020
-- 오류: 공통 + COMMON 해당 코드 (04 참조)
+- 처리: MTS-020과 같은 권한으로 본인 계좌의 해당 회차 명세를 조회한다. 좌수·지급 예정액은 기준일 명세의 저장값, 지급 상태는 분배 명세 행의 현재 상태다.
+- 오류: MTS-020 공통 오류. 회차가 없거나 본인 명세가 없거나 securityId가 해당 회차와 다르면 동일한 404 COMMON-004를 반환한다.
 
 ### MTS-022 · GET /api/v1/rights-extinguishments
 
@@ -1431,7 +1432,7 @@ MTS-007·022 목록 기본값은 `page=0`과 `size=20`이다. MTS-008은 경로 
 - 요청: 본문 없음. Idempotency-Key 헤더 필수.
 - 응답: accountId, status, subscriptionEnabled, tradingEnabled
 - 성공 HTTP: 202
-- 처리/요구사항 근거: Broker가 기존 계좌를 반환하거나 모의 계좌를 개설한다. 신규 계좌는 PENDING이며 청약·거래 플래그는 false, 초기 예수금은 0원이다. 응답의 Location으로 본인 계좌를 조회한다. 데모 주소는 별도 운영 단계에서 연결한다.
+- 처리/요구사항 근거: Broker가 기존 계좌를 반환하거나 최초 모의 계좌를 개설한다. 폐쇄 계좌도 한도에 포함하며 새 계좌를 만들지 않는다. 신규 계좌는 PENDING이며 청약·거래 플래그는 false, 초기 예수금은 0원이다. 응답의 Location으로 본인 계좌를 조회한다. 데모 주소는 별도 운영 단계에서 연결한다.
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
 
 ## Blockchain (14개)

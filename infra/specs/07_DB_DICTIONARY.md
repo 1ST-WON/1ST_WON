@@ -538,12 +538,14 @@
 
 ## `broker.securities_accounts`
 
-[DDL](../flyway/sql/V20261201133247__create_broker_investors_and_accounts.sql)
+[DDL](../flyway/sql/V20261201133247__create_broker_investors_and_accounts.sql) · [투자자 ID 유일성 제약](../flyway/sql/V20261204080840__enforce_single_securities_account_per_investor.sql)
+
+`uk_securities_accounts_investor_id`는 폐쇄 계좌를 포함해 투자자당 계좌를 최대 1개로 제한한다.
 
 | 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
 |---|---|---|---|---|
 | `id` | uuid | 아니오 | `gen_random_uuid()` | PK |
-| `investor_id` | uuid | 아니오 | — | FK |
+| `investor_id` | uuid | 아니오 | — | FK, UK |
 | `institution_id` | uuid | 아니오 | — | FK |
 | `status` | text | 아니오 | `'PENDING'::text` |  |
 | `subscription_enabled` | boolean | 아니오 | `false` |  |

@@ -75,25 +75,14 @@ class InvestorTradingReadIntegrationTest extends IntegrationTestSupport {
   }
 
   @Test
-  void 활성_계좌가_여러_개면_계좌를_지정하고_거래_종목은_현재_상태를_반환한다() throws Exception {
+  void 거래_종목은_현재_상태를_반환한다() throws Exception {
     // given
     seed();
-    jdbc.update(
-        """
-        INSERT INTO broker.securities_accounts(investor_id,institution_id,status)
-        SELECT investor_id,institution_id,'ACTIVE' FROM broker.securities_accounts WHERE id=?
-        """,
-        ACCOUNT);
     jdbc.update(
         "UPDATE broker.securities SET lifecycle_status='ISSUED',trading_status='OPEN' WHERE id=?",
         SECURITY);
 
     // when
-    var ambiguous =
-        mvc.perform(
-            get(PREFIX + "/positions")
-                .header(HttpHeaders.AUTHORIZATION, TOKEN)
-                .header("X-Mts-User-Id", "117"));
     var open =
         mvc.perform(
             get(PREFIX + "/tradable-securities")
@@ -107,7 +96,6 @@ class InvestorTradingReadIntegrationTest extends IntegrationTestSupport {
                 .header("X-Mts-User-Id", "117"));
 
     // then
-    ambiguous.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("COMMON-001"));
     open.andExpect(status().isOk())
         .andExpect(jsonPath("$.items[0].securityId").value(SECURITY.toString()))
         .andExpect(jsonPath("$.items[0].feeRateBps").value(20));

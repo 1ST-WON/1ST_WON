@@ -42,6 +42,10 @@ public class MtsSecurityPolicyConfig {
                 .matcher(HttpMethod.GET, "/api/v1/rights-extinguishments"),
             PathPatternRequestMatcher.withDefaults()
                 .matcher(HttpMethod.GET, "/api/v1/accounts/{id}/cash-balances"),
+            PathPatternRequestMatcher.withDefaults()
+                .matcher(HttpMethod.GET, "/api/v1/distributions"),
+            PathPatternRequestMatcher.withDefaults()
+                .matcher(HttpMethod.GET, "/api/v1/distributions/{id}"),
             PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/api/v1/positions"),
             PathPatternRequestMatcher.withDefaults()
                 .matcher(HttpMethod.GET, "/api/v1/positions/{securityId}"),
