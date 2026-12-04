@@ -27,6 +27,9 @@ public class MtsSecurityPolicyConfig {
         List.of(
             PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/api/v1/auth/me"),
             PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/api/v1/accounts"),
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/api/v1/offerings"),
+            PathPatternRequestMatcher.withDefaults()
+                .matcher(HttpMethod.GET, "/api/v1/offerings/{id}"),
             PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/v1/accounts"),
             PathPatternRequestMatcher.withDefaults()
                 .matcher(HttpMethod.POST, "/api/v1/offerings/{id}/disclosure-acknowledgments"),

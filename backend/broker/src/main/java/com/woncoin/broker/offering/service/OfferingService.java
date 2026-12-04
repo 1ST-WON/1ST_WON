@@ -15,6 +15,10 @@ import com.woncoin.broker.offering.dto.OfferingResponses.Published;
 import com.woncoin.broker.offering.dto.OfferingResponses.Subscriptions;
 import com.woncoin.broker.offering.repository.OfferingRepository;
 import com.woncoin.common.exception.BusinessException;
+import com.woncoin.common.exception.CommonErrorCode;
+import com.woncoin.common.mts.PublicOfferings.Filter;
+import com.woncoin.common.mts.PublicOfferings.Offering;
+import com.woncoin.common.mts.PublicOfferings.Page;
 import java.math.BigInteger;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
@@ -70,6 +74,18 @@ public class OfferingService {
       throw new BusinessException(NOT_FOUND);
     }
     return repository.findSubscriptions(id, filter);
+  }
+
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+  public Page publicOfferings(Filter filter) {
+    return repository.publicOfferings(filter);
+  }
+
+  @Transactional(readOnly = true)
+  public Offering publicOffering(UUID id) {
+    return repository
+        .publicOffering(id)
+        .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
   }
 
   private Created createOffering(Create request) {
