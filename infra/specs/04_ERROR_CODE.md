@@ -23,6 +23,8 @@
 
 [공통 오류](../../backend/common/src/main/java/com/woncoin/common/exception/CommonErrorCode.java) · [인증 오류](../../backend/common/src/main/java/com/woncoin/common/security/AuthErrorCode.java)
 
+Broker 편지 수신(`POST /api/v1/internal/broker/events`)은 서비스 토큰이 없거나 틀리면 401 AUTH-003, 봉투·내용 형식 오류나 모르는 eventType이면 400 COMMON-001(inbox에 기록하지 않음), 처리 중 DB 오류는 500 COMMON-999(inbox도 롤백)다. 새 오류 코드는 없다.
+
 ## v2 업무·세션 API 설계
 
 원본 `04_ERROR_CODE.pdf`의 오류 계약이다. HTTP 오류는 `application/problem+json`의 `type`, `title`, `status`, `detail`, `instance`, `code`로 표현한다. 동일 멱등 키와 동일 본문에는 이전 결과를 반환한다. 응답에서 민감한 RPC 상세와 개인정보를 제거하고, 인증 오류로 계정 존재 여부를 노출하지 않는다.

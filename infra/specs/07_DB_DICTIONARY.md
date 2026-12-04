@@ -225,7 +225,18 @@
 
 ## `issuer.integration_outboxes`
 
-[DDL](../flyway/sql/V20261201133242__create_service_integration_tables.sql)
+[생성 DDL](../flyway/sql/V20261201133242__create_service_integration_tables.sql) · [변경 DDL](../flyway/sql/V20261204011850__add_issuer_outbox_retry_shedlock_and_current_review.sql)
+
+Broker로 보낼 편지(ADR-93)다. `status`는 PENDING·DELIVERED·FAILED다. `attempt_count`는 보낸 횟수(성공 포함), `next_attempt_at`은 다음에 보낼 수 있는 시각(DB 시각), `last_error_code`는 마지막 실패 코드(`HTTP_503`, `IO_HttpTimeoutException` 등. 응답 원문·토큰은 넣지 않는다)다. 성공하면 DELIVERED와 `delivered_at`을 함께 기록하고, 10회째 일시 장애나 다시 보내도 같은 실패(400·401·403 등)면 FAILED로 보관한다. `delivery_order`는 저장 순서를 정하는 자동 증가 번호(GENERATED ALWAYS AS IDENTITY)로, 전달 순서와 "같은 aggregate의 앞 편지" 판정에 쓴다. 옛 버전 앱의 INSERT처럼 이 컬럼을 빼도 번호가 붙고, 직접 값을 넣을 수는 없다. 보낼 PENDING 행은 부분 인덱스 `ix_integration_outboxes_pending`(aggregate_id, delivery_order)으로 찾는다.
+
+전달기 시간 관계(시작 때 검사, 모든 값 0 초과): `lock-at-most > batch-time-limit + connect + read + db-timeout × 2(조회 1 + 결과 기록 1) + lock-margin`. 전달기의 조회·결과 기록은 트랜잭션마다 `SET LOCAL lock_timeout`·`statement_timeout`을 db-timeout으로 건다.
+
+FAILED 재처리 절차: 원인(토큰·Broker 경로 등)을 고친 뒤 대상 행을 PENDING으로 되돌리면서 `attempt_count = 0`, `next_attempt_at = now()`, `last_error_code = NULL`로 함께 초기화한다. `attempt_count`를 그대로 두면 다음 실패 한 번에 다시 FAILED가 된다. `delivered_at`은 NULL 그대로다.
+```sql
+UPDATE issuer.integration_outboxes
+SET status = 'PENDING', attempt_count = 0, next_attempt_at = now(), last_error_code = NULL
+WHERE status = 'FAILED' AND id = :id;
+```
 
 | 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
 |---|---|---|---|---|
@@ -236,6 +247,23 @@
 | `status` | text | 아니오 | `'PENDING'::text` |  |
 | `created_at` | timestamp with time zone | 아니오 | `now()` |  |
 | `delivered_at` | timestamp with time zone | 예 | — |  |
+| `attempt_count` | integer | 아니오 | `0` |  |
+| `next_attempt_at` | timestamp with time zone | 아니오 | `now()` |  |
+| `last_error_code` | text | 예 | — |  |
+| `delivery_order` | bigint | 아니오 | identity(ALWAYS) |  |
+
+## `issuer.shedlock`
+
+[DDL](../flyway/sql/V20261204011850__add_issuer_outbox_retry_shedlock_and_current_review.sql)
+
+Issuer 전달기(`issuer-outbox-relay`)를 서버 한 곳에서만 실행하는 잠금이다. 구조는 `broker.shedlock`과 같다.
+
+| 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
+|---|---|---|---|---|
+| `name` | character varying(64) | 아니오 | — | PK |
+| `lock_until` | timestamp without time zone | 아니오 | — |  |
+| `locked_at` | timestamp without time zone | 아니오 | — |  |
+| `locked_by` | character varying(255) | 아니오 | — |  |
 
 ## `mts.idempotency_records`
 
@@ -271,7 +299,7 @@
 
 [생성 DDL](../flyway/sql/V20261201133243__create_issuer_companies_and_projects.sql) · [변경 DDL](../flyway/sql/V20261203103310__add_issuer_review_and_created_at_columns.sql)
 
-`review_reason`은 심사 결과 사유(반려 사유 등)이고 결과가 없으면 NULL이다. `status_changed_at`은 `status`가 마지막으로 바뀐 시각이다. ADR-92 마이그레이션 전에 있던 기업은 실제 시각을 알 수 없어 마이그레이션 실행 시각(모든 기존 행이 같은 값)으로 채웠다. 기존 계정의 가입 시각을 NULL로 둔 `broker.users`·`mts.users`와 다른 결정이다.
+`review_reason`은 심사 결과 사유(반려 사유 등)이고 결과가 없으면 NULL이다. `status_changed_at`은 `status`가 마지막으로 바뀐 시각이다. 재신청과 Broker 결정 반영은 잠근 행에서 GREATEST(지금, 이전 값 + 1마이크로초)로 기록해 늘 늘어난다. ADR-92 마이그레이션 전에 있던 기업은 실제 시각을 알 수 없어 마이그레이션 실행 시각(모든 기존 행이 같은 값)으로 채웠다. 기존 계정의 가입 시각을 NULL로 둔 `broker.users`·`mts.users`와 다른 결정이다.
 
 | 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
 |---|---|---|---|---|
@@ -337,9 +365,9 @@
 
 ## `issuer.projects`
 
-[생성 DDL](../flyway/sql/V20261201133243__create_issuer_companies_and_projects.sql) · [변경 DDL](../flyway/sql/V20261203103310__add_issuer_review_and_created_at_columns.sql)
+[생성 DDL](../flyway/sql/V20261201133243__create_issuer_companies_and_projects.sql) · [변경 DDL](../flyway/sql/V20261203103310__add_issuer_review_and_created_at_columns.sql) · [변경 DDL](../flyway/sql/V20261204011850__add_issuer_outbox_retry_shedlock_and_current_review.sql)
 
-`created_at`은 사업 등록 시각이다. ADR-92 마이그레이션 전에 있던 사업은 마이그레이션 실행 시각(모든 기존 행이 같은 값)으로 채웠으므로, 이 값으로 정렬할 때는 `id`를 함께 쓴다.
+`created_at`은 사업 등록 시각이다. ADR-92 마이그레이션 전에 있던 사업은 마이그레이션 실행 시각(모든 기존 행이 같은 값)으로 채웠으므로, 이 값으로 정렬할 때는 `id`를 함께 쓴다. `current_review_id`는 지금 진행 중인 심사의 ID로, 심사 요청(CEO-006) 때 Issuer가 만들어 Broker 편지에 싣는다. Broker 심사 결과 편지는 이 값과 같을 때만 반영한다. 심사를 요청한 적이 없으면 NULL이다. `current_review_sequence`는 지금 심사에서 마지막으로 반영한 Broker 결과 순번(`sequence`)이고, 새 심사 ID가 생기면 0이다. 이보다 크지 않은 순번의 결과는 반영하지 않는다(0 이상 CHECK).
 
 | 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
 |---|---|---|---|---|
@@ -351,6 +379,8 @@
 | `business_cost` | numeric(19,0) | 아니오 | — |  |
 | `status` | text | 아니오 | `'DRAFT'::text` |  |
 | `created_at` | timestamp with time zone | 아니오 | `now()` |  |
+| `current_review_id` | uuid | 예 | — |  |
+| `current_review_sequence` | bigint | 아니오 | `0` |  |
 
 ## `issuer.report_documents`
 

@@ -53,7 +53,7 @@
 | `API.chainStatus` | PENDING, SUBMITTED, MINED, FINALIZED, REVERTED, UNKNOWN |
 | `API.ledgerStatus` | PENDING, APPLYING, APPLIED, FAILED, MISMATCH |
 | ISSUER_USER / BROKER_USER | ACTIVE, INACTIVE |
-| INTEGRATION_OUTBOX | PENDING, DELIVERED |
+| INTEGRATION_OUTBOX | PENDING, DELIVERED, FAILED(FAILED는 Issuer outbox만. Broker·MTS outbox는 PENDING, DELIVERED) |
 
 ## 전이 및 불변조건
 
@@ -80,3 +80,6 @@
 - 보조 값: side BUY/SELL; decision APPROVED/REJECTED; review action SUBMIT/APPROVE/REJECT/REQUEST_SUPPLEMENT; restrictionType FREEZE/ UNFREEZE/FREEZE_PARTIAL/UNFREEZE_PARTIAL; controlType SUSPEND/RESUME; assetType CASH/SECURITY; rights entryType ISSUE/BUY/SELL/BURN; businessType ISSUANCE/REDEMPTION/EXECUTION/REGISTRATION/IDENTITY/RESTRICTION/CONTROL; 서비스 계정 역할은 Issuer USER, Broker STAFF, MTS INVESTOR.
 
 - Outbox 전달이 실패하면 PENDING 상태를 유지한다. 성공한 시각을 delivered_at에 기록하면서 DELIVERED로 전환한다. Inbox는 원천 서비스와 이벤트 ID 조합으로 중복을 검출한다.
+- Issuer outbox(ADR-93, FAILED는 Issuer outbox에만 있다): PENDING → DELIVERED(2xx) 또는 FAILED. 일시 장애(5xx·429·연결 실패·시간 초과)는 PENDING을 유지하고 attempt_count를 올린 뒤 next_attempt_at까지 기다린다(지수 백오프, 상한 설정값). 10회째 일시 장애이거나 다시 보내도 같은 실패(400·401·403·404 등)면 FAILED로 보관하고 더 보내지 않는다. FAILED는 운영자가 PENDING으로 되돌려야 다시 보낸다([07](07_DB_DICTIONARY.md) 재처리 절차). 같은 aggregate에 저장 순서(delivery_order)상 앞선 PENDING 편지가 있으면 뒤 편지는 보내지 않는다.
+- 기업 승인(Issuer `companies.status`): PENDING → APPROVED/REJECTED는 Broker 결과 편지로만 바뀐다. 편지의 requestedAt이 현재 status_changed_at과 같을 때만 반영한다. REJECTED → PENDING은 발행인 재신청(CEO-039)이 한다. 바뀔 때마다 status_changed_at을 GREATEST(지금, 이전 값 + 1마이크로초)로 갱신해 늘 늘어나게 한다.
+- 사업 심사(Issuer `projects.status`): DRAFT·REJECTED → SUBMITTED(CEO-006, 새 심사 ID), SUPPLEMENT_REQUIRED → SUBMITTED(CEO-032)는 발행인이 바꾼다. Broker 결과 편지는 심사 ID가 current_review_id와 같고 sequence가 current_review_sequence보다 크며 다음 전이일 때만 반영한다(반영하면 sequence 저장, 새 심사 ID면 0부터): SUBMITTED → UNDER_REVIEW·SUPPLEMENT_REQUIRED·APPROVED·REJECTED, UNDER_REVIEW → SUPPLEMENT_REQUIRED·APPROVED·REJECTED. 그 밖의 결과 편지(늦게 온 옛 통보 등)는 기록만 하고 무시한다.

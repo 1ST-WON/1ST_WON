@@ -42,5 +42,25 @@ broker:
   connect-timeout: ${ISSUER_BROKER_CONNECT_TIMEOUT:3s}
   read-timeout: ${ISSUER_BROKER_READ_TIMEOUT:5s}
 
+issuer:
+  # Broker가 보내는 편지(POST /api/v1/internal/broker/events)를 받을 때 확인하는 서비스 토큰. 위 service-token과 달라야 한다.
+  internal:
+    broker-event-token: ${BROKER_ISSUER_SERVICE_TOKEN:}
+  # outbox 편지를 Broker 내부 POST로 옮기는 전달기. 시간 설정은 모두 0보다 커야 하고,
+  # lock-at-most > batch-time-limit + 연결 + 읽기 타임아웃 + db-timeout × 2(조회 1 + 결과 기록 1) + lock-margin 이어야 앱이 뜬다.
+  # Broker 수신 경로가 생기기 전에 켜면 모든 편지가 401·403으로 FAILED가 되어 기본은 끈다. true일 때만 주기 실행한다.
+  outbox:
+    relay:
+      enabled: ${ISSUER_OUTBOX_RELAY_ENABLED:false}
+      poll-delay: ${ISSUER_OUTBOX_RELAY_POLL_DELAY:5s}
+      batch-size: 20
+      max-attempts: 10
+      initial-backoff: ${ISSUER_OUTBOX_RELAY_INITIAL_BACKOFF:5s}
+      max-backoff: ${ISSUER_OUTBOX_RELAY_MAX_BACKOFF:10m}
+      batch-time-limit: ${ISSUER_OUTBOX_RELAY_BATCH_TIME_LIMIT:2m}
+      lock-at-most: ${ISSUER_OUTBOX_RELAY_LOCK_AT_MOST:5m}
+      lock-margin: ${ISSUER_OUTBOX_RELAY_LOCK_MARGIN:30s}
+      db-timeout: ${ISSUER_OUTBOX_RELAY_DB_TIMEOUT:5s}
+
 server:
   port: ${ISSUER_PORT:8081}

@@ -9,6 +9,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -43,6 +44,16 @@ public class Project {
   @Column(nullable = false)
   private ProjectStatus status;
 
+  @Column(name = "current_review_id")
+  private UUID currentReviewId;
+
+  @Column(name = "current_review_sequence", nullable = false)
+  private long currentReviewSequence;
+
+  // 등록 시각은 DB 기본값(now())으로만 채운다.
+  @Column(name = "created_at", insertable = false, updatable = false)
+  private Instant createdAt;
+
   private Project(
       UUID companyId,
       String name,
@@ -61,5 +72,37 @@ public class Project {
   public static Project draft(
       UUID companyId, String name, String summary, String fundingPurpose, BigDecimal businessCost) {
     return new Project(companyId, name, summary, fundingPurpose, businessCost, ProjectStatus.DRAFT);
+  }
+
+  // 반려된 사업도 새 심사 ID로 다시 심사를 요청할 수 있다.
+  public boolean canRequestReview() {
+    return status == ProjectStatus.DRAFT || status == ProjectStatus.REJECTED;
+  }
+
+  public void requestReview(UUID reviewId) {
+    this.status = ProjectStatus.SUBMITTED;
+    this.currentReviewId = reviewId;
+    this.currentReviewSequence = 0;
+  }
+
+  public boolean awaitsSupplementFor(UUID reviewId) {
+    return status == ProjectStatus.SUPPLEMENT_REQUIRED && reviewId.equals(currentReviewId);
+  }
+
+  public void submitSupplement() {
+    this.status = ProjectStatus.SUBMITTED;
+  }
+
+  // Broker 심사 결과는 지금 심사에 대한 것이고, 마지막으로 반영한 순번보다 뒤이며, 허용된 전이일 때만 반영한다.
+  // 보완 제출로 SUBMITTED가 된 뒤 늦게 온 보완 요청처럼 전이 표만으로는 못 거르는 옛 통보를 순번으로 거른다.
+  public boolean applyReviewStatus(UUID reviewId, long sequence, ProjectStatus next) {
+    if (!reviewId.equals(currentReviewId)
+        || sequence <= currentReviewSequence
+        || !ReviewTransitions.allows(status, next)) {
+      return false;
+    }
+    this.status = next;
+    this.currentReviewSequence = sequence;
+    return true;
   }
 }
