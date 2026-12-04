@@ -396,6 +396,16 @@ class ExecutionIntegrationTest extends IntegrationTestSupport {
     worker.poll();
 
     // then
+    jdbc.update(
+        """
+        UPDATE broker.investors SET mts_user_id=117,status='ACTIVE' WHERE id=(
+          SELECT investor_id FROM broker.securities_accounts WHERE id=?)
+        """,
+        SELLER);
+    var investor = service.investorExecution(117, tradeId);
+    assertThat(investor.cashStatus()).isEqualTo("SETTLED");
+    assertThat(investor.rightsTransferStatus()).isEqualTo("FINALIZED");
+    assertThat(investor.ledgerStatus()).isEqualTo("APPLIED");
     mvc.perform(
             get("/api/v1/executions/{tradeId}", tradeId)
                 .header(HttpHeaders.AUTHORIZATION, authorization))

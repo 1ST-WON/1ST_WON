@@ -14,6 +14,9 @@ import com.woncoin.broker.blockchain.service.SettlementOperations.ConfirmedTrans
 import com.woncoin.broker.closeout.repository.CloseoutRepository;
 import com.woncoin.broker.global.support.IntegrationTestSupport;
 import com.woncoin.broker.trading.dto.ExecutionApi.Request;
+import com.woncoin.broker.trading.dto.OrderApi.Cancel;
+import com.woncoin.broker.trading.dto.OrderApi.Create;
+import com.woncoin.broker.trading.dto.OrderApi.Side;
 import com.woncoin.broker.trading.dto.ReconciliationApi.Case;
 import com.woncoin.broker.trading.dto.ReconciliationApi.CaseStatus;
 import com.woncoin.broker.trading.dto.ReconciliationApi.Retry;
@@ -21,6 +24,7 @@ import com.woncoin.broker.trading.repository.ExecutionRepository;
 import com.woncoin.broker.trading.repository.ReconciliationRepository;
 import com.woncoin.broker.trading.repository.TradeLedgerRepository;
 import com.woncoin.broker.trading.service.ExecutionService;
+import com.woncoin.broker.trading.service.OrderService;
 import com.woncoin.broker.trading.service.TradeLedgerRetryWorker;
 import com.woncoin.broker.trading.service.TradeReconciliationService;
 import com.woncoin.common.exception.BusinessException;
@@ -55,6 +59,7 @@ class TradeRecoveryIntegrationTest extends IntegrationTestSupport {
   @Autowired CloseoutRepository closeout;
   @Autowired ExecutionRepository executionRepository;
   @Autowired TransactionTemplate transaction;
+  @Autowired OrderService orders;
   @MockitoSpyBean TradeLedgerRepository ledger;
 
   @Test
@@ -149,9 +154,101 @@ class TradeRecoveryIntegrationTest extends IntegrationTestSupport {
               jdbc.queryForObject(
                   "SELECT ledger_version FROM broker.securities WHERE id=?", Long.class, SECURITY))
           .isZero();
+      verifyConcurrentOrders();
+      verifyCancellationRace(fixture);
       verifyCloseoutRace(fixture);
     } finally {
       clean();
+    }
+  }
+
+  private void verifyConcurrentOrders() throws Exception {
+    // given
+    jdbc.update(
+        """
+        UPDATE broker.investors SET mts_user_id=930117,status='ACTIVE'
+        WHERE id=(SELECT investor_id FROM broker.securities_accounts WHERE id=?)
+        """,
+        SELLER);
+    jdbc.update(
+        "UPDATE broker.positions SET confirmed_quantity=6 WHERE account_id=? AND security_id=?",
+        SELLER,
+        SECURITY);
+    var input = new Create(SELLER, SECURITY, Side.SELL, "1", "900");
+    var barrier = new CyclicBarrier(2);
+
+    // when
+    try (var pool = Executors.newFixedThreadPool(2)) {
+      var first = pool.submit(() -> submitOrder(barrier, "competing-1", input));
+      var second = pool.submit(() -> submitOrder(barrier, "competing-2", input));
+
+      // then
+      assertThat(
+              java.util.List.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS)))
+          .containsExactlyInAnyOrder("OPEN", "TRADE-002");
+      assertThat(
+              jdbc.queryForObject(
+                  "SELECT reserved_quantity::text FROM broker.positions WHERE account_id=? AND security_id=?",
+                  String.class,
+                  SELLER,
+                  SECURITY))
+          .isEqualTo("6");
+    }
+  }
+
+  private String submitOrder(CyclicBarrier barrier, String key, Create input) throws Exception {
+    barrier.await(5, TimeUnit.SECONDS);
+    try {
+      return orders.create(930117, key, input).status().name();
+    } catch (BusinessException exception) {
+      return exception.getErrorCode().getCode();
+    }
+  }
+
+  private void verifyCancellationRace(Fixture fixture) throws Exception {
+    // given
+    Request prior = executionRepository.findInput(TRADE).orElseThrow();
+    var order = orders.investorOrder(930117, prior.sellOrderId());
+    Request competing =
+        new Request(
+            "CANCEL-RACE",
+            SECURITY,
+            prior.buyOrderId(),
+            prior.sellOrderId(),
+            "1",
+            prior.price(),
+            prior.executedAt());
+    var canceled = new CountDownLatch(1);
+    var incoming = new CountDownLatch(1);
+
+    // when
+    try (var pool = Executors.newFixedThreadPool(2)) {
+      var cancel =
+          pool.submit(() ->
+              transaction.execute(ignored -> {
+                var result =
+                    orders.cancel(
+                        930117, "race-cancel", order.orderId(), new Cancel(order.version()));
+                canceled.countDown();
+                await(incoming);
+                return result;
+              }));
+      await(canceled);
+      var fill =
+          pool.submit(() -> {
+            incoming.countDown();
+            return executions.accept(fixture.staff(), "race-fill", competing);
+          });
+
+      // then
+      var result = cancel.get(10, TimeUnit.SECONDS);
+      assertThat(result.canceledQuantity()).isEqualTo("2");
+      assertThat(result.pendingSettlementQuantity()).isEqualTo("3");
+      assertThatThrownBy(() -> fill.get(10, TimeUnit.SECONDS))
+          .cause()
+          .isInstanceOf(BusinessException.class);
+      assertThat(executionRepository.findInput(competing.tradeId())).isEmpty();
+      assertThat(executions.requireReserved(TRADE).quantity()).isEqualTo(BigInteger.valueOf(3));
     }
   }
 
@@ -379,6 +476,9 @@ class TradeRecoveryIntegrationTest extends IntegrationTestSupport {
     ADMIN_JDBC.update(
         "DELETE FROM broker.order_reservations WHERE order_id IN (SELECT id FROM broker.trade_orders WHERE security_id=?)",
         SECURITY);
+    ADMIN_JDBC.update(
+        "DELETE FROM broker.order_cancellations WHERE order_id IN (SELECT id FROM broker.trade_orders WHERE security_id=?)",
+        SECURITY);
     ADMIN_JDBC.update("DELETE FROM broker.trade_orders WHERE security_id=?", SECURITY);
     ADMIN_JDBC.update("DELETE FROM broker.positions WHERE security_id=?", SECURITY);
     ADMIN_JDBC.update("DELETE FROM broker.cash_balances WHERE account_id IN (?,?)", SELLER, BUYER);
@@ -396,6 +496,8 @@ class TradeRecoveryIntegrationTest extends IntegrationTestSupport {
         WHERE actor_id IN (SELECT id::text FROM broker.users WHERE login_id='retry-test')
           AND (route='/api/v1/executions' OR route LIKE '/api/v1/reconciliation-cases/%/retries')
         """);
+    ADMIN_JDBC.update(
+        "DELETE FROM broker.idempotency_records WHERE actor_id='mts:930117' AND route LIKE '/api/v1/internal/mts/orders%'");
     ADMIN_JDBC.update("DELETE FROM broker.users WHERE login_id='retry-test'");
   }
 

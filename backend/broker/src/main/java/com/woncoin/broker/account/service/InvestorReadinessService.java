@@ -4,7 +4,7 @@ import com.woncoin.broker.account.repository.InvestorReadinessRepository;
 import com.woncoin.broker.account.repository.InvestorReadinessRepository.OwnedAccount;
 import com.woncoin.broker.global.idempotency.BrokerIdempotencyService;
 import com.woncoin.broker.subscription.repository.InvestorSubscriptionRepository;
-import com.woncoin.broker.trading.service.TradeFee;
+import com.woncoin.broker.trading.service.TradeAmounts;
 import com.woncoin.common.exception.BusinessException;
 import com.woncoin.common.exception.CommonErrorCode;
 import com.woncoin.common.exception.ErrorCode;
@@ -111,7 +111,7 @@ public class InvestorReadinessService {
       throw new BusinessException(CommonErrorCode.INVALID_INPUT);
     }
     BigDecimal gross = new BigDecimal(request.limitPrice()).multiply(new BigDecimal(quantity));
-    BigDecimal fee = TradeFee.calculate(gross, terms.feeBps());
+    BigDecimal fee = TradeAmounts.fee(gross, terms.feeBps());
     var reasons = new ArrayList<String>();
     if (!account.active() || !account.account().tradingEnabled()) {
       reasons.add("COMMON-007");

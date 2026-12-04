@@ -38,6 +38,23 @@ public class MtsSecurityPolicyConfig {
             PathPatternRequestMatcher.withDefaults()
                 .matcher(HttpMethod.GET, "/api/v1/subscriptions/{id}"),
             PathPatternRequestMatcher.withDefaults()
-                .matcher(HttpMethod.GET, "/api/v1/rights-extinguishments")));
+                .matcher(HttpMethod.GET, "/api/v1/rights-extinguishments"),
+            PathPatternRequestMatcher.withDefaults()
+                .matcher(HttpMethod.GET, "/api/v1/accounts/{id}/cash-balances"),
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/api/v1/positions"),
+            PathPatternRequestMatcher.withDefaults()
+                .matcher(HttpMethod.GET, "/api/v1/positions/{securityId}"),
+            PathPatternRequestMatcher.withDefaults()
+                .matcher(HttpMethod.GET, "/api/v1/tradable-securities"),
+            PathPatternRequestMatcher.withDefaults()
+                .matcher(HttpMethod.GET, "/api/v1/tradable-securities/{id}"),
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/v1/orders"),
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/api/v1/orders"),
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/api/v1/orders/{id}"),
+            PathPatternRequestMatcher.withDefaults()
+                .matcher(HttpMethod.POST, "/api/v1/orders/{id}/cancellations"),
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/api/v1/executions"),
+            PathPatternRequestMatcher.withDefaults()
+                .matcher(HttpMethod.GET, "/api/v1/executions/{tradeId}")));
   }
 }

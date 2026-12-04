@@ -189,7 +189,7 @@ Broker 내부 Java 연동 기준이다. 실제 클래스·메서드와 오류 �
 
 - 서비스/담당: Broker / Broker · P1 · v1
 - 목적: 관리 범위의 매수·매도 주문을 상태별로 조회합니다.
-- 요청: securityId?, status?
+- 요청: securityId?, status?, page?, size?
 - 응답: orderId, side, quantity, filledQuantity, reservedQuantity, status
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 주문 접수·거래소 응답 상태 · SEC-022
@@ -199,7 +199,7 @@ Broker 내부 Java 연동 기준이다. 실제 클래스·메서드와 오류 �
 
 - 서비스/담당: Broker / Broker · P1 · v1
 - 목적: 개별 주문의 체결량, 예약량, 현재 상태를 확인합니다.
-- 요청: securityId?, status?
+- 요청: —
 - 응답: orderId, side, quantity, filledQuantity, reservedQuantity, status
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 주문 접수·거래소 응답 상태 · SEC-022
@@ -273,6 +273,7 @@ Broker 내부 Java 연동 기준이다. 실제 클래스·메서드와 오류 �
 - 요청: —
 - 응답: availableAmount, withdrawableAmount, reservedAmount
 - 성공 HTTP: 200
+- 조회 기준: 본인 계좌의 사용 가능액은 확정 원화에서 예약 원화를 뺀 값입니다. 별도 출금 제한이 없는 데모에서 출금 가능액은 사용 가능액과 같습니다. 원화 잔고 행이 없는 본인 계좌는 0원을 반환합니다.
 - 처리/요구사항 근거: 본인 계좌 상태·예수금 · MTS-003·004
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
 
@@ -280,8 +281,9 @@ Broker 내부 Java 연동 기준이다. 실제 클래스·메서드와 오류 �
 
 - 서비스/담당: MTS / MTS · P1 · v1
 - 목적: 본인의 종목별 확정 보유 좌수와 예약량을 조회합니다.
-- 요청: accountId?
+- 요청: accountId?, page?, size?
 - 응답: securityId, confirmedQuantity, reservedQuantity, availableQuantity, asOf
+- 조회 기준: accountId 생략 시 활성 계좌가 하나면 그 계좌를 사용합니다. 여러 개면 계좌 지정을 요청합니다. availableQuantity는 확정 좌수에서 예약 좌수를 뺀 값이며, asOf는 조회 기준 시각입니다.
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 최초·거래 후 확정 보유량 · MTS-011·018
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
@@ -292,6 +294,7 @@ Broker 내부 Java 연동 기준이다. 실제 클래스·메서드와 오류 �
 - 목적: 특정 종목의 확정 잔고와 매도 가능 좌수를 확인합니다.
 - 요청: accountId?
 - 응답: securityId, confirmedQuantity, reservedQuantity, availableQuantity, asOf
+- 조회 기준: 계좌 선택은 MTS-009와 동일합니다. 지정 계좌에 해당 종목의 잔고 기록이 없으면 404입니다.
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 최초·거래 후 확정 보유량 · MTS-011·018
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
@@ -300,8 +303,9 @@ Broker 내부 Java 연동 기준이다. 실제 클래스·메서드와 오류 �
 
 - 서비스/담당: MTS / MTS · P1 · v1
 - 목적: 현재 주문할 수 있는 종목을 조회합니다.
-- 요청: status?
+- 요청: status?(기본 OPEN), page?, size?
 - 응답: securityId, tradingStatus, orderConditions, feeRateBps
+- 조회 기준: 기본 목록은 발행 완료되고 거래가 열린 종목입니다. orderConditions는 minimumQuantity, minimumLimitPrice를 문자열로 반환합니다.
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 거래 종목·조건 · MTS-012
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
@@ -312,6 +316,7 @@ Broker 내부 Java 연동 기준이다. 실제 클래스·메서드와 오류 �
 - 목적: 특정 종목의 주문 가능 조건과 수수료율을 조회합니다.
 - 요청: —
 - 응답: securityId, tradingStatus, orderConditions, feeRateBps
+- 조회 기준: 요청한 종목의 현재 거래 상태와 주문 조건을 반환합니다.
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 거래 종목·조건 · MTS-012
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
@@ -321,17 +326,17 @@ Broker 내부 Java 연동 기준이다. 실제 클래스·메서드와 오류 �
 - 서비스/담당: MTS / MTS · P1 · v1
 - 목적: 본인 계좌로 매수·매도 주문을 접수합니다.
 - 요청: accountId, securityId, side, quantity, limitPrice
-- 응답: orderId, status, filledQuantity, remainingQuantity, reservedQuantity?, reservedCash?
+- 응답: orderId, status, filledQuantity, remainingQuantity, reservedQuantity?, reservedCash?, version
 - 성공 HTTP: 202
-- 처리/요구사항 근거: 잔고 예약과 모의 거래소 전달 · MTS-014·015
+- 처리/요구사항 근거: 직원 수동 체결 데모에서는 Broker가 주문과 자산 예약을 함께 커밋하면 주문을 OPEN으로 처리합니다. 매수는 지정가 × 좌수에 매수 수수료를 더한 원화, 매도는 주문 좌수를 예약합니다. Idempotency-Key 필수 · MTS-014·015
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
 
 ### MTS-015 · GET /api/v1/orders
 
 - 서비스/담당: MTS / MTS · P1 · v1
 - 목적: 본인의 주문 목록을 조회합니다.
-- 요청: status?
-- 응답: orderId, status, filledQuantity, remainingQuantity, reservedQuantity?, reservedCash?
+- 요청: status?, page?, size?
+- 응답: orderId, status, filledQuantity, remainingQuantity, reservedQuantity?, reservedCash?, version
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 잔고 예약과 모의 거래소 전달 · MTS-014·015
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
@@ -341,7 +346,7 @@ Broker 내부 Java 연동 기준이다. 실제 클래스·메서드와 오류 �
 - 서비스/담당: MTS / MTS · P1 · v1
 - 목적: 개별 주문의 체결량, 미체결량과 예약 상태를 확인합니다.
 - 요청: —
-- 응답: orderId, status, filledQuantity, remainingQuantity, reservedQuantity?, reservedCash?
+- 응답: orderId, status, filledQuantity, remainingQuantity, reservedQuantity?, reservedCash?, version
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 잔고 예약과 모의 거래소 전달 · MTS-014·015
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
@@ -350,30 +355,32 @@ Broker 내부 Java 연동 기준이다. 실제 클래스·메서드와 오류 �
 
 - 서비스/담당: MTS / MTS · P1 · v1
 - 목적: 개별 주문의 미체결 잔량을 취소합니다.
-- 요청: expectedVersion
+- 요청: expectedVersion, Idempotency-Key 헤더
 - 응답: cancellationId, status, canceledQuantity, pendingSettlementQuantity
 - 성공 HTTP: 202
-- 처리/요구사항 근거: 미체결 잔량만 해제 · MTS-015
+- 처리/요구사항 근거: 조회한 version으로 요청합니다. 버전이 다르거나 취소 가능 잔량이 없으면 409입니다. 미체결 잔량과 해당 예약만 해제하고 결제 대기 중인 체결 예약은 유지합니다. 직원 수동 체결 데모에서는 취소와 예약 해제를 한 트랜잭션에서 완료합니다. · MTS-015
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
 
 ### MTS-018 · GET /api/v1/executions
 
 - 서비스/담당: MTS / MTS · P1 · v1
 - 목적: 본인이 참여한 체결을 주문·종목별로 조회합니다.
-- 요청: orderId?, securityId?, status?
+- 요청: orderId?, securityId?, status?, page?, size?
 - 응답: tradeId, quantity, price, executedAt, cashStatus, rightsTransferStatus, ledgerStatus
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 본인 체결 및 결제·권리 이전 · MTS-016·017
+- 조회 기준: 매수·매도 주문 중 본인 소유 주문이 있는 체결만 반환합니다. orderId 필터는 본인 주문에 적용하고, status는 체결 업무 상태입니다. 세 처리 상태는 Broker의 체결 조회와 같은 기준을 사용합니다.
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
 
 ### MTS-019 · GET /api/v1/executions/{tradeId}
 
 - 서비스/담당: MTS / MTS · P1 · v1
 - 목적: 개별 체결의 원화 결제와 권리 이전 확정 여부를 확인합니다.
-- 요청: orderId?, securityId?, status?
+- 요청: — (경로의 tradeId 사용)
 - 응답: tradeId, quantity, price, executedAt, cashStatus, rightsTransferStatus, ledgerStatus
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 본인 체결 및 결제·권리 이전 · MTS-016·017
+- 조회 기준: 본인이 매수자 또는 매도자인 체결만 조회할 수 있습니다. 조회할 수 없는 체결은 404입니다.
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
 
 ### BC-006 · POST /api/v1/internal/blockchain/transfer-approvals

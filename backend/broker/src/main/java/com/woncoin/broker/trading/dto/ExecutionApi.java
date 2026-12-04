@@ -80,4 +80,21 @@ public final class ExecutionApi {
       UUID eventId, String signedQuantityDelta, String txHash, Instant recordedAt) {}
 
   public record Page<T>(List<T> items, int page, int size, long totalCount) {}
+
+  public record InvestorExecution(
+      String tradeId,
+      String quantity,
+      String price,
+      Instant executedAt,
+      String cashStatus,
+      String rightsTransferStatus,
+      String ledgerStatus) {}
+
+  public enum ExecutionStatus {
+    PENDING,
+    PROCESSING,
+    COMPLETED,
+    FAILED,
+    ON_HOLD
+  }
 }
