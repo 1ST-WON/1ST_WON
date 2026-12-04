@@ -70,6 +70,8 @@ nonce 조회나 초안 생성 실패는 거래 시도 행 없이 `broker.chain_o
 | `broker.idempotency_records` | 독립 테이블 또는 외부 논리 참조 |
 | `broker.integration_inboxes` | 독립 테이블 또는 외부 논리 참조 |
 | `broker.integration_outboxes` | 독립 테이블 또는 외부 논리 참조 |
+| `broker.company_registration_decisions` | 결정 직원 `decided_by` → `broker.users.id`; 기업 ID는 Issuer에 대한 논리 참조 |
+| `broker.company_registration_requests` | `company_id`는 Issuer 기업 ID의 논리 참조. Broker가 받은 최신 등록 요청 시각을 보관 |
 | `issuer.idempotency_records` | 독립 테이블 또는 외부 논리 참조 |
 | `issuer.integration_inboxes` | 독립 테이블 또는 외부 논리 참조 |
 | `issuer.integration_outboxes` | 독립 테이블 또는 외부 논리 참조 |

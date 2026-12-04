@@ -225,6 +225,7 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 | --- | --- | --- | --- |
 | MTS | `/api/v1/internal/mts/**` | `MTS_BROKER_SERVICE_TOKEN` | MTS가 투자자 JWT에서 구한 subject를 `X-Mts-User-Id`로 전달한다. Broker는 투자자 본인 계좌 범위에서 청약과 권리 소멸 이력을 처리한다. |
 | Issuer | `GET /api/v1/internal/issuer/**` | `ISSUER_BROKER_SERVICE_TOKEN` | Issuer가 Broker에서 공모·종목의 프로젝트 ID를 확인한 뒤 로그인 사용자의 기업 소속을 검증한다. 검증 후 `X-Issuer-Project-Id`를 전달하고 Broker도 리소스와 프로젝트가 일치하는지 확인한다. |
+| Issuer | `POST /api/v1/internal/issuer/events` | `ISSUER_BROKER_SERVICE_TOKEN` | Broker가 기업 등록 요청 편지를 인증하고 Inbox에서 중복을 제거한다. |
 
 - 토큰은 각각 최소 32자이며 서로 다른 값을 사용한다. 각 값은 호출 서비스와 Broker에만 같은 값으로 설정한다. 로컬은 루트 `.env`, 배포는 서버 환경변수를 사용한다. `.env.example`에는 변수 이름과 빈 값만 둔다.
 - Issuer는 CEO-007·008·012·014~020·023·025 조회만 Broker에서 받는다. 권리 현황의 `asOf`는 대사 완료 스냅샷 시각에 적용한다. 권리 이벤트와 체결의 `from`은 포함하고 `to`는 제외한다. 공개 API에는 투자자 식별정보, 계좌, 지갑 주소를 반환하지 않는다.
@@ -513,20 +514,21 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 서비스/담당: Broker / Broker · P2 · v1
 
 - 목적: 관리 범위 내 기업과 등록 승인 상태를 조회합니다.
-- 요청: status?
-- 응답: companyId, status, decidedAt?
+- 요청: status?(PENDING·APPROVED·REJECTED), page?(기본 0), size?(기본 20, 최대 100)
+- 응답: items[{companyId, status, requestedAt?, decidedAt?}], page, size, totalCount
 - 성공 HTTP: 200
-- 처리/요구사항 근거: 반려 사유 필수 · SEC-003
+- 처리: 활성 Broker STAFF가 Issuer의 등록 상태를 내부 HTTP로 조회한다. PENDING 기업은 `requestedAt`을, 결정이 반영된 기업은 `decidedAt`을 반환한다.
 - 오류: 공통 + COMMON 해당 코드 (04 참조)
 
 ### SEC-002 · POST /api/v1/companies/{id}/registration-decisions
 
 - 서비스/담당: Broker / Broker · P2 · v1
 - 목적: 기업 등록을 승인하거나 반려하고 판단 사유를 기록합니다.
-- 요청: decision, reason?
-- 응답: companyId, status, decidedAt?
-- 성공 HTTP: 201
-- 처리/요구사항 근거: 반려 사유 필수 · SEC-003
+- 요청: decision(APPROVED·REJECTED), requestedAt(SEC-001의 등록 요청 시각), reason?(반려 시 필수, 최대 2000자), Idempotency-Key(필수)
+- 응답: companyId, decision, decidedAt
+- 성공 HTTP: 202(결정 접수)
+- 처리: Issuer에서 현재 PENDING 상태를 확인하고, 입력과 Issuer의 요청 시각이 모두 Broker Inbox로 받은 최신 등록 요청과 같은지 확인한다. Broker가 받은 `requestedAt`을 그대로 `COMPANY_REGISTRATION_DECIDED`에 담고 결정·멱등 기록·Outbox를 한 트랜잭션으로 저장한다. 한 등록 요청에 결정은 한 건이다. Issuer가 반영할 때까지 SEC-001과 CEO-001에는 기존 상태가 표시된다.
+- 오류 상세: 없는 기업은 404, 아직 편지를 받지 않았거나 이미 결정했거나 요청 시각이 현재 요청과 다르면 422다. 내부 조회의 일시 장애는 503, 인증 설정·응답 계약 오류는 500이다.
 - 오류: 공통 + COMMON 해당 코드 (04 참조)
 
 ### SEC-003 · GET /api/v1/project-reviews
@@ -1617,7 +1619,12 @@ MTS-007·022 목록 기본값은 `page=0`과 `size=20`이다. MTS-008은 경로 
 
 ## Issuer↔Broker 우편함 (ADR-93)
 
-상대 서버의 업무 상태를 바꾸거나 상대가 알려 줘야 하는 결과는 outbox·inbox 편지로 주고받는다. 보낼 때는 업무 저장과 편지 저장을 한 트랜잭션에 하고, 서버 한 곳(ShedLock `issuer-outbox-relay`)의 전달기가 상대 내부 경로로 POST한다. 전달은 "최소 한 번"이라 받는 쪽은 (보낸 서비스, eventId)로 중복을 거른다. 이번 범위는 Issuer 쪽이며 Broker 수신·발신은 아직 없다.
+상대 서버의 업무 상태를 바꾸거나 상대가 알려 줘야 하는 결과는 outbox·inbox 편지로 주고받는다. 보낼 때는 업무 저장과 편지 저장을 한 트랜잭션에 하고, ShedLock으로 한 서버의 전달기만 상대 내부 경로로 POST한다. 받는 쪽은 (보낸 서비스, eventId)로 중복을 거른다. Broker는 `COMPANY_REGISTRATION_REQUESTED`를 수신하고 `COMPANY_REGISTRATION_DECIDED`를 발신한다.
+
+- 기업 등록 조회는 Broker 서비스 토큰으로 Issuer의 `GET /api/v1/internal/broker/company-registrations`와 `GET /api/v1/internal/broker/company-registrations/{id}`를 호출한다. 내부 조회 항목은 companyId, status, updatedAt이며 기업의 Issuer 상태를 반환한다.
+- Broker 수신은 `ISSUER_BROKER_SERVICE_TOKEN`으로 인증한다. 봉투와 payload, aggregateId 일치를 검사한 뒤 Inbox 기록과 최신 requestedAt 저장을 한 트랜잭션으로 처리한다. 응답은 200 `{eventId, outcome}`이다. 새 요청은 APPLIED, 같은 eventId는 DUPLICATE, 이전 요청 시각이거나 같은 시각이면 IGNORED다. 잘못된 입력이나 아직 지원하지 않는 종류는 400이며 Inbox에 기록하지 않는다. 반영 실패 시 Inbox 기록도 롤백한다.
+- Issuer 전달기가 전송할 다른 이벤트가 대기 중인 환경에서는 해당 종류의 Broker 수신까지 준비한 뒤 전달기를 켠다.
+- Broker 발신은 `BROKER_OUTBOX_RELAY_ENABLED=true`일 때 실행한다. `BROKER_ISSUER_SERVICE_TOKEN`과 `ISSUER_API_URL`을 사용한다. 연결·읽기 제한은 `BROKER_ISSUER_CONNECT_TIMEOUT_MS`(3000), `BROKER_ISSUER_READ_TIMEOUT_MS`(5000)로 설정한다. 전달기는 5초 간격, 최대 20개·10회 시도, 초기 대기 5초(최대 10분)로 처리한다. Broker의 `broker.shedlock` 잠금 이름은 `broker-company-decision-relay`다.
 
 | 방향 | 내부 경로 | Bearer 토큰 |
 |---|---|---|

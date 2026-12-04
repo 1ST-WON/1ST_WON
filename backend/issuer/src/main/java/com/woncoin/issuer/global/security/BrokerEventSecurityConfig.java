@@ -14,6 +14,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 
 // Broker가 보내는 편지만 받는 경로다. 사용자 JWT 체인보다 먼저 걸러 서비스 토큰으로만 통과시킨다.
 // 토큰이 없거나 쓸 수 없으면 앱은 뜨되 이 경로는 모두 401이다. 401·403은 다시 보내도 같아 보내는 쪽 전달기가 바로 FAILED로
@@ -35,6 +36,11 @@ public class BrokerEventSecurityConfig {
       log.warn("BROKER_ISSUER_SERVICE_TOKEN이 없거나 쓸 수 없어 Broker 편지 수신을 모두 거절한다.");
     }
     byte[] expected = ("Bearer " + token).getBytes(StandardCharsets.UTF_8);
+    var paths = PathPatternRequestMatcher.withDefaults();
+    var companyList =
+        paths.matcher(HttpMethod.GET, "/api/v1/internal/broker/company-registrations");
+    var companyDetail =
+        paths.matcher(HttpMethod.GET, "/api/v1/internal/broker/company-registrations/{id}");
     return http.securityMatcher("/api/v1/internal/broker/**")
         .csrf(AbstractHttpConfigurer::disable)
         .formLogin(AbstractHttpConfigurer::disable)
@@ -49,7 +55,9 @@ public class BrokerEventSecurityConfig {
                   String header = request.getHeader("Authorization");
                   return new AuthorizationDecision(
                       configured
-                          && HttpMethod.POST.matches(request.getMethod())
+                          && (HttpMethod.POST.matches(request.getMethod())
+                              || companyList.matches(request)
+                              || companyDetail.matches(request))
                           && header != null
                           && MessageDigest.isEqual(
                               expected, header.getBytes(StandardCharsets.UTF_8)));

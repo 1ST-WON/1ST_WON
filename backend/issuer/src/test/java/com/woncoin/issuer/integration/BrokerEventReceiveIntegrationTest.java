@@ -2,8 +2,10 @@ package com.woncoin.issuer.integration;
 
 import static com.woncoin.common.exception.ProblemExpectations.expectProblem;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.woncoin.issuer.global.security.TestTokens;
@@ -36,6 +38,33 @@ class BrokerEventReceiveIntegrationTest extends IntegrationTestSupport {
   private static final UUID FIXED_COMPANY = UUID.fromString("00000000-0000-4000-8000-00000000c0de");
 
   @Autowired private MockMvc mockMvc;
+
+  @Test
+  void 서비스_토큰으로만_기업_상태를_조회한다() throws Exception {
+    // given
+    UUID company = createCompany("PENDING", REQUESTED_AT, null);
+    String path = "/api/v1/internal/broker/company-registrations";
+
+    // when
+    var anonymous = mockMvc.perform(get(path));
+    var list =
+        mockMvc.perform(
+            get(path)
+                .param("status", "PENDING")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + BROKER_EVENT_TOKEN));
+    var detail =
+        mockMvc.perform(
+            get(path + "/{id}", company)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + BROKER_EVENT_TOKEN));
+
+    // then
+    anonymous.andExpect(status().isUnauthorized());
+    list.andExpect(status().isOk())
+        .andExpect(jsonPath("$.items[0].companyId").value(company.toString()));
+    detail
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.updatedAt").value(REQUESTED_AT.toString()));
+  }
 
   @Test
   void 승인_결과를_받으면_기업이_APPROVED가_되고_사유는_비며_변경_시각이_바뀐다() throws Exception {
