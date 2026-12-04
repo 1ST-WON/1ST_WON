@@ -61,4 +61,14 @@ public class TradingActivationRepository {
   }
 
   public record SecurityState(String lifecycleStatus, String tradingStatus, long version) {}
+
+  public void suspend(UUID id) {
+    jdbc.sql(
+            """
+            UPDATE broker.securities SET trading_status = 'SUSPENDED', version = version + 1
+            WHERE id = ?
+            """)
+        .param(id)
+        .update();
+  }
 }

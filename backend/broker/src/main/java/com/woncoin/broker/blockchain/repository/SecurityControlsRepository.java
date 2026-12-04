@@ -1,0 +1,136 @@
+package com.woncoin.broker.blockchain.repository;
+
+import com.woncoin.broker.blockchain.dto.SecurityControls.Details;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.Optional;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+@Repository
+@RequiredArgsConstructor
+public class SecurityControlsRepository {
+
+  private final JdbcClient jdbc;
+
+  public Optional<Account> lockIdentityAccount(UUID accountId) {
+    return jdbc.sql(
+            """
+            SELECT a.investor_id, a.status = 'ACTIVE' AND i.status <> 'SUSPENDED' AS eligible
+            FROM broker.securities_accounts a JOIN broker.investors i ON i.id = a.investor_id
+            WHERE a.id = ? FOR SHARE OF a, i
+            """)
+        .param(accountId)
+        .query((row, index) ->
+            new Account(row.getObject("investor_id", UUID.class), row.getBoolean("eligible")))
+        .optional();
+  }
+
+  public boolean hasValidIdentityVerification(UUID recordId, UUID investorId, Instant now) {
+    return jdbc.sql(
+            """
+            SELECT id FROM broker.investor_verifications
+            WHERE id = ? AND investor_id = ? AND verification_type = 'IDENTITY'
+              AND status = 'VERIFIED' AND verified_at <= ?
+              AND (expires_at IS NULL OR expires_at > ?)
+            FOR SHARE
+            """)
+        .params(recordId, investorId, now.atOffset(ZoneOffset.UTC), now.atOffset(ZoneOffset.UTC))
+        .query(UUID.class)
+        .optional()
+        .isPresent();
+  }
+
+  public Optional<UUID> lockActiveBinding(UUID accountId, long chainId, Instant now) {
+    return jdbc.sql(
+            """
+            SELECT id FROM broker.wallet_bindings
+            WHERE account_id = ? AND chain_id = ? AND status = 'ACTIVE'
+              AND valid_to IS NULL AND valid_from <= ?
+            FOR SHARE
+            """)
+        .params(accountId, chainId, OffsetDateTime.ofInstant(now, ZoneOffset.UTC))
+        .query(UUID.class)
+        .optional();
+  }
+
+  public Optional<UUID> createIdentityRegistration(UUID securityId, UUID bindingId, UUID recordId) {
+    return jdbc.sql(
+            """
+            INSERT INTO broker.identity_registrations (security_id, wallet_binding_id, verification_record_id)
+            VALUES (?, ?, ?) ON CONFLICT (security_id, wallet_binding_id) DO NOTHING RETURNING id
+            """)
+        .params(securityId, bindingId, recordId)
+        .query(UUID.class)
+        .optional();
+  }
+
+  public UUID createHeldOperation(
+      UUID securityId,
+      long chainId,
+      UUID businessId,
+      OperationType type,
+      String workKey,
+      String payloadHash) {
+    UUID operationId =
+        jdbc.sql(
+                """
+                INSERT INTO broker.chain_operations
+                  (security_id, chain_id, business_id, operation_type, phase, work_key, payload_hash, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'ON_HOLD') RETURNING id
+                """)
+            .params(securityId, chainId, businessId, type.name(), type.phase, workKey, payloadHash)
+            .query(UUID.class)
+            .single();
+    jdbc.sql(
+            """
+            INSERT INTO broker.chain_operation_steps (operation_id, step_type, sequence, status)
+            VALUES (?, ?, 0, 'ON_HOLD')
+            """)
+        .params(operationId, type.phase)
+        .update();
+    return operationId;
+  }
+
+  public void createSuspension(
+      UUID actionId, UUID securityId, UUID operationId, long actor, String reason) {
+    jdbc.sql(
+            """
+            INSERT INTO broker.trading_control_actions
+              (id, security_id, operation_id, requested_by, reason, control_type, status)
+            VALUES (?, ?, ?, ?, ?, 'SUSPEND', 'ON_HOLD')
+            """)
+        .params(actionId, securityId, operationId, actor, reason)
+        .update();
+  }
+
+  public Optional<Details> findOperation(UUID securityId, UUID operationId) {
+    return jdbc.sql(
+            """
+            SELECT o.status, o.phase, s.trading_status
+            FROM broker.chain_operations o JOIN broker.securities s ON s.id = o.security_id
+            WHERE o.security_id = ? AND o.id = ?
+              AND o.operation_type IN ('IDENTITY_REGISTRATION', 'TRADING_SUSPENSION')
+            """)
+        .params(securityId, operationId)
+        .query((row, index) ->
+            new Details(operationId, row.getString(1), row.getString(2), row.getString(3)))
+        .optional();
+  }
+
+  public record Account(UUID investorId, boolean eligible) {}
+
+  public enum OperationType {
+    IDENTITY_REGISTRATION("REGISTER"),
+    TRADING_SUSPENSION("PAUSE");
+
+    private final String phase;
+
+    OperationType(String phase) {
+      this.phase = phase;
+    }
+  }
+}

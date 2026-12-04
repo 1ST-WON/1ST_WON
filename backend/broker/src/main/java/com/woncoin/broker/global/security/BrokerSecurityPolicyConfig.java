@@ -56,6 +56,12 @@ public class BrokerSecurityPolicyConfig {
             paths.matcher(HttpMethod.POST, "/api/v1/issuances/{id}/owner-approvals"),
             paths.matcher(HttpMethod.POST, "/api/v1/securities/{id}/chain-registrations"),
             paths.matcher(HttpMethod.GET, "/api/v1/securities/{id}/chain-registration"),
+            paths.matcher(HttpMethod.POST, "/api/v1/securities/{id}/identity-registrations"),
+            paths.matcher(HttpMethod.POST, "/api/v1/securities/{id}/transfer-restrictions"),
+            paths.matcher(HttpMethod.POST, "/api/v1/securities/{id}/trading-suspensions"),
+            paths.matcher(HttpMethod.POST, "/api/v1/securities/{id}/trading-resumptions"),
+            paths.matcher(
+                HttpMethod.GET, "/api/v1/securities/{id}/control-operations/{operationId}"),
             paths.matcher(HttpMethod.POST, "/api/v1/investors/{id}/verifications"),
             paths.matcher(HttpMethod.POST, "/api/v1/accounts/{id}/wallet-bindings"),
             paths.matcher(HttpMethod.POST, "/api/v1/securities/{id}/trading-activations")));

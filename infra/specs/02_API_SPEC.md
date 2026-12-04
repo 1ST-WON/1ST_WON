@@ -945,8 +945,8 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 목적: 투자자 신원 등록
 - 요청: accountId, verificationRecordId
 - 응답: operationId, status
-- 성공 HTTP: 202
-- 처리/요구사항 근거: 팀원1; 검증 근거 및 데모 매핑 필요
+- 성공 HTTP: 202. `status`는 현재 `ON_HOLD`이며 `Location`은 `/api/v1/securities/{id}/control-operations/{operationId}`.
+- 처리/요구사항 근거: 활성 계좌의 투자자에게 속한 유효한 `IDENTITY` 검증 기록과 활성 Sepolia 데모 주소 매핑을 확인한다. 동일 종목·주소 매핑의 별도 등록 시도는 409. 신원 등록과 체인 작업을 함께 저장하며, Identity/Claim 실행 연동 전에는 체인 제출을 보류한다.
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
 
 ### SEC-045 · POST /api/v1/securities/{id}/transfer-restrictions
@@ -955,8 +955,8 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 목적: 동결 또는 해제
 - 요청: accountId, restrictionType, quantity?, reason, expectedVersion
 - 응답: operationId, status
-- 성공 HTTP: 202
-- 처리/요구사항 근거: 팀원1; 실제 ABI 확인 전 쓰기 비활성
+- 성공 HTTP: 실행 활성화 후 202. 현재는 업무 컨트랙트 ABI와 실행 권한이 확인될 때까지 503 COMMON-009를 반환하고 작업 생성과 체인 전송을 하지 않는다.
+- 처리/요구사항 근거: `restrictionType`은 `FREEZE`, `UNFREEZE`, `FREEZE_PARTIAL`, `UNFREEZE_PARTIAL`. 부분 동결·해제는 양의 uint256 좌수 문자열을 요구하며 전체 동결·해제에서는 수량을 생략한다.
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
 
 ### SEC-046 · POST /api/v1/securities/{id}/trading-suspensions
@@ -965,8 +965,8 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 목적: 거래 정지
 - 요청: reason, expectedVersion
 - 응답: operationId, status
-- 성공 HTTP: 202
-- 처리/요구사항 근거: 팀원1; 신규 주문 즉시 차단; 온체인 함수 권한 확인
+- 성공 HTTP: 202. `status`는 현재 `ON_HOLD`이며 `Location`은 `/api/v1/securities/{id}/control-operations/{operationId}`.
+- 처리/요구사항 근거: `ISSUED`이고 거래 상태가 `OPEN`인 종목의 버전을 확인한다. 거래 상태를 `SUSPENDED`로 변경하고 정지 작업을 같은 트랜잭션에서 저장한다. 신규 주문은 즉시 차단하며 온체인 정지는 업무 컨트랙트 ABI와 실행 권한이 확인될 때까지 보류한다. 온체인 제출 전에는 종목 상태와 실행 권한을 다시 확인한다.
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
 
 ### SEC-047 · POST /api/v1/securities/{id}/trading-resumptions
@@ -975,9 +975,13 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 목적: 거래 재개
 - 요청: reason, expectedVersion
 - 응답: operationId, status
-- 성공 HTTP: 202
-- 처리/요구사항 근거: 팀원1; 종료 중 불가; 온체인 확인 후 개시
+- 성공 HTTP: 실행 활성화 후 202. 현재는 업무 컨트랙트 ABI와 실행 권한이 확인될 때까지 503 COMMON-009를 반환하며, 재개 작업을 저장하지 않고 신규 주문 차단을 유지한다.
+- 처리/요구사항 근거: `ISSUED`이고 거래 상태가 `SUSPENDED`인 종목만 재개 대상이다. 종료 중이거나 버전이 일치하지 않으면 409. 실행 활성화 후에는 온체인 성공 확인 뒤 신규 주문을 허용한다.
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+SEC-044~047은 `Idempotency-Key`가 필수다. SEC-045~047의 `reason`은 공백이 아닌 최대 500자다.
+
+SEC-044·046의 `Location`은 활성 Broker 직원용 `GET /api/v1/securities/{id}/control-operations/{operationId}`를 가리킨다. 응답은 `operationId`, 작업 `status`, `phase`, 현재 종목 `tradingStatus`를 포함한다.
 
 ### SEC-048 · POST /api/v1/investors/{id}/verifications
 
