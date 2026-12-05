@@ -1,5 +1,6 @@
 package com.woncoin.issuer.global.client;
 
+import com.woncoin.common.logging.RequestIdPropagator;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.util.Set;
@@ -28,6 +29,10 @@ final class BrokerRestClients {
                 .followRedirects(HttpClient.Redirect.NEVER)
                 .build());
     factory.setReadTimeout(properties.readTimeout());
-    return RestClient.builder().baseUrl(properties.apiUrl()).requestFactory(factory).build();
+    return RestClient.builder()
+        .baseUrl(properties.apiUrl())
+        .requestFactory(factory)
+        .requestInterceptor(RequestIdPropagator.INSTANCE)
+        .build();
   }
 }

@@ -237,4 +237,42 @@ class DocumentUploaderTest {
     // then
     assertThat(thrown).isSameAs(failure);
   }
+
+  @Test
+  void 행_확인과_삭제가_실패해도_로그에는_예외_타입만_남고_원문_메시지는_남지_않는다(CapturedOutput output) {
+    // given
+    RuntimeException failure = new IllegalStateException("rolled back");
+    willThrow(
+            new BusinessException(
+                CommonErrorCode.INTERNAL_ERROR, new IllegalStateException("RAW-SDK-MARKER")))
+        .given(storage)
+        .delete(anyString());
+
+    // when
+    catchThrowable(() ->
+        uploader.upload(
+            "company-documents",
+            file,
+            object -> {
+              throw failure;
+            },
+            NOT_REFERENCED));
+    catchThrowable(() ->
+        uploader.upload(
+            "company-documents",
+            file,
+            object -> {
+              throw failure;
+            },
+            key -> {
+              throw new IllegalStateException("RAW-SQL-MARKER");
+            }));
+
+    // then
+    assertThat(output)
+        .contains("cause=BusinessException(COMMON-999) <- IllegalStateException")
+        .contains("cause=IllegalStateException")
+        .doesNotContain("RAW-SDK-MARKER")
+        .doesNotContain("RAW-SQL-MARKER");
+  }
 }

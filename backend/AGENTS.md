@@ -66,6 +66,12 @@
 - 전달기를 처음 켤 때는 그 전에 등록되어 COMPANY_REGISTRATION_REQUESTED가 없는 PENDING 기업에 편지를 보완하는 일회성 절차(02 우편함 절의 SQL, 기업 ID 기준 중복 없음)를 먼저 실행한다.
 - 테스트에서 ShedLock 테이블은 비우지 않는다(ShedLock이 잠금 행이 있다고 기억해 UPDATE만 한다).
 
+## 로그 (상세는 infra/OPERATIONS.md)
+- 공통 필드 이름은 requestId, eventId, operationId, attemptId, txHash, nonce, securityId. common의 LogFields 상수로 MDC에 넣는다.
+- 요청 ID는 common의 RequestIdFilter가 넣고, 다른 서비스를 부르는 RestClient에는 RequestIdPropagator를 건다.
+- 배치는 처리할 건이 있을 때만 시작·종료(결과별 건수, durationMs)를 남기고, 건별 실패는 사유 코드와 시도 횟수, FAILED·UNKNOWN 전환과 대사 불일치는 반드시 남긴다.
+- 토큰, 비밀번호, 개인키, 서명된 원본 거래, 페이로드 원문, 개인정보, 투자자 지갑 주소는 로그에 남기지 않는다.
+
 ## 이벤트 수신
 - polling. 마지막 처리 블록 번호를 DB에 저장하고 이어서 읽는다.
 - (txHash, logIndex) UNIQUE. 백그라운드 작업은 ShedLock으로 한 곳에서만.

@@ -44,7 +44,7 @@ class GlobalExceptionHandlerTest {
   @Autowired private TestErrorController testErrorController;
 
   @Test
-  void 처리기가_없는_실행_예외는_500_COMMON_999이고_응답에는_예외_내용이_없고_로그에는_남는다(CapturedOutput output)
+  void 처리기가_없는_실행_예외는_500_COMMON_999이고_응답과_로그에_예외_원문이_없고_로그에는_타입과_위치가_남는다(CapturedOutput output)
       throws Exception {
     // given
     String url = BASE_URL + "/unexpected";
@@ -62,7 +62,8 @@ class GlobalExceptionHandlerTest {
         .andExpect(content().string(not(containsString("IllegalState"))))
         .andExpect(content().string(not(containsString("trace"))));
     assertThat(output)
-        .contains("IllegalStateException", "SELECT password_hash FROM mts.users", url);
+        .contains("IllegalStateException", "at " + TestErrorController.class.getName(), url)
+        .doesNotContain("SELECT password_hash FROM mts.users");
   }
 
   @Test
