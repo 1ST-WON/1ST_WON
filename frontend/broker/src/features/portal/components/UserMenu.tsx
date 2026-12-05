@@ -2,17 +2,23 @@ import { usePathname } from "@/shared/lib/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ChevronDownIcon, LogOutIcon, UserCircleIcon } from "@/shared/ui/icons";
 import { currentUser } from "../data";
+import { signOutBroker } from "@/shared/api/browser-auth";
 
 export function UserMenu() {
   const pathname = usePathname();
   // 메뉴를 연 경로를 기억한다. 페이지가 바뀌면(로그인 직후 포함) 저장된 경로와 달라져 자동으로 닫힌 상태가 된다.
   const [openedAt, setOpenedAt] = useState<string | null>(null);
   const open = openedAt === pathname;
+  const [logoutError, setLogoutError] = useState(false);
   const wrapperRef = useRef<HTMLDivElement>(null);
 
   async function handleLogout() {
-    await fetch("/api/auth/logout", { method: "POST" });
-    window.location.replace("/");
+    try {
+      await signOutBroker();
+      window.location.replace("/");
+    } catch {
+      setLogoutError(true);
+    }
   }
 
   useEffect(() => {
@@ -55,6 +61,7 @@ export function UserMenu() {
             <p className="mt-0.5 text-small text-muted">{currentUser.role}</p>
           </div>
           <div className="my-1 h-px bg-line" />
+          {logoutError && <p role="alert">로그아웃을 다시 시도해 주세요.</p>}
           <button
             type="button"
             onClick={handleLogout}

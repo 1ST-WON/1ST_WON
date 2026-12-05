@@ -17,7 +17,10 @@ import {
 import LoginPage from "./app/login/page";
 import WelcomePage from "./app/welcome/page";
 import PortalLayout from "./app/(portal)/layout";
-import { useSessionRevision } from "./shared/api/portal";
+import {
+  restoreBrokerAccess,
+  subscribeToBrokerAccess,
+} from "./shared/api/browser-auth";
 import { MissingRecordContent } from "./shared/ui/asyncView";
 import OfferingNotFound from "./app/(portal)/offerings/[id]/not-found";
 import ProductNotFound from "./app/(portal)/products/[id]/not-found";
@@ -268,25 +271,26 @@ function LegacyLink({ target, suffix }: { target: string; suffix: string }) {
 
 export default function App() {
   const { pathname, search, hash, state } = useLocation();
-  const revision = useSessionRevision();
   const [signedIn, setSignedIn] = useState<boolean>();
   const [sessionError, setSessionError] = useState(false);
 
   useEffect(() => {
-    const controller = new AbortController();
-    fetch("/api/portal/session", { signal: controller.signal })
-      .then(async (response) => {
-        if (!response.ok) throw new Error("Session request failed");
-        const data: { authenticated: boolean } = await response.json();
-        if (controller.signal.aborted) return;
+    let disposed = false;
+    const unsubscribe = subscribeToBrokerAccess(setSignedIn);
+    restoreBrokerAccess()
+      .then((authenticated) => {
+        if (disposed) return;
         setSessionError(false);
-        setSignedIn(data.authenticated);
+        setSignedIn(authenticated);
       })
       .catch(() => {
-        if (!controller.signal.aborted) setSessionError(true);
+        if (!disposed) setSessionError(true);
       });
-    return () => controller.abort();
-  }, [revision]);
+    return () => {
+      disposed = true;
+      unsubscribe();
+    };
+  }, []);
 
   useEffect(() => {
     if (!hash) {

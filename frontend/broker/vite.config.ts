@@ -6,7 +6,7 @@ import tailwindcss from "@tailwindcss/vite";
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
   const proxy = {
-    "/api": `http://127.0.0.1:${env.PORTAL_API_PORT || "3102"}`,
+    "/api": env.BROKER_API_PROXY_URL || "http://127.0.0.1:8082",
   };
   return {
     plugins: [react(), tailwindcss()],
