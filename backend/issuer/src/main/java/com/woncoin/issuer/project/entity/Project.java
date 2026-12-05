@@ -126,6 +126,17 @@ public class Project {
     this.issuanceApplicationId = applicationId;
   }
 
+  // 지금 신청에 대한 결과만 반영한다. 반려면 신청 ID를 비워 새 신청 ID로 다시 신청할 수 있게 한다.
+  public boolean decideIssuance(UUID applicationId, boolean rejected) {
+    if (!applicationId.equals(issuanceApplicationId)) {
+      return false;
+    }
+    if (rejected) {
+      this.issuanceApplicationId = null;
+    }
+    return true;
+  }
+
   public boolean hasIssuedSecurity() {
     return securityId != null;
   }

@@ -17,6 +17,7 @@ public final class IssuerEventTypes {
   public static final String PROJECT_REVIEW_STATUS_CHANGED = "PROJECT_REVIEW_STATUS_CHANGED";
   public static final String PROJECT_OFFERING_LINKED = "PROJECT_OFFERING_LINKED";
   public static final String PROJECT_SECURITY_ISSUED = "PROJECT_SECURITY_ISSUED";
+  public static final String ISSUANCE_APPLICATION_DECIDED = "ISSUANCE_APPLICATION_DECIDED";
 
   public static final Set<String> TO_BROKER =
       Set.of(

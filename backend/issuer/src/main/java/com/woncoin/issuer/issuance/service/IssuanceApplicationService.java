@@ -12,10 +12,12 @@ import com.woncoin.issuer.project.entity.Project;
 import com.woncoin.issuer.project.repository.ProjectRepository;
 import com.woncoin.issuer.project.service.ProjectMembershipService;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 // 발행 신청 ID는 Issuer가 만들고 사업에 남긴다. Broker 쪽 신청 행은 편지를 받은 Broker가 같은 ID로 만든다(ADR-93).
@@ -43,6 +45,16 @@ public class IssuanceApplicationService {
         HttpStatus.CREATED,
         IssuanceApplicationResponse.class,
         () -> submit(projectId, companyId, request));
+  }
+
+  @Transactional(propagation = Propagation.MANDATORY)
+  public boolean applyDecision(UUID projectId, UUID applicationId, boolean rejected) {
+    Optional<Project> found = projectRepository.findByIdForUpdate(projectId);
+    if (found.isEmpty() || !found.get().decideIssuance(applicationId, rejected)) {
+      return false;
+    }
+    projectRepository.flush();
+    return true;
   }
 
   private IssuanceApplicationResponse submit(

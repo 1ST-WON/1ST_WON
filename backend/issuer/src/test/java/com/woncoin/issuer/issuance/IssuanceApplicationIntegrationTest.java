@@ -2,7 +2,9 @@ package com.woncoin.issuer.issuance;
 
 import static com.woncoin.common.exception.ProblemExpectations.expectProblem;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
@@ -12,11 +14,14 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.ResultActions;
 
-// 발행 신청(CEO-009). Broker를 부르지 않고 Issuer DB만 보고 편지를 남긴다.
+// 발행 신청(CEO-009)과 Broker의 신청 결과 받기(ISSUANCE_APPLICATION_DECIDED). Broker를 부르지 않고 Issuer DB만 본다.
 class IssuanceApplicationIntegrationTest extends IssuerApiTestSupport {
 
   private static final String MAX_UINT256 =
@@ -268,6 +273,132 @@ class IssuanceApplicationIntegrationTest extends IssuerApiTestSupport {
     assertThat(count("issuer.idempotency_records")).isZero();
   }
 
+  @Test
+  void 반려_결과를_받은_뒤_새_키로_다시_신청하면_201이고_새_신청_ID로_편지가_두_통이다() throws Exception {
+    // given
+    long me = createUser("ceo01", "ACTIVE");
+    UUID review = UUID.randomUUID();
+    UUID project = createProject(createCompany(me), "APPROVED", review);
+    UUID first = applicationOf(apply(me, project, "key-1", request(review, "100", "10000")));
+    receiveDecision(UUID.randomUUID(), project, first, "REJECTED", "\"서류 보완\"")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.outcome").value("APPLIED"));
+
+    // when
+    ResultActions result = apply(me, project, "key-2", request(review, "100", "10000"));
+
+    // then
+    result.andExpect(status().isCreated());
+    UUID second = applicationOf(result);
+    assertThat(second).isNotEqualTo(first);
+    assertThat(projectRow(project)).containsEntry("issuance_application_id", second);
+    assertThat(outboxes())
+        .extracting(
+            outbox -> JsonPath.<String>read((String) outbox.get("payload"), "$.applicationId"))
+        .containsExactly(first.toString(), second.toString());
+  }
+
+  @Test
+  void 같은_eventId의_신청_결과가_두_번_오면_두_번째는_DUPLICATE다() throws Exception {
+    // given
+    long me = createUser("ceo01", "ACTIVE");
+    UUID review = UUID.randomUUID();
+    UUID project = createProject(createCompany(me), "APPROVED", review);
+    UUID application = applicationOf(apply(me, project, "key-1", request(review, "100", "10000")));
+    UUID eventId = UUID.randomUUID();
+    receiveDecision(eventId, project, application, "REJECTED", "\"서류 보완\"")
+        .andExpect(status().isOk());
+
+    // when
+    ResultActions result = receiveDecision(eventId, project, application, "REJECTED", "\"서류 보완\"");
+
+    // then
+    result
+        .andExpect(status().isOk())
+        .andExpect(
+            content()
+                .json(
+                    "{\"eventId\":\"" + eventId + "\",\"outcome\":\"DUPLICATE\"}",
+                    JsonCompareMode.STRICT));
+    assertThat(projectRow(project)).containsEntry("issuance_application_id", null);
+    assertThat(count("issuer.integration_inboxes")).isEqualTo(1);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"APPROVED", "REJECTED"})
+  void 지금_신청이_아닌_applicationId의_결과는_IGNORED이고_지금_신청을_유지한다(String decision) throws Exception {
+    // given
+    long me = createUser("ceo01", "ACTIVE");
+    UUID review = UUID.randomUUID();
+    UUID project = createProject(createCompany(me), "APPROVED", review);
+    UUID current = applicationOf(apply(me, project, "key-1", request(review, "100", "10000")));
+
+    // when
+    ResultActions result =
+        receiveDecision(UUID.randomUUID(), project, UUID.randomUUID(), decision, "\"낡은 결과\"");
+
+    // then
+    result.andExpect(status().isOk()).andExpect(jsonPath("$.outcome").value("IGNORED"));
+    assertThat(projectRow(project)).containsEntry("issuance_application_id", current);
+    assertThat(count("issuer.integration_inboxes")).isEqualTo(1);
+  }
+
+  @Test
+  void 없는_사업의_신청_결과는_IGNORED이고_inbox에만_남는다() throws Exception {
+    // given
+    UUID project = UUID.randomUUID();
+
+    // when
+    ResultActions result =
+        receiveDecision(UUID.randomUUID(), project, UUID.randomUUID(), "REJECTED", "\"사유\"");
+
+    // then
+    result.andExpect(status().isOk()).andExpect(jsonPath("$.outcome").value("IGNORED"));
+    assertThat(count("issuer.integration_inboxes")).isEqualTo(1);
+  }
+
+  @Test
+  void 승인_결과를_받으면_APPLIED이고_신청_ID를_유지해_다시_신청하면_422다() throws Exception {
+    // given
+    long me = createUser("ceo01", "ACTIVE");
+    UUID review = UUID.randomUUID();
+    UUID project = createProject(createCompany(me), "APPROVED", review);
+    UUID application = applicationOf(apply(me, project, "key-1", request(review, "100", "10000")));
+    receiveDecision(UUID.randomUUID(), project, application, "APPROVED", null)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.outcome").value("APPLIED"));
+
+    // when
+    ResultActions result = apply(me, project, "key-2", request(review, "100", "10000"));
+
+    // then
+    expectProblem(result, 422, "COMMON-007");
+    assertThat(projectRow(project)).containsEntry("issuance_application_id", application);
+    assertThat(count("issuer.integration_outboxes")).isEqualTo(1);
+  }
+
+  @ParameterizedTest
+  @CsvSource(
+      delimiter = '|',
+      value = {"REJECTED|", "REJECTED|\"\"", "REJECTED|\"  \"", "HOLD|\"사유\"", "|\"사유\""})
+  void 반려_사유가_없거나_decision이_틀리면_400_COMMON_001이고_inbox에_남지_않는다(String decision, String reason)
+      throws Exception {
+    // given
+    long me = createUser("ceo01", "ACTIVE");
+    UUID review = UUID.randomUUID();
+    UUID project = createProject(createCompany(me), "APPROVED", review);
+    UUID application = applicationOf(apply(me, project, "key-1", request(review, "100", "10000")));
+
+    // when
+    ResultActions result =
+        receiveDecision(UUID.randomUUID(), project, application, decision, reason);
+
+    // then
+    expectProblem(result, 400, "COMMON-001");
+    assertThat(count("issuer.integration_inboxes")).isZero();
+    assertThat(projectRow(project)).containsEntry("issuance_application_id", application);
+  }
+
   private ResultActions apply(long userId, UUID project, String key, String requestBody)
       throws Exception {
     return postJson(
@@ -282,5 +413,37 @@ class IssuanceApplicationIntegrationTest extends IssuerApiTestSupport {
         + "\",\"desiredUnitPrice\":\""
         + unitPrice
         + "\"}";
+  }
+
+  private static UUID applicationOf(ResultActions result) throws Exception {
+    return UUID.fromString(JsonPath.read(body(result), "$.applicationId"));
+  }
+
+  // decision·reason은 JSON 값 그대로 넣는다. null이면 필드를 뺀다.
+  private ResultActions receiveDecision(
+      UUID eventId, UUID project, UUID application, String decision, String reason)
+      throws Exception {
+    String payload =
+        "{\"applicationId\":\""
+            + application
+            + "\",\"projectId\":\""
+            + project
+            + "\""
+            + (decision == null ? "" : ",\"decision\":\"" + decision + "\"")
+            + (reason == null ? "" : ",\"reason\":" + reason)
+            + ",\"decidedAt\":\"2026-12-05T00:00:00Z\"}";
+    String event =
+        "{\"eventId\":\""
+            + eventId
+            + "\",\"eventType\":\"ISSUANCE_APPLICATION_DECIDED\",\"aggregateId\":\""
+            + project
+            + "\",\"occurredAt\":\"2026-12-05T00:00:00Z\",\"payload\":"
+            + payload
+            + "}";
+    return mockMvc.perform(
+        post("/api/v1/internal/broker/events")
+            .header(HttpHeaders.AUTHORIZATION, "Bearer " + BROKER_EVENT_TOKEN)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(event));
   }
 }

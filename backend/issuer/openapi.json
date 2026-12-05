@@ -5322,7 +5322,7 @@
         ],
         "x-api-id": "INTERNAL-BROKER-EVENTS",
         "x-priority": "P2",
-        "description": "Broker 전달기만 부른다(ADR-93). 사용자 JWT로는 부를 수 없다\n검증·처리: 봉투·payload 형식과 eventType 확인 → issuer.integration_inboxes에 (broker, eventId) INSERT ON CONFLICT DO NOTHING(0행이면 DUPLICATE) → 반영. 한 트랜잭션이다\n반영: COMPANY_REGISTRATION_DECIDED는 기업이 PENDING이고 requestedAt이 status_changed_at과 같을 때만, PROJECT_REVIEW_STATUS_CHANGED는 reviewId가 current_review_id이고 sequence가 current_review_sequence보다 크며 상태 전이가 허용될 때만 바꾼다. 아니면 IGNORED\n참조 테이블: issuer.integration_inboxes; issuer.companies; issuer.projects\n받는 종류: COMPANY_REGISTRATION_DECIDED, PROJECT_REVIEW_STATUS_CHANGED, PROJECT_OFFERING_LINKED{projectId, offeringId, linkedAt}, PROJECT_SECURITY_ISSUED{projectId, securityId, issuedAt}. 연결 통보는 사업 행을 잠그고 비어 있으면 저장(APPLIED), 같은 값이면 APPLIED, 다른 값이 있으면 IGNORED(inbox 기록), 없는 사업이면 IGNORED. 두 통보는 순서와 무관하게 각 값을 독립 저장한다",
+        "description": "Broker 전달기만 부른다(ADR-93). 사용자 JWT로는 부를 수 없다\n검증·처리: 봉투·payload 형식과 eventType 확인 → issuer.integration_inboxes에 (broker, eventId) INSERT ON CONFLICT DO NOTHING(0행이면 DUPLICATE) → 반영. 한 트랜잭션이다\n반영: COMPANY_REGISTRATION_DECIDED는 기업이 PENDING이고 requestedAt이 status_changed_at과 같을 때만, PROJECT_REVIEW_STATUS_CHANGED는 reviewId가 current_review_id이고 sequence가 current_review_sequence보다 크며 상태 전이가 허용될 때만, ISSUANCE_APPLICATION_DECIDED는 applicationId가 issuance_application_id와 같을 때만 바꾼다. 아니면 IGNORED\n참조 테이블: issuer.integration_inboxes; issuer.companies; issuer.projects\n받는 종류: COMPANY_REGISTRATION_DECIDED, PROJECT_REVIEW_STATUS_CHANGED, PROJECT_OFFERING_LINKED{projectId, offeringId, linkedAt}, PROJECT_SECURITY_ISSUED{projectId, securityId, issuedAt}. 연결 통보는 사업 행을 잠그고 비어 있으면 저장(APPLIED), 같은 값이면 APPLIED, 다른 값이 있으면 IGNORED(inbox 기록), 없는 사업이면 IGNORED. 두 통보는 순서와 무관하게 각 값을 독립 저장한다. ISSUANCE_APPLICATION_DECIDED{applicationId, projectId, decision(APPROVED·REJECTED), reason(REJECTED면 필수), decidedAt}는 사업 행을 잠그고 지금 신청 ID일 때만 반영한다. REJECTED면 issuance_application_id를 NULL로 바꿔 CEO-009 재신청(새 applicationId)을 열고, APPROVED면 바꿀 값 없이 APPLIED다. 다른 신청 ID·없는 사업은 IGNORED",
         "requestBody": {
           "required": true,
           "content": {
@@ -5345,7 +5345,7 @@
             }
           },
           "400": {
-            "description": "COMMON-001 봉투·payload 형식 오류, aggregateId 불일치, 모르는 eventType, 반려인데 reason 없음, sequence 없음·양의 정수 아님. inbox에 남지 않는다",
+            "description": "COMMON-001 봉투·payload 형식 오류, aggregateId 불일치, 모르는 eventType, 반려인데 reason 없음, decision 값 오류, sequence 없음·양의 정수 아님. inbox에 남지 않는다",
             "content": {
               "application/problem+json": {
                 "schema": {
