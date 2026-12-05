@@ -1,10 +1,6 @@
 import Link from "@/shared/ui/Link";
 import { RefreshIcon, SearchIcon } from "@/shared/ui/icons";
-import {
-  REQUEST_STATUSES,
-  REQUEST_STATUS_LABELS,
-  type RequestQuery,
-} from "../types";
+import { REQUEST_TABS, REQUEST_TAB_LABELS, type RequestQuery } from "../types";
 
 const fieldClass =
   "h-11 rounded-lg border border-line bg-white px-3 text-small font-normal outline-none transition focus:border-accent focus:shadow-[0_0_0_3px_rgb(36_130_197/0.12)]";
@@ -51,9 +47,9 @@ export function RequestFilters({ query }: { query: RequestQuery }) {
           className={`${fieldClass} w-[150px]`}
         >
           <option value="">전체</option>
-          {REQUEST_STATUSES.map((status) => (
-            <option key={status} value={status}>
-              {REQUEST_STATUS_LABELS[status]}
+          {REQUEST_TABS.map((tab) => (
+            <option key={tab} value={tab}>
+              {REQUEST_TAB_LABELS[tab]}
             </option>
           ))}
         </select>

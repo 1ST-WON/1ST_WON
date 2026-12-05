@@ -62,7 +62,7 @@ async function buildView(row: IssueRow): Promise<IssueView> {
   const status = issuance.status;
   const ledger = ledgerOf(issuance);
   const recon = reconcile(issuance);
-  const issued = status === "ISSUED" || status === "CONFIRMED";
+  const issued = status === "ISSUED";
   const manifest = manifestOf(issuance);
   const approvalState = issuance.ownerApproval
     ? "VERIFIED"
@@ -201,21 +201,6 @@ async function buildView(row: IssueRow): Promise<IssueView> {
         label: "⑤ 발행 대사 (온체인 ↔ 고객계좌부)",
         value: issued ? (recon.matched ? "완료 (일치)" : "불일치") : "대기",
         tone: issued ? "done" : "todo",
-      },
-      {
-        label: "⑥ 발행 확정",
-        value:
-          status === "CONFIRMED"
-            ? "완료"
-            : status === "ISSUED"
-              ? "가능"
-              : "불가",
-        tone:
-          status === "CONFIRMED"
-            ? "done"
-            : status === "ISSUED"
-              ? "doing"
-              : "todo",
       },
     ],
     ledger: {

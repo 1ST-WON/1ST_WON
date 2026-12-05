@@ -203,6 +203,20 @@ function createSeedContracts(): Contract[] {
       ],
       consent: { at: "2026-11-26T01:30:00Z", version: 1 },
     },
+    {
+      seq: 47,
+      requestSeq: 15,
+      status: "CONCLUDED",
+      draftedAt: "2026-11-29T04:00:00Z",
+      companySharePercent: 60,
+      version: 1,
+      extra: [
+        ["2026-11-29T06:00:00Z", "기업 검토 요청"],
+        ["2026-11-30T01:30:00Z", "발행인 동의", "계약서 v1", "__CEO__"],
+        ["2026-11-30T03:00:00Z", "계약 체결 완료"],
+      ],
+      consent: { at: "2026-11-30T01:30:00Z", version: 1 },
+    },
   ];
   return seeds
     .map(buildContract)

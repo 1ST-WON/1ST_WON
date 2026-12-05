@@ -26,7 +26,7 @@ export interface Payout {
   productNo: string;
   status: PayStatus;
   /** 발행이 확정된 일시. 지급 가능 시점의 기준 */
-  issuanceConfirmedAt: string;
+  issuanceIssuedAt: string;
   /** 최종 발행 좌수 */
   units: string;
   planDate?: string;

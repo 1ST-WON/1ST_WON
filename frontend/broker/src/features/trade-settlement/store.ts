@@ -901,6 +901,7 @@ function seed() {
     );
   }
   run("TRD-2026-0004", "SETTLED");
+  run("TRD-2026-0006", "SETTLED");
   // TRD-2026-0005는 결제 대기로 둔다.
   const code = [...trades.values()][0]?.listingCode;
   if (code) {

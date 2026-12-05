@@ -6,7 +6,6 @@ const tones: Record<IssueStatus, StatusTone> = {
   WAITING_APPROVAL: "caution",
   ISSUING: "progress",
   ISSUED: "done",
-  CONFIRMED: "done",
   FAILED: "fail",
   ON_HOLD: "caution",
 };

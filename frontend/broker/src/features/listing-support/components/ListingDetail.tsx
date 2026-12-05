@@ -32,7 +32,7 @@ async function buildView(row: ListingRow): Promise<ListingView> {
         ? "거래 제한 (신규 주문 불가)"
         : status === "CLOSED"
           ? "거래 종료 (신규 주문 불가)"
-          : "발행 확정 전 (신규 주문 불가)";
+          : "발행 완료 전 (신규 주문 불가)";
 
   return {
     code: listing.code,
@@ -71,7 +71,7 @@ async function buildView(row: ListingRow): Promise<ListingView> {
           await read<
             typeof import("@/features/token-issuance/store").issuanceOf
           >("features/token-issuance/store/issuanceOf", listing.applicationId)
-        )?.status === "CONFIRMED",
+        )?.status === "ISSUED",
       restrict: status === "TRADABLE",
       resume: status === "RESTRICTED",
     },

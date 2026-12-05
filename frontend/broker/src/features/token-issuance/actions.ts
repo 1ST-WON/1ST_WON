@@ -13,6 +13,3 @@ export const finalizeIssuanceAction = mutate<
 export const simulateIssuanceFailureAction = mutate<
   typeof operations.simulateIssuanceFailureAction
 >("features/token-issuance/actions/simulateIssuanceFailureAction");
-export const confirmIssuanceAction = mutate<
-  typeof operations.confirmIssuanceAction
->("features/token-issuance/actions/confirmIssuanceAction");

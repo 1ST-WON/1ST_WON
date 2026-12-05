@@ -553,14 +553,22 @@ export function PublishDetailClient({
             aria-modal="true"
             aria-label="MTS 미리보기"
             onClick={(event) => event.stopPropagation()}
-            className="max-h-[92vh] w-full max-w-[420px] overflow-y-auto rounded-2xl bg-white px-6 py-6 shadow-lift"
+            className="max-h-[85vh] w-full max-w-[370px] overflow-y-auto rounded-[1.5rem] bg-white px-4 py-4 shadow-lift"
           >
-            <div className="mb-4 flex items-center justify-between">
+            <div className="mb-4 grid grid-cols-[1fr_auto_1fr] items-center">
+              <button
+                type="button"
+                onClick={() => setMode(null)}
+                aria-label="뒤로"
+                className="justify-self-start text-title"
+              >
+                ‹
+              </button>
               <h2 className="text-title font-bold">MTS 미리보기</h2>
               <button
                 type="button"
                 onClick={() => setMode(null)}
-                className="text-small text-muted underline"
+                className="justify-self-end text-small text-muted"
               >
                 닫기
               </button>

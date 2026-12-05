@@ -5,7 +5,11 @@ import {
   useTransition,
   type ReactNode,
 } from "react";
-import { confirmReviewAction, rejectAction } from "../actions";
+import {
+  confirmReviewAction,
+  rejectAction,
+  requestSupplementAction,
+} from "../actions";
 import type { DetailTab } from "../query";
 import type { ActionResult } from "../types";
 
@@ -15,6 +19,7 @@ interface ReviewDetailShellProps {
   subtitle: ReactNode;
   initialTab: DetailTab;
   docCount: number;
+  canSupplement: boolean;
   canReject: boolean;
   canConfirm: boolean;
   confirmDisabledReason: string;
@@ -26,7 +31,7 @@ interface ReviewDetailShellProps {
   panels: Record<DetailTab, ReactNode>;
 }
 
-type Mode = "reject" | "confirm";
+type Mode = "supplement" | "reject" | "confirm";
 
 const REASON_MAX = 500;
 
@@ -36,6 +41,7 @@ export function ReviewDetailShell({
   subtitle,
   initialTab,
   docCount,
+  canSupplement,
   canReject,
   canConfirm,
   confirmDisabledReason,
@@ -77,14 +83,18 @@ export function ReviewDetailShell({
     setError(null);
     startTransition(async () => {
       const result: ActionResult =
-        mode === "reject"
-          ? await rejectAction(applicationId, reason)
-          : await confirmReviewAction(applicationId, approvedAmount, reason);
+        mode === "supplement"
+          ? await requestSupplementAction(applicationId, reason)
+          : mode === "reject"
+            ? await rejectAction(applicationId, reason)
+            : await confirmReviewAction(applicationId, approvedAmount, reason);
       if (result.ok) {
         setDone(
-          mode === "reject"
-            ? "반려 처리했습니다. 기업 웹에 결과가 반영됩니다."
-            : "심사를 확정했습니다. 상품 설정에서 조회할 수 있습니다.",
+          mode === "supplement"
+            ? "보완을 요청했습니다. 기업이 보완 자료를 제출하면 다시 심사 대기로 돌아옵니다."
+            : mode === "reject"
+              ? "반려 처리했습니다. 기업 웹에 결과가 반영됩니다."
+              : "승인했습니다. 상품 설정에서 조회할 수 있습니다.",
         );
         setMode(null);
       } else {
@@ -119,6 +129,14 @@ export function ReviewDetailShell({
         <div className="flex items-center gap-2">
           <button
             type="button"
+            disabled={!canSupplement}
+            onClick={() => open("supplement")}
+            className={`${buttonBase} border border-line bg-white text-foreground/85 hover:border-accent hover:text-accent`}
+          >
+            보완 요청
+          </button>
+          <button
+            type="button"
             disabled={!canReject}
             title={canReject ? undefined : rejectDisabledReason}
             onClick={() => open("reject")}
@@ -133,7 +151,7 @@ export function ReviewDetailShell({
             onClick={() => open("confirm")}
             className={`${buttonBase} bg-accent text-white shadow-[0_4px_12px_rgb(36_130_197/0.25)] hover:brightness-95`}
           >
-            심사 확정
+            승인
           </button>
         </div>
       </header>
@@ -203,18 +221,20 @@ export function ReviewDetailShell({
             className="w-full max-w-[460px] rounded-2xl bg-white px-6 py-6 shadow-lift"
           >
             <h2 id="review-dialog-title" className="text-title font-bold">
-              {mode === "reject"
-                ? "사업 심사를 반려할까요?"
-                : "사업 심사를 확정할까요?"}
+              {mode === "supplement"
+                ? "보완을 요청할까요?"
+                : mode === "reject"
+                  ? "사업 심사를 반려할까요?"
+                  : "사업 심사를 승인할까요?"}
             </h2>
             <p className="mt-1 text-small text-muted">{title}</p>
 
             {mode === "confirm" ? (
               <div className="mt-4 flex flex-col gap-4">
                 <p className="rounded-xl bg-brand-soft px-4 py-3 text-small">
-                  확정하면 승인 처리되어 발행 신청 단계로 넘어가며 되돌릴 수
-                  없습니다. 서류 확인, 요건 체크리스트, IP 가치평가 승인이 모두
-                  끝나 있어야 합니다.
+                  승인하면 발행 신청 단계로 넘어가며 되돌릴 수 없습니다. 서류
+                  확인, 요건 체크리스트, IP 가치평가 승인이 모두 끝나 있어야
+                  합니다.
                 </p>
                 <div className="flex flex-col gap-1.5">
                   <label
@@ -270,7 +290,8 @@ export function ReviewDetailShell({
                   htmlFor="review-reject-reason"
                   className="text-small font-bold"
                 >
-                  반려 사유 (필수)
+                  {mode === "supplement" ? "보완 요청 사유" : "반려 사유"}{" "}
+                  (필수)
                 </label>
                 <textarea
                   id="review-reject-reason"
@@ -279,7 +300,11 @@ export function ReviewDetailShell({
                   maxLength={REASON_MAX}
                   onChange={(event) => setReason(event.target.value)}
                   rows={4}
-                  placeholder="기업에 전달될 반려 사유를 입력하세요."
+                  placeholder={
+                    mode === "supplement"
+                      ? "기업에 전달될 보완 요청 내용을 입력하세요."
+                      : "기업에 전달될 반려 사유를 입력하세요."
+                  }
                   className="resize-none rounded-xl border border-line bg-[#f4f7fb] px-4 py-3 text-body outline-none transition focus:border-accent focus:bg-white focus:shadow-[0_0_0_3px_rgb(36_130_197/0.12)]"
                 />
                 <p className="text-right text-caption tabular-nums text-muted">
@@ -317,9 +342,11 @@ export function ReviewDetailShell({
               >
                 {pending
                   ? "처리 중…"
-                  : mode === "reject"
-                    ? "반려 확정"
-                    : "심사 확정"}
+                  : mode === "supplement"
+                    ? "보완 요청"
+                    : mode === "reject"
+                      ? "반려 확정"
+                      : "승인"}
               </button>
             </div>
           </div>

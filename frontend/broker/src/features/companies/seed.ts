@@ -128,7 +128,8 @@ export function createSeedCompanies(): CompanyRegistration[] {
     build({
       seq: 158,
       appliedAt: "2026-12-03T01:30:00.000Z",
-      status: "PENDING",
+      status: "REVIEWING",
+      assignee: REVIEWER,
       name: "하늘결엔터테인먼트(주)",
       ceo: "이하늘",
       businessNumber: "117-86-40852",

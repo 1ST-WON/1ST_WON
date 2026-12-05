@@ -8,7 +8,11 @@ import {
 } from "@/features/listing-support/store";
 import { TRADABLE_ACTION } from "@/features/listing-support/types";
 import { holdersOf } from "@/features/trade-settlement/store";
-import { getListing as getBook } from "@/features/subscriptions/store";
+import {
+  getListing as getBook,
+  SEED_EXACT_APPLICATION,
+  SEED_SETTLED_APPLICATION,
+} from "@/features/subscriptions/store";
 import { kstDateKey } from "@/shared/lib/datetime";
 import { formatWon } from "@/shared/lib/money";
 import { TABS_PAYOUT, TABS_REPORT, TABS_SETTLEMENT, type TabDef } from "./tabs";
@@ -747,8 +751,45 @@ export function pendingReportsOf(applicationId: string): number {
 // ── 시연 데이터 ────────────────────────────────────────────
 // 기업 웹이 낸 실적과 지급 요청을 접수한 뒤 직원이 처리한 모습을 실제 처리 규칙대로 만든다.
 function seed() {
-  const listing = allListings().find((item) =>
-    item.history.some((entry) => entry.action === TRADABLE_ACTION),
+  seedSettledApplication();
+  seedAlbumApplication();
+}
+
+/** '하늘결' 미니앨범: 예상 매출 2.4억 − 비용 1.9억 = 순이익 5천만 원, 투자자 몫 40% = 2천만 원. 지급은 직원이 실행한다. */
+function seedAlbumApplication() {
+  const listing = allListings().find(
+    (item) =>
+      item.applicationId === SEED_EXACT_APPLICATION &&
+      item.history.some((entry) => entry.action === TRADABLE_ACTION),
+  );
+  const tradingAt = listing?.history.find(
+    (entry) => entry.action === TRADABLE_ACTION,
+  )?.at;
+  if (!listing || !tradingAt) return;
+  const at = (hours: number) =>
+    new Date(Date.parse(tradingAt) + hours * 3_600_000).toISOString();
+  const report = submitReport(
+    {
+      applicationId: listing.applicationId,
+      revenueWon: "240000000",
+      costWon: "190000000",
+      summary:
+        "미니앨범 발매 후 음원·음반 판매와 공연·콘텐츠 수익 정산 결과(예상치 기준)",
+      evidenceName: "사업_결산_증빙.pdf",
+    },
+    at(6),
+  );
+  startReview(report.id, REVIEWER, at(6.1));
+  confirmReport(report.id, REVIEWER, at(6.2));
+  const round = createRound(report.id, REVIEWER, at(7));
+  receivePayoutRequest(round.id, round.investorTotalWon, at(7.1));
+}
+
+function seedSettledApplication() {
+  const listing = allListings().find(
+    (item) =>
+      item.applicationId === SEED_SETTLED_APPLICATION &&
+      item.history.some((entry) => entry.action === TRADABLE_ACTION),
   );
   const tradingAt = listing?.history.find(
     (entry) => entry.action === TRADABLE_ACTION,

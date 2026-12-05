@@ -1,4 +1,4 @@
-import { isRequestStatus, type RequestQuery } from "./types";
+import { isRequestTab, type RequestQuery } from "./types";
 
 export const REQUEST_PAGE_SIZE = 5;
 
@@ -25,7 +25,7 @@ export function parseRequestQuery(raw: RawSearchParams): {
       title: single(raw.title),
       company: single(raw.company),
       requestNo: single(raw.no),
-      status: isRequestStatus(status) ? status : undefined,
+      status: isRequestTab(status) ? status : undefined,
       from: from && DATE_PATTERN.test(from) ? from : undefined,
       to: to && DATE_PATTERN.test(to) ? to : undefined,
       page: Number.isInteger(page) && page > 0 ? page : 1,
