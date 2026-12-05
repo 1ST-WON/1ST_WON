@@ -6,7 +6,6 @@ export const ISSUE_STATUSES = [
   "WAITING_APPROVAL",
   "ISSUING",
   "ISSUED",
-  "CONFIRMED",
   "FAILED",
   "ON_HOLD",
 ] as const;
@@ -17,7 +16,6 @@ export const ISSUE_STATUS_LABELS: Record<IssueStatus, string> = {
   WAITING_APPROVAL: "Owner 승인 대기",
   ISSUING: "발행 진행 중",
   ISSUED: "발행 완료",
-  CONFIRMED: "발행 확정",
   FAILED: "발행 실패",
   ON_HOLD: "발행 보류",
 };
@@ -34,7 +32,7 @@ export const TOKEN_STANDARD = "ERC-3643";
 export const MINT_METHOD = "batchMint";
 
 /** 지금 눌러야 할 다음 단계 */
-export type NextStep = "manifest" | "approval" | "finalize" | "confirm";
+export type NextStep = "manifest" | "approval" | "finalize";
 
 export interface TokenIssuance {
   applicationId: string;
@@ -56,7 +54,6 @@ export interface TokenIssuance {
   blockNumber?: number;
   requestedAt?: string;
   finalizedAt?: string;
-  confirmedAt?: string;
   /** 비동기 처리에 실패한 경우의 사유 코드(failureCode). 발행 수량은 반영되지 않는다. */
   failure?: { code: string; at: string };
   log: HistoryEntry[];

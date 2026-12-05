@@ -7,6 +7,9 @@ import {
   type ContractStatus,
 } from "../types";
 
+// 계약 작성 중은 백엔드에 없는 웹 전용 임시 상태라 탭에서 뺀다. 해당 건은 "전체"에서 확인한다.
+const TAB_STATUSES = CONTRACT_STATUSES.filter((status) => status !== "DRAFT");
+
 export function ContractStatusTabs({
   counts,
   query,
@@ -16,7 +19,7 @@ export function ContractStatusTabs({
 }) {
   const tabs: Array<{ key: ContractStatus | "ALL"; label: string }> = [
     { key: "ALL", label: "전체" },
-    ...CONTRACT_STATUSES.map((status) => ({
+    ...TAB_STATUSES.map((status) => ({
       key: status,
       label: CONTRACT_STATUS_LABELS[status],
     })),

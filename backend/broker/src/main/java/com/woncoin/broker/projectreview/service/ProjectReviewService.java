@@ -50,6 +50,7 @@ public class ProjectReviewService {
         .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
   }
 
+  // 결정은 접수만 한다. Issuer에 반영되면 ReviewApplyingSender가 심사 상태를 바꾸므로, 그 전까지 응답과 조회는 RECEIVED다.
   @Transactional
   public ReviewUpdate requestSupplement(
       String actor, UUID id, String key, SupplementRequest input) {
@@ -63,7 +64,7 @@ public class ProjectReviewService {
         "/api/v1/project-reviews/" + id + "/supplement-requests",
         key,
         input,
-        HttpStatus.CREATED,
+        HttpStatus.ACCEPTED,
         ReviewUpdate.class,
         () ->
             recordAction(
@@ -83,7 +84,7 @@ public class ProjectReviewService {
         "/api/v1/project-reviews/" + id + "/decisions",
         key,
         input,
-        HttpStatus.OK,
+        HttpStatus.ACCEPTED,
         ReviewUpdate.class,
         () ->
             switch (input.decision()) {
@@ -96,9 +97,9 @@ public class ProjectReviewService {
 
   private ReviewUpdate recordAction(
       String actor, UUID id, String action, Status next, String reason, String missingTypes) {
-    var status =
-        reviews.lockStatus(id).orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
-    if (status != Status.RECEIVED) {
+    var locked =
+        reviews.lock(id).orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
+    if (locked.status() != Status.RECEIVED || locked.decisionPending()) {
       throw new BusinessException(CommonErrorCode.BUSINESS_RULE_VIOLATION);
     }
     var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
@@ -108,6 +109,6 @@ public class ProjectReviewService {
         CompanyDecisionRelayConfig.PROJECT_REVIEW_STATUS_CHANGED,
         change.projectId().toString(),
         new StatusChanged(id, change.projectId(), change.sequence(), next, reason, now));
-    return new ReviewUpdate(id, next, now);
+    return new ReviewUpdate(id, locked.status(), now);
   }
 }

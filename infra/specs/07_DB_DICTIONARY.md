@@ -519,7 +519,7 @@ Issuer 전달기(`issuer-outbox-relay`)를 서버 한 곳에서만 실행하는 
 
 ## `broker.project_reviews`
 
-[DDL](../flyway/sql/V20261201133245__create_broker_reviews_and_offerings.sql) · [접수 정보 DDL](../flyway/sql/V20261205032029__add_broker_project_review_intake_metadata.sql)
+[DDL](../flyway/sql/V20261201133245__create_broker_reviews_and_offerings.sql) · [접수 정보 DDL](../flyway/sql/V20261205032029__add_broker_project_review_intake_metadata.sql) · [반영 대기 결정 DDL](../flyway/sql/V20261205063935__add_broker_project_review_pending_status.sql)
 
 | 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
 |---|---|---|---|---|
@@ -528,6 +528,7 @@ Issuer 전달기(`issuer-outbox-relay`)를 서버 한 곳에서만 실행하는 
 | `company_id` | uuid | 예(기존 행) | — | Issuer 기업 ID |
 | `received_at` | timestamp with time zone | 예(기존 행) | — | 접수 이벤트 시각 |
 | `status_sequence` | bigint | 아니오 | `0` | Issuer로 보내는 상태 변경 순번. 같은 심사 재접수 시 유지 |
+| `pending_status` | text | 예 | — | 직원이 접수했지만 Issuer에 아직 반영되지 않은 결정(SUPPLEMENT_REQUIRED·APPROVED·REJECTED). 반영되면 `status`로 옮기고 비운다 |
 | `status` | text | 아니오 | `'RECEIVED'::text` |  |
 
 ## `broker.review_actions`

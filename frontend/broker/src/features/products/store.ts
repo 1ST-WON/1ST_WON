@@ -66,6 +66,13 @@ const SEED_PRODUCTS: SeedProduct[] = [
     description:
       "비건 간편식 판매 매출의 40%를 투자자 몫으로 반기마다 정산합니다.",
   },
+  {
+    applicationId: "APP-2611-0020",
+    investorShareBp: "4000",
+    settlementCycle: "ANNUAL",
+    description:
+      "앨범 발매 후 음원·음반 판매와 공연·콘텐츠 수익의 40%를 투자자 몫으로 사업 종료 후 정산합니다.",
+  },
 ];
 
 function seedSettings(): Map<string, ProductSettings> {

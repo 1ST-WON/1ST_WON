@@ -7,7 +7,6 @@ import { failureMessageOf } from "@/shared/api/errors";
 import { SESSION_EXPIRED_MESSAGE, hasValidSession } from "@/shared/lib/auth";
 import {
   IssuanceRuleError,
-  confirmIssuance,
   finalizeIssuance,
   lockIssuanceManifest,
   registerIssuanceApproval,
@@ -83,10 +82,4 @@ export async function simulateIssuanceFailureAction(
   if (process.env.NODE_ENV === "production")
     return { ok: false, message: "시연 기능은 운영 환경에서 쓸 수 없습니다." };
   return run((now) => simulateIssuanceFailure(productNo, now));
-}
-
-export async function confirmIssuanceAction(
-  productNo: string,
-): Promise<ActionResult> {
-  return run((now) => confirmIssuance(productNo, currentUser.name, now));
 }

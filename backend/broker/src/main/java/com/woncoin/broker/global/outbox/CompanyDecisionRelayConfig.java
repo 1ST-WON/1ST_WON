@@ -1,6 +1,8 @@
 package com.woncoin.broker.global.outbox;
 
 import com.woncoin.broker.global.client.IssuerCompanyClient;
+import com.woncoin.broker.projectreview.repository.ProjectReviewRepository;
+import com.woncoin.broker.projectreview.service.ReviewApplyingSender;
 import com.woncoin.common.integration.InboxRecorder;
 import com.woncoin.common.integration.OutboxRelay;
 import com.woncoin.common.integration.OutboxWriter;
@@ -35,7 +37,8 @@ public class CompanyDecisionRelayConfig {
       JdbcClient jdbc,
       PlatformTransactionManager transactions,
       ObjectMapper mapper,
-      IssuerCompanyClient client) {
+      IssuerCompanyClient client,
+      ProjectReviewRepository reviews) {
     return new OutboxRelay(
         "broker",
         jdbc,
@@ -49,6 +52,6 @@ public class CompanyDecisionRelayConfig {
             Duration.ofMinutes(2),
             Duration.ofSeconds(5)),
         Set.of(EVENT_TYPE, PROJECT_REVIEW_STATUS_CHANGED, ISSUANCE_APPLICATION_DECIDED),
-        client);
+        new ReviewApplyingSender(client, reviews));
   }
 }

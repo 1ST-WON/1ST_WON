@@ -44,14 +44,7 @@ export const ReviewWorkspace = asyncView(async function ReviewWorkspace({
           { label: "사업 심사 관리" },
         ]}
         title="사업 심사 관리"
-        actions={
-          <ReviewHeaderActions
-            key={detail?.id}
-            applicationId={detail?.id}
-            canReceive={detail?.status === "RECEIVED"}
-            receiveDisabledReason="심사 접수 상태의 신청만 접수 처리할 수 있습니다."
-          />
-        }
+        actions={<ReviewHeaderActions />}
       />
 
       <ReviewStageTabs counts={counts} query={query} />

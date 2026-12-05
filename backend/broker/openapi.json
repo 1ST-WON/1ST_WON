@@ -380,8 +380,8 @@
           }
         },
         "responses": {
-          "200": {
-            "description": "심사 확정 완료. Issuer 반영은 비동기",
+          "202": {
+            "description": "심사 결정 접수. Issuer에 반영된 뒤 심사 상태가 바뀌며, 그 전까지 status는 RECEIVED다",
             "content": {
               "application/json": {
                 "schema": {
@@ -496,8 +496,8 @@
           }
         },
         "responses": {
-          "201": {
-            "description": "보완 요청 기록 완료",
+          "202": {
+            "description": "보완 요청 접수. Issuer에 반영된 뒤 심사 상태가 바뀌며, 그 전까지 status는 RECEIVED다",
             "content": {
               "application/json": {
                 "schema": {
@@ -17541,9 +17541,9 @@
           "status": {
             "type": "string",
             "enum": [
-              "APPROVED",
-              "REJECTED"
-            ]
+              "RECEIVED"
+            ],
+            "description": "반영 전 현재 심사 상태"
           },
           "decidedAt": {
             "type": "string",
@@ -17593,7 +17593,11 @@
             "format": "uuid"
           },
           "status": {
-            "const": "SUPPLEMENT_REQUIRED"
+            "type": "string",
+            "enum": [
+              "RECEIVED"
+            ],
+            "description": "반영 전 현재 심사 상태"
           },
           "decidedAt": {
             "type": "string",

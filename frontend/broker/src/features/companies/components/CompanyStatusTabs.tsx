@@ -2,12 +2,11 @@ import Link from "@/shared/ui/Link";
 import { companiesHref } from "../query";
 import type { CompanyListQuery, CompanyStatus } from "../types";
 
-// 보완 요청 건은 "전체"와 상태 필터에서 확인한다.
+// 검토 중·보완 요청 건은 "전체"와 상태 필터에서 확인한다.
 const TABS: Array<{ key: CompanyStatus | "ALL"; label: string }> = [
   { key: "ALL", label: "전체" },
   { key: "PENDING", label: "등록 대기" },
-  { key: "REVIEWING", label: "검토 중" },
-  { key: "APPROVED", label: "승인 완료" },
+  { key: "APPROVED", label: "승인" },
   { key: "REJECTED", label: "반려" },
 ];
 

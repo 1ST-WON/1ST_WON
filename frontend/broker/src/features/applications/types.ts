@@ -1,8 +1,6 @@
 export const APPLICATION_STATUSES = [
   "RECEIVED",
-  "REVIEW",
   "SUPPLEMENT",
-  "PENDING_APPROVAL",
   "APPROVED",
   "REJECTED",
 ] as const;
@@ -10,10 +8,8 @@ export const APPLICATION_STATUSES = [
 export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number];
 
 export const STATUS_LABELS: Record<ApplicationStatus, string> = {
-  RECEIVED: "심사 접수",
-  REVIEW: "서류 검토",
-  SUPPLEMENT: "보완 요청",
-  PENDING_APPROVAL: "결재 대기",
+  RECEIVED: "심사 대기",
+  SUPPLEMENT: "보완 대기",
   APPROVED: "승인",
   REJECTED: "반려",
 };

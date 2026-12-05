@@ -10,8 +10,8 @@ const dash = "-";
 function buildView(row: PayoutRow): PayView {
   const { payout, application } = row;
   const status = payout.status;
-  const issuedDate = kstDateKey(payout.issuanceConfirmedAt);
-  // 지급 예정일 기본값: 발행 확정 다음 날
+  const issuedDate = kstDateKey(payout.issuanceIssuedAt);
+  // 지급 예정일 기본값: 발행 완료 다음 날
   const nextDay = new Date(Date.parse(`${issuedDate}T00:00:00Z`) + 86_400_000)
     .toISOString()
     .slice(0, 10);
@@ -70,7 +70,7 @@ function buildView(row: PayoutRow): PayView {
       ["기업 자체부담금", formatWon(row.selfFundedWon)],
     ],
     payRows: [
-      ["발행 확정", formatKstDateTime(payout.issuanceConfirmedAt)],
+      ["발행 완료", formatKstDateTime(payout.issuanceIssuedAt)],
       [
         "지급계획 등록",
         payout.plannedAt ? formatKstDateTime(payout.plannedAt) : dash,

@@ -2,6 +2,7 @@
 // 화면과 서버 액션은 이 파일의 함수 시그니처만 쓰도록 유지한다.
 import {
   appendHistory,
+  completeReviewForDemo,
   getApplication,
   listApprovedApplications,
 } from "@/features/applications/store";
@@ -218,6 +219,20 @@ const SEEDS: Seed[] = [
     draft: { offerFrom: "2026-12-14" },
     events: [],
   },
+  {
+    appSeq: 20,
+    status: "REVIEWING",
+    assignee: "박재롬",
+    registeredAt: "2026-11-29T05:00:00Z",
+    termsVersion: 1,
+    draft: {
+      offerFrom: "2026-11-27",
+      offerTo: "2026-12-03",
+      allocationDate: "2026-12-05",
+      paymentDate: "2026-12-06",
+    },
+    events: [["2026-11-29T07:00:00Z", "임시 저장", "공모 조건 v1"]],
+  },
 ];
 
 function productNo(seq: number) {
@@ -433,7 +448,11 @@ function allRows(): ConditionRow[] {
   return [...store().values()]
     .map(toRow)
     .filter((row): row is ConditionRow => row !== null)
-    .sort((a, b) => a.condition.productNo.localeCompare(b.condition.productNo));
+    .sort(
+      (a, b) =>
+        b.condition.registeredAt.localeCompare(a.condition.registeredAt) ||
+        a.condition.productNo.localeCompare(b.condition.productNo),
+    );
 }
 
 export function searchConditions(query: TermsQuery): {
@@ -610,6 +629,9 @@ function assertAllChecks(checks: TermCheck[]) {
   }
 }
 
+// 시연 영상에서 기업 승인을 기다리지 않도록, 이 사업은 검토 요청 즉시 기업이 승인한 것으로 보고 조건을 확정한다.
+const DEMO_AUTO_CONFIRM_APPLICATIONS = ["APP-2611-0020"];
+
 /** 검토 요청: 필수 입력과 조건 유효성을 확인하고 승인 대기 상태로 바꾼다. 별도 전자결재는 없다. */
 export function requestReview(no: string, actor: string) {
   const condition = mustGet(no);
@@ -617,9 +639,19 @@ export function requestReview(no: string, actor: string) {
   const application = getApplication(condition.applicationId);
   if (!application)
     throw new TermsRuleError("TRM-404", "연결된 사업을 찾을 수 없습니다.");
-  assertAllChecks(liveChecks(application, condition));
+  const autoConfirm = DEMO_AUTO_CONFIRM_APPLICATIONS.includes(
+    condition.applicationId,
+  );
+  if (autoConfirm) completeReviewForDemo(application.id, REVIEWER);
+  assertAllChecks(
+    liveChecks(getApplication(application.id) ?? application, condition),
+  );
   condition.status = "PENDING";
   record(condition, actor, "검토 요청", `공모 조건 v${condition.termsVersion}`);
+  if (autoConfirm) {
+    record(condition, actor, "기업 승인", "시연: 기업이 승인한 것으로 처리");
+    confirmConditions(no, actor);
+  }
 }
 
 /** 확정한 조건을 상품 설정(발행 조건·공동사업 구조·청약한도)에 반영한다. 뒤 단계가 이 설정을 읽는다. */

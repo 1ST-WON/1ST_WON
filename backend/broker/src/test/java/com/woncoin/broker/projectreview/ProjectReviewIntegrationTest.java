@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.woncoin.broker.global.support.IntegrationTestSupport;
+import com.woncoin.broker.projectreview.repository.ProjectReviewRepository;
 import com.woncoin.common.security.JwtTokenProvider;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -29,6 +30,7 @@ class ProjectReviewIntegrationTest extends IntegrationTestSupport {
   @Autowired MockMvc mvc;
   @Autowired JdbcTemplate jdbc;
   @Autowired JwtTokenProvider tokens;
+  @Autowired ProjectReviewRepository reviews;
 
   @ParameterizedTest
   @ValueSource(strings = {"APPROVED", "REJECTED"})
@@ -63,8 +65,8 @@ class ProjectReviewIntegrationTest extends IntegrationTestSupport {
                   .content(input)
                   .header(HttpHeaders.AUTHORIZATION, auth)
                   .header("Idempotency-Key", "final-decision"))
-          .andExpect(status().isOk())
-          .andExpect(jsonPath("$.status").value(decision));
+          .andExpect(status().isAccepted())
+          .andExpect(jsonPath("$.status").value("RECEIVED"));
     }
     mvc.perform(
             post(path)
@@ -75,6 +77,9 @@ class ProjectReviewIntegrationTest extends IntegrationTestSupport {
         .andExpect(status().isUnprocessableContent());
 
     // then
+    assertThat(reviewStatus(review)).isEqualTo("RECEIVED");
+    reviews.applyPending(review, 1);
+    assertThat(reviewStatus(review)).isEqualTo(decision);
     var issuerRead =
         mvc.perform(
                 get("/api/v1/internal/issuer/projects/{id}/reviews", project)
@@ -130,8 +135,8 @@ class ProjectReviewIntegrationTest extends IntegrationTestSupport {
                   .content(request)
                   .header(HttpHeaders.AUTHORIZATION, auth)
                   .header("Idempotency-Key", "supplement-first"))
-          .andExpect(status().isCreated())
-          .andExpect(jsonPath("$.status").value("SUPPLEMENT_REQUIRED"));
+          .andExpect(status().isAccepted())
+          .andExpect(jsonPath("$.status").value("RECEIVED"));
     }
     String supplement =
         initial
@@ -173,7 +178,7 @@ class ProjectReviewIntegrationTest extends IntegrationTestSupport {
                 .content(request)
                 .header(HttpHeaders.AUTHORIZATION, auth)
                 .header("Idempotency-Key", "supplement-second"))
-        .andExpect(status().isCreated());
+        .andExpect(status().isAccepted());
     String late =
         supplement.replaceFirst(
             "\"eventId\":\"[0-9a-f-]+\"", "\"eventId\":\"" + UUID.randomUUID() + "\"");
@@ -252,6 +257,11 @@ class ProjectReviewIntegrationTest extends IntegrationTestSupport {
                 Long.class,
                 event))
         .isZero();
+  }
+
+  private String reviewStatus(UUID review) {
+    return jdbc.queryForObject(
+        "SELECT status FROM broker.project_reviews WHERE id=?", String.class, review);
   }
 
   private org.springframework.test.web.servlet.ResultActions receive(String body) throws Exception {

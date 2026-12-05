@@ -22,6 +22,33 @@ export function isRequestStatus(value: unknown): value is RequestStatus {
   );
 }
 
+/** 목록 탭과 검색 조건에서 쓰는 묶음. 승인은 접수 완료와 계약 단계 이동을 합친 것이다. */
+export const REQUEST_TABS = ["WAITING", "APPROVED", "REJECTED"] as const;
+export type RequestTab = (typeof REQUEST_TABS)[number];
+
+export const REQUEST_TAB_LABELS: Record<RequestTab, string> = {
+  WAITING: "접수 대기",
+  APPROVED: "승인",
+  REJECTED: "반려",
+};
+
+export const APPROVED_REQUEST_STATUSES: RequestStatus[] = [
+  "RECEIVED",
+  "CONTRACT",
+];
+
+export function isRequestTab(value: unknown): value is RequestTab {
+  return (
+    typeof value === "string" &&
+    (REQUEST_TABS as readonly string[]).includes(value)
+  );
+}
+
+export function tabOf(status: RequestStatus): RequestTab {
+  if (status === "WAITING" || status === "REJECTED") return status;
+  return "APPROVED";
+}
+
 /** 접수 대기·접수 완료 상태에서만 처리할 수 있다. */
 export const OPEN_REQUEST_STATUSES: RequestStatus[] = ["WAITING", "RECEIVED"];
 
@@ -68,7 +95,7 @@ export interface RequestQuery {
   title?: string;
   company?: string;
   requestNo?: string;
-  status?: RequestStatus;
+  status?: RequestTab;
   from?: string;
   to?: string;
   page: number;

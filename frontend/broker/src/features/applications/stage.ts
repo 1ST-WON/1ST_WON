@@ -1,18 +1,18 @@
 import type { ApplicationStatus } from "./types";
 
-/** 사업 심사 관리 화면에서 보여 주는 큰 단계. 세부 상태(보완 요청·결재 대기)는 검토 중에 묶는다. */
+/** 사업 심사 관리 화면의 탭. 심사 상태와 1:1로 대응한다. */
 export const REVIEW_STAGES = [
   "RECEIVED",
-  "IN_REVIEW",
-  "COMPLETED",
+  "SUPPLEMENT",
+  "APPROVED",
   "REJECTED",
 ] as const;
 export type ReviewStage = (typeof REVIEW_STAGES)[number];
 
 export const REVIEW_STAGE_LABELS: Record<ReviewStage, string> = {
-  RECEIVED: "심사 접수",
-  IN_REVIEW: "검토 중",
-  COMPLETED: "심사 완료",
+  RECEIVED: "심사 대기",
+  SUPPLEMENT: "보완 대기",
+  APPROVED: "승인",
   REJECTED: "반려",
 };
 
@@ -24,16 +24,7 @@ export function isReviewStage(value: unknown): value is ReviewStage {
 }
 
 export function stageOf(status: ApplicationStatus): ReviewStage {
-  switch (status) {
-    case "RECEIVED":
-      return "RECEIVED";
-    case "APPROVED":
-      return "COMPLETED";
-    case "REJECTED":
-      return "REJECTED";
-    default:
-      return "IN_REVIEW";
-  }
+  return status;
 }
 
 export const PATENT_COMMERCIALIZATION_CATEGORY = "특허/IP 사업화";
@@ -45,8 +36,4 @@ export const PROJECT_CATEGORIES = [
 ] as const;
 
 /** 상태 변경 가능 여부 */
-export const OPEN_STATUSES: ApplicationStatus[] = [
-  "REVIEW",
-  "SUPPLEMENT",
-  "PENDING_APPROVAL",
-];
+export const OPEN_STATUSES: ApplicationStatus[] = ["RECEIVED", "SUPPLEMENT"];

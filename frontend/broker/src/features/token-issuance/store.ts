@@ -2,7 +2,7 @@
 // 실제 연동 시 온체인 호출·조회 부분(chain.ts)과 이 파일의 저장·조회 함수를 API 호출로 바꾼다.
 import { appendHistory, getApplication } from "@/features/applications/store";
 import type { Application } from "@/features/applications/types";
-import { SEED_SETTLED_APPLICATION } from "@/features/subscriptions/store";
+import { SEED_SETTLED_APPLICATIONS } from "@/features/subscriptions/store";
 import {
   finalIssuedUnits,
   listRegistered,
@@ -111,7 +111,7 @@ function create(entry: {
     readyAt,
     log: readyLog(entry.registrationNo, entry.units, holders, readyAt),
   };
-  if (entry.applicationId === SEED_SETTLED_APPLICATION) {
+  if (SEED_SETTLED_APPLICATIONS.includes(entry.applicationId)) {
     // 시연 데이터: 온체인 발행·대사·발행 확정까지 끝난 상태로 시작한다(이후 거래지원·거래가 이어진다).
     const requestedAt = new Date(Date.parse(readyAt) + HOUR).toISOString();
     const finalizedAt = new Date(Date.parse(readyAt) + 2 * HOUR).toISOString();
@@ -160,15 +160,6 @@ function create(entry: {
         note: `온체인 ↔ 고객계좌부 일치 (${formatUnits(entry.units)})`,
       },
     );
-    const confirmedAt = new Date(Date.parse(readyAt) + 3 * HOUR).toISOString();
-    issuance.status = "CONFIRMED";
-    issuance.confirmedAt = confirmedAt;
-    issuance.log.push({
-      at: confirmedAt,
-      actor: issuance.assignee,
-      action: "발행 확정",
-      note: `${formatUnits(entry.units)} · 전자등록 ${entry.registrationNo}`,
-    });
   }
   return issuance;
 }
@@ -277,12 +268,11 @@ export function reconcile(issuance: TokenIssuance): Reconciliation {
   };
 }
 
-/** 지금 눌러야 할 다음 단계. 발행 확정 이후에는 없다. */
+/** 지금 눌러야 할 다음 단계. 발행 완료 이후에는 없다. */
 export function nextStepOf(issuance: TokenIssuance): NextStep | null {
   if (issuance.status === "READY") return "manifest";
   if (issuance.status === "WAITING_APPROVAL") return "approval";
   if (issuance.status === "ISSUING") return "finalize";
-  if (issuance.status === "ISSUED") return "confirm";
   return null;
 }
 
@@ -564,52 +554,21 @@ export function finalizeIssuance(
   );
 }
 
-/** 발행 확정: 대사가 일치한 발행만 확정한다. */
-export function confirmIssuance(
-  productNo: string,
-  actor: string,
-  nowIso: string,
-) {
-  const issuance = mustGet(productNo);
-  assertStatus(issuance, ["ISSUED"], "발행을 확정");
-  if (!reconcile(issuance).matched) {
-    throw new IssuanceRuleError(
-      "BC-008",
-      "발행 대사가 일치해야 발행을 확정할 수 있습니다.",
-    );
-  }
-  issuance.status = "CONFIRMED";
-  issuance.confirmedAt = nowIso;
-  record(
-    issuance,
-    actor,
-    "발행 확정",
-    `${formatUnits(issuance.units)} · 전자등록 ${issuance.registrationNo}`,
-    nowIso,
-  );
-  appendHistory(
-    issuance.applicationId,
-    actor,
-    "토큰 발행 확정",
-    issuance.productNo,
-  );
-}
-
-/** 발행이 확정된 상품. 조달금 지급 관리가 지급 대상으로 읽는다. */
-export function listConfirmedIssuances(): Array<{
+/** 발행이 완료된 상품. 조달금 지급 관리가 지급 대상으로 읽는다. */
+export function listIssuedIssuances(): Array<{
   applicationId: string;
   productNo: string;
   units: string;
-  confirmedAt: string;
+  issuedAt: string;
 }> {
   return [...store().values()].flatMap((issuance) =>
-    issuance.status === "CONFIRMED" && issuance.confirmedAt
+    issuance.status === "ISSUED" && issuance.finalizedAt
       ? [
           {
             applicationId: issuance.applicationId,
             productNo: issuance.productNo,
             units: issuance.units,
-            confirmedAt: issuance.confirmedAt,
+            issuedAt: issuance.finalizedAt,
           },
         ]
       : [],
@@ -624,8 +583,6 @@ export function issuanceOf(applicationId: string): TokenIssuance | undefined {
 /** 발행 대사가 끝난(발행 완료 이후) 상품. 거래지원 대상으로 읽는다. */
 export function listReconciledIssuances(): TokenIssuance[] {
   return [...store().values()].filter(
-    (issuance) =>
-      (issuance.status === "ISSUED" || issuance.status === "CONFIRMED") &&
-      reconcile(issuance).matched,
+    (issuance) => issuance.status === "ISSUED" && reconcile(issuance).matched,
   );
 }

@@ -185,7 +185,7 @@ export const sidebarItems: SidebarItem[] = [
   {
     label: "결재함",
     icon: "approval",
-    href: "/applications?status=PENDING_APPROVAL",
+    href: "/applications?stage=RECEIVED",
     badge: 4,
   },
   { label: "업무요청", icon: "request", href: "/issuance-requests" },
@@ -241,7 +241,7 @@ export const approvalTiles: ApprovalTile[] = [
     count: 4,
     tone: "blue",
     icon: "document",
-    href: "/applications?status=PENDING_APPROVAL",
+    href: "/applications?stage=RECEIVED",
   },
   {
     label: "요청 처리",
@@ -309,7 +309,7 @@ export const todos: TodoItem[] = [
     requirementId: "SEC-006",
     title: "사업 심사 결재 요청 4건 확인",
     due: "오늘 17:00",
-    href: "/applications?status=PENDING_APPROVAL",
+    href: "/applications?stage=RECEIVED",
   },
   {
     key: "t6",
@@ -517,7 +517,7 @@ export const notifications: PortalNotification[] = [
     title: "결재 요청 4건이 도착했습니다",
     detail: "사업 심사 승인 결재를 확인해 주세요.",
     time: "10분 전",
-    href: "/applications?status=PENDING_APPROVAL",
+    href: "/applications?stage=RECEIVED",
   },
   {
     id: "a2",

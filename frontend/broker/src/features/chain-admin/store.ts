@@ -2,7 +2,7 @@
 // 실제 연동 시 이 파일의 함수를 API SEC-042~044·048~053과 BC-010·011 호출로 바꾼다.
 import { closureOf } from "@/features/business-closure/store";
 import { listingByApplication } from "@/features/listing-support/store";
-import { SEED_SETTLED_APPLICATION } from "@/features/subscriptions/store";
+import { SEED_SETTLED_APPLICATIONS } from "@/features/subscriptions/store";
 import { updateEligibility } from "@/features/token-issuance/eligibility";
 import {
   addressOf,
@@ -85,10 +85,16 @@ function nonceOf(seed: string): number {
 
 /** 시연 데이터: 이미 발행이 끝난 종목은 등록·검증·신원 등록이 모두 끝난 상태로 시작한다. */
 function seed(current: State) {
-  const row = searchIssuances({ page: 1, size: 100 }).items.find(
-    (item) => item.application.id === SEED_SETTLED_APPLICATION,
+  const rows = searchIssuances({ page: 1, size: 100 }).items.filter((item) =>
+    SEED_SETTLED_APPLICATIONS.includes(item.application.id),
   );
-  if (!row) return;
+  for (const row of rows) seedOne(current, row);
+}
+
+function seedOne(
+  current: State,
+  row: ReturnType<typeof searchIssuances>["items"][number],
+) {
   const { issuance } = row;
   const at = issuance.readyAt;
   const productNo = issuance.productNo;
@@ -246,11 +252,7 @@ function viewOf(
         : closure.status === "PROCESSING" || closure.status === "MISMATCH"
           ? "REDEEMING"
           : "CLOSING";
-  } else if (
-    issue.issuance.status === "ISSUED" ||
-    issue.issuance.status === "CONFIRMED"
-  )
-    lifecycleStatus = "ISSUED";
+  } else if (issue.issuance.status === "ISSUED") lifecycleStatus = "ISSUED";
   else if (issue.issuance.status === "ISSUING") lifecycleStatus = "ISSUING";
   else if (registration?.status === "VERIFIED")
     lifecycleStatus = "READY_FOR_ISSUANCE";
@@ -663,8 +665,7 @@ function derivedOperations(): ChainOperation[] {
   const operations: ChainOperation[] = [];
   for (const { issuance } of searchIssuances({ page: 1, size: 1000 }).items) {
     if (issuance.operationId && issuance.txHash && issuance.requestedAt) {
-      const done =
-        issuance.status === "ISSUED" || issuance.status === "CONFIRMED";
+      const done = issuance.status === "ISSUED";
       operations.push({
         operationId: issuance.operationId,
         type: "ISSUANCE",

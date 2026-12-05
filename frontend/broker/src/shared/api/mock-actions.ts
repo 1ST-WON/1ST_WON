@@ -33,8 +33,6 @@ export const actions = {
     module1.recordDocumentViewAction,
   "features/applications/actions/requestSupplementAction":
     module1.requestSupplementAction,
-  "features/applications/actions/receiveApplicationAction":
-    module1.receiveApplicationAction,
   "features/applications/actions/confirmReviewAction":
     module1.confirmReviewAction,
   "features/applications/actions/rejectAction": module1.rejectAction,
@@ -181,8 +179,6 @@ export const actions = {
     module21.finalizeIssuanceAction,
   "features/token-issuance/actions/simulateIssuanceFailureAction":
     module21.simulateIssuanceFailureAction,
-  "features/token-issuance/actions/confirmIssuanceAction":
-    module21.confirmIssuanceAction,
   "features/trade-settlement/actions/prepareSettlementAction":
     module22.prepareSettlementAction,
   "features/trade-settlement/actions/requestTransferAction":

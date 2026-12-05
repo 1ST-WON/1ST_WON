@@ -1,11 +1,14 @@
 import Link from "@/shared/ui/Link";
 import { regHref } from "../query";
-import {
-  REG_STATUSES,
-  REG_STATUS_LABELS,
-  type RegQuery,
-  type RegStatus,
-} from "../types";
+import { type RegQuery, type RegStatus } from "../types";
+
+// 처리 중 건은 "전체"와 상태 필터에서 확인한다.
+const TABS: Array<{ key: RegStatus | "ALL"; label: string }> = [
+  { key: "ALL", label: "전체" },
+  { key: "REQUESTED", label: "요청" },
+  { key: "APPROVED", label: "승인" },
+  { key: "FAILED", label: "반려" },
+];
 
 export function RegStatusTabs({
   counts,
@@ -14,18 +17,10 @@ export function RegStatusTabs({
   counts: Record<RegStatus | "ALL", number>;
   query: RegQuery;
 }) {
-  const tabs: Array<{ key: RegStatus | "ALL"; label: string }> = [
-    { key: "ALL", label: "전체" },
-    ...REG_STATUSES.map((status) => ({
-      key: status,
-      label: REG_STATUS_LABELS[status],
-    })),
-  ];
-
   return (
     <nav aria-label="등록 상태별 보기" className="border-b border-line">
       <ul className="flex flex-wrap">
-        {tabs.map((tab, index) => {
+        {TABS.map((tab, index) => {
           const selected = (query.status ?? "ALL") === tab.key;
           return (
             <li key={tab.key} className="flex items-stretch">

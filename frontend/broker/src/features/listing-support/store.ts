@@ -1,9 +1,9 @@
 // 종목 거래 관리 저장소(Mock). 발행과 최초 권리 대사가 끝난 증권이 종목으로 들어온다.
-// 발행 확정과 대사가 끝나면 직원이 거래 개시(API SEC-023)를 눌러 주문 접수를 시작한다.
+// 발행과 대사가 끝나면 직원이 거래 개시(API SEC-023)를 눌러 주문 접수를 시작한다.
 // 거래 중에는 거래를 제한·해제한다. 종료는 사업 종료 절차가 처리한다.
 import { appendHistory, getApplication } from "@/features/applications/store";
 import type { Application } from "@/features/applications/types";
-import { SEED_SETTLED_APPLICATION } from "@/features/subscriptions/store";
+import { SEED_SETTLED_APPLICATIONS } from "@/features/subscriptions/store";
 import {
   issuanceOf,
   listReconciledIssuances,
@@ -45,22 +45,22 @@ function codeOf(productNo: string): string {
   return `STO${String(120 + Number.parseInt(productNo.slice(-4), 10)).padStart(6, "0")}`;
 }
 
-/** 시연 데이터: 이미 거래가 시작된 종목(주문·분배 시연 데이터의 기준)은 발행 확정 시각에 개시된 것으로 시작한다. 그 밖의 종목은 직원이 거래 개시를 처리한다. */
+/** 시연 데이터: 이미 거래가 시작된 종목(주문·분배 시연 데이터의 기준)은 발행 완료 시각에 개시된 것으로 시작한다. 그 밖의 종목은 직원이 거래 개시를 처리한다. */
 function syncTradable(listing: Listing) {
   if (
     listing.status !== "NOT_TRADABLE" ||
-    listing.applicationId !== SEED_SETTLED_APPLICATION
+    !SEED_SETTLED_APPLICATIONS.includes(listing.applicationId)
   )
     return;
   const issuance = issuanceOf(listing.applicationId);
-  if (issuance?.status !== "CONFIRMED" || !issuance.confirmedAt) return;
+  if (issuance?.status !== "ISSUED" || !issuance.finalizedAt) return;
   listing.status = "TRADABLE";
-  listing.tradableAt = issuance.confirmedAt;
+  listing.tradableAt = issuance.finalizedAt;
   listing.history.push({
-    at: issuance.confirmedAt,
+    at: issuance.finalizedAt,
     actor: "시스템",
     action: TRADABLE_ACTION,
-    note: "시연 데이터: 발행 확정·대사 완료 후 거래 개시",
+    note: "시연 데이터: 발행·대사 완료 후 거래 개시",
   });
 }
 
@@ -186,7 +186,7 @@ export function supportReferenceOf(productNo: string): string {
 }
 
 /**
- * 거래 개시(API SEC-023 trading-activations): 발행 확정·대사가 끝난 종목에 모의 거래지원 승인 참조를 대조해 주문 접수를 시작한다.
+ * 거래 개시(API SEC-023 trading-activations): 발행·대사가 끝난 종목에 모의 거래지원 승인 참조를 대조해 주문 접수를 시작한다.
  */
 export function activateTrading(
   code: string,
@@ -198,10 +198,10 @@ export function activateTrading(
   const listing = mustGet(code);
   assertVersion(listing, expectedVersion);
   assertStatus(listing, ["NOT_TRADABLE"], "거래를 개시");
-  if (issuanceOf(listing.applicationId)?.status !== "CONFIRMED") {
+  if (issuanceOf(listing.applicationId)?.status !== "ISSUED") {
     throw new ListingRuleError(
       "COMMON-007",
-      "발행 확정과 대사가 끝나지 않은 종목은 거래를 개시할 수 없습니다.",
+      "발행과 대사가 끝나지 않은 종목은 거래를 개시할 수 없습니다.",
     );
   }
   const reference = supportReference.trim();
@@ -271,7 +271,7 @@ export function restrictTrading(
   record(listing, actor, "거래 제한", text, nowIso);
 }
 
-/** 제한 해제(API SEC-047 trading-resumptions): 사유와 expectedVersion을 받는다. 발행 확정이 끝났고 사업 종료 대기가 아닌 종목만 거래 가능으로 돌아온다. */
+/** 제한 해제(API SEC-047 trading-resumptions): 사유와 expectedVersion을 받는다. 발행이 끝났고 사업 종료 대기가 아닌 종목만 거래 가능으로 돌아온다. */
 export function resumeTrading(
   code: string,
   reason: string,
@@ -288,10 +288,10 @@ export function resumeTrading(
       "사업 종료 절차가 진행 중인 종목은 거래 제한을 해제할 수 없습니다.",
     );
   }
-  if (issuanceOf(listing.applicationId)?.status !== "CONFIRMED") {
+  if (issuanceOf(listing.applicationId)?.status !== "ISSUED") {
     throw new ListingRuleError(
       "COMMON-007",
-      "발행 확정이 끝나지 않은 종목은 거래 제한을 해제할 수 없습니다.",
+      "발행이 끝나지 않은 종목은 거래 제한을 해제할 수 없습니다.",
     );
   }
   const text = reasonOf(reason, "해제");

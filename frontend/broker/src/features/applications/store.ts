@@ -205,7 +205,7 @@ export function setDocumentStatus(
   actor: string,
 ) {
   const application = mustGet(id);
-  assertStatus(application, ["REVIEW", "SUPPLEMENT"], "서류 상태를 변경");
+  assertStatus(application, REVIEWABLE, "서류 상태를 변경");
   const document = application.documents.find((doc) => doc.id === documentId);
   if (!document)
     throw new ApplicationRuleError("APP-404", "서류를 찾을 수 없습니다.");
@@ -235,13 +235,12 @@ export function recordDocumentView(
   record(application, actor, "서류 원본 열람", document.name);
 }
 
+/** 심사 대기(RECEIVED) 건도 별도 시작 처리 없이 바로 검토·결정할 수 있다. */
+const REVIEWABLE: ApplicationStatus[] = ["RECEIVED", "SUPPLEMENT"];
+
 export function requestSupplement(id: string, reason: string, actor: string) {
   const application = mustGet(id);
-  assertStatus(
-    application,
-    ["REVIEW", "SUPPLEMENT", "PENDING_APPROVAL"],
-    "보완 요청",
-  );
+  assertStatus(application, REVIEWABLE, "보완 요청");
   application.status = "SUPPLEMENT";
   record(application, actor, "보완 요청", reason);
 }
@@ -296,29 +295,13 @@ export function receiveSupplement(
       status: doc.status,
     })),
   });
-  application.status = "REVIEW";
+  application.status = "RECEIVED";
   application.history.push({
     at: nowIso,
     actor: application.company.name,
     action: `보완 제출 (v${application.submissionVersion})`,
     note: [targets.length + "개 서류", note].filter(Boolean).join(" · "),
   });
-}
-
-export function submitForApproval(id: string, actor: string) {
-  const application = mustGet(id);
-  assertStatus(application, ["REVIEW", "SUPPLEMENT"], "결재 요청");
-  const unmet = approvalConditions(application).filter(
-    (condition) => !condition.met,
-  );
-  if (unmet.length > 0) {
-    throw new ApplicationRuleError(
-      "APP-422",
-      `결재 요청 전에 확인이 필요합니다: ${unmet.map((condition) => condition.label).join(", ")}`,
-    );
-  }
-  application.status = "PENDING_APPROVAL";
-  record(application, actor, "결재 요청");
 }
 
 /** 승인할 때 확정하는 값: 승인 조달금액과 승인 사유 */
@@ -343,7 +326,13 @@ function assertApprovalDecision(
     );
   }
   const amount = BigInt(approvedAmountWon);
-  const { targetAmountWon, unitPriceWon } = application.offer;
+  const { targetAmountWon, unitPriceWon, projectCostWon } = application.offer;
+  if (BigInt(targetAmountWon) > BigInt(projectCostWon)) {
+    throw new ApplicationRuleError(
+      "APP-435",
+      `희망 조달금액(${formatWon(targetAmountWon)})이 총사업비(${formatWon(projectCostWon)})를 넘어 승인할 수 없습니다. 반려해 주세요.`,
+    );
+  }
   if (amount % BigInt(unitPriceWon) !== BigInt(0)) {
     throw new ApplicationRuleError(
       "APP-431",
@@ -376,7 +365,7 @@ function assertApprovalDecision(
 
 export function approve(id: string, decision: ApprovalDecision, actor: string) {
   const application = mustGet(id);
-  assertStatus(application, ["PENDING_APPROVAL"], "승인");
+  assertStatus(application, REVIEWABLE, "승인");
   const unmet = approvalConditions(application).filter(
     (condition) => !condition.met,
   );
@@ -402,43 +391,21 @@ export function approve(id: string, decision: ApprovalDecision, actor: string) {
 
 export function reject(id: string, reason: string, actor: string) {
   const application = mustGet(id);
-  assertStatus(
-    application,
-    ["RECEIVED", "REVIEW", "SUPPLEMENT", "PENDING_APPROVAL"],
-    "반려",
-  );
+  assertStatus(application, REVIEWABLE, "반려");
   application.status = "REJECTED";
   record(application, actor, "반려", reason);
 }
 
-/** 접수된 신청을 심사 담당자가 받아 검토를 시작한다. */
-export function receiveApplication(id: string, actor: string) {
-  const application = mustGet(id);
-  assertStatus(application, ["RECEIVED"], "심사 접수");
-  application.status = "REVIEW";
-  application.assignee = actor;
-  record(application, actor, "심사 접수", "검토 시작");
-}
-
-/** 심사 확정: 결재 요청이 필요하면 함께 처리한 뒤 승인한다. 승인 조건은 그대로 검증한다. */
+/** 심사 확정: 승인 조건과 승인 조달금액·사유를 검증한 뒤 승인한다. */
 export function confirmReview(
   id: string,
   decision: ApprovalDecision,
   actor: string,
 ) {
   const application = mustGet(id);
-  assertStatus(
-    application,
-    ["REVIEW", "SUPPLEMENT", "PENDING_APPROVAL"],
-    "심사 확정",
-  );
-  // 승인 조달금액·사유가 잘못되면 결재 요청 상태도 바꾸지 않도록 먼저 확인한다.
-  assertApprovalDecision(application, decision);
-  if (application.status !== "PENDING_APPROVAL") submitForApproval(id, actor);
+  assertStatus(application, REVIEWABLE, "심사 확정");
   approve(id, decision, actor);
 }
-
-const REVIEWABLE: ApplicationStatus[] = ["REVIEW", "SUPPLEMENT"];
 
 export function saveChecklist(
   id: string,
@@ -598,7 +565,7 @@ function assertReviewableValuation(
   actor: string,
   action: string,
 ) {
-  assertStatus(application, [...REVIEWABLE, "PENDING_APPROVAL"], action);
+  assertStatus(application, REVIEWABLE, action);
   const valuation = application.ipValuation;
   if (valuation.status !== "IN_REVIEW") {
     throw new ApplicationRuleError(
@@ -641,4 +608,35 @@ export function returnIpValuation(id: string, reason: string, actor: string) {
   valuation.reviewedAt = new Date().toISOString();
   valuation.returnReason = reason;
   record(application, actor, "IP 가치평가 반려", reason);
+}
+
+/** 시연 전용: 뒤 단계(공모 조건 확정)를 시연할 때 앞 단계인 사업 심사가 끝난 것으로 보고 실제 처리 규칙을 그대로 거쳐 승인까지 마친다. */
+export function completeReviewForDemo(id: string, actor: string) {
+  const application = mustGet(id);
+  if (application.status === "APPROVED") return;
+  for (const doc of application.documents)
+    setDocumentStatus(id, doc.id, "CONFIRMED", actor);
+  if (application.ipValuation.status === "NOT_REGISTERED")
+    requestExternalValuation(id, actor);
+  if (application.ipValuation.status === "FAILED")
+    requestExternalValuation(id, actor);
+  if (application.ipValuation.status === "IN_REVIEW")
+    approveIpValuation(id, actor);
+  saveChecklist(
+    id,
+    application.checklist.map((item) => ({
+      itemId: item.id,
+      result: item.result ?? "MET",
+      opinion: item.opinion || "시연용 자동 검토",
+    })),
+    actor,
+  );
+  confirmReview(
+    id,
+    {
+      approvedAmountWon: application.offer.targetAmountWon,
+      reason: "시연: 사업 심사 완료로 처리",
+    },
+    actor,
+  );
 }

@@ -6,7 +6,6 @@ import { CheckIcon } from "@/shared/ui/icons";
 import { OwnerApprovalPanel } from "@/features/owner-approval/components/OwnerApprovalPanel";
 import type { OwnerApprovalView } from "@/features/owner-approval/types";
 import {
-  confirmIssuanceAction,
   finalizeIssuanceAction,
   lockIssuanceManifestAction,
   registerOwnerApprovalAction,
@@ -57,7 +56,6 @@ const NEXT_LABEL: Record<NextStep, string> = {
   manifest: "발행 명세 확정",
   approval: "Owner 승인 등록",
   finalize: "발행 증빙 확인",
-  confirm: "발행 확정",
 };
 
 const dialogCopy: Record<
@@ -75,14 +73,7 @@ const dialogCopy: Record<
     title: "발행 증빙을 확인할까요?",
     body: "블록이 finalized 되었음을 확인하고 온체인 발행 수량과 고객계좌부를 대사합니다. 수량이 어긋나면 발행 완료로 넘어가지 않습니다.",
     confirm: "증빙 확인",
-    success:
-      "발행 증빙을 확인하고 대사를 마쳤습니다. 발행 확정을 할 수 있습니다.",
-  },
-  confirm: {
-    title: "발행을 확정할까요?",
-    body: "대사가 일치한 발행만 확정할 수 있고, 확정 후에는 되돌릴 수 없습니다.",
-    confirm: "발행 확정",
-    success: "발행을 확정했습니다.",
+    success: "발행 증빙을 확인하고 대사를 마쳤습니다. 발행이 완료되었습니다.",
   },
 };
 
@@ -188,9 +179,7 @@ export function IssueDetailClient({ view }: { view: IssueView }) {
       let result: ActionResult;
       if (mode === "manifest")
         result = await lockIssuanceManifestAction(view.productNo);
-      else if (mode === "finalize")
-        result = await finalizeIssuanceAction(view.productNo);
-      else result = await confirmIssuanceAction(view.productNo);
+      else result = await finalizeIssuanceAction(view.productNo);
       if (result.ok) {
         setMessage(dialogCopy[mode].success);
         setMode(null);
@@ -402,13 +391,13 @@ export function IssueDetailClient({ view }: { view: IssueView }) {
             type="button"
             disabled={view.next === null}
             title={
-              view.next === null ? "이미 발행이 확정되었습니다." : undefined
+              view.next === null ? "이미 발행이 완료되었습니다." : undefined
             }
             onClick={() => view.next && open(view.next)}
             className={`${buttonBase} bg-accent text-white shadow-[0_4px_12px_rgb(36_130_197/0.25)] hover:brightness-95`}
           >
             <CheckIcon className="h-4 w-4" />
-            {view.next ? NEXT_LABEL[view.next] : "발행 확정"}
+            {view.next ? NEXT_LABEL[view.next] : "발행 완료"}
           </button>
         </div>
       </header>

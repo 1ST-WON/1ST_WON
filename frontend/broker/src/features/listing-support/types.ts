@@ -2,7 +2,7 @@ import type { HistoryEntry } from "@/features/applications/types";
 
 /**
  * 거래 상태(API v9). 별도 거래지원 승인은 없다.
- * 발행 확정과 대사가 끝나면 자동으로 거래 가능이 되고, 직원은 거래를 제한·해제한다.
+ * 발행과 대사가 끝나면 자동으로 거래 가능이 되고, 직원은 거래를 제한·해제한다.
  * 사업 종료가 확정되면 거래 종료가 된다.
  */
 export const LISTING_STATUSES = [
@@ -32,7 +32,7 @@ export const CLOSURE_REASON = "사업 종료 대기";
 /** 종료 대사가 끝나 종료를 확정할 때 쓰는 사유 */
 export const CLOSURE_CONFIRM_REASON = "사업 종료 확정";
 
-/** 발행 확정으로 거래 가능해질 때 이력에 남기는 처리명. 주문·분배 시연 데이터가 이 시각을 기준으로 한다. */
+/** 발행 완료로 거래 가능해질 때 이력에 남기는 처리명. 주문·분배 시연 데이터가 이 시각을 기준으로 한다. */
 export const TRADABLE_ACTION = "거래 가능 전환";
 
 export function isListingStatus(value: unknown): value is ListingStatus {
@@ -62,7 +62,7 @@ export interface Listing {
   exchange: Exchange;
   /** 발행·대사가 끝나 종목으로 등록된 시각 */
   registeredAt: string;
-  /** 발행 확정으로 거래 가능해진 시각 */
+  /** 발행 완료로 거래 가능해진 시각 */
   tradableAt?: string;
   restrictReason?: string;
   closedAt?: string;

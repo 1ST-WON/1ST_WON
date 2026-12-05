@@ -4,7 +4,7 @@ import { appendHistory, getApplication } from "@/features/applications/store";
 import type { Application } from "@/features/applications/types";
 import { getProduct } from "@/features/products/store";
 import { getListing } from "@/features/subscriptions/store";
-import { listConfirmedIssuances } from "@/features/token-issuance/store";
+import { listIssuedIssuances } from "@/features/token-issuance/store";
 import { kstDateKey } from "@/shared/lib/datetime";
 import { amountForUnits, formatWon, percentOfWon } from "@/shared/lib/money";
 import {
@@ -32,22 +32,22 @@ const globalStore = globalThis as typeof globalThis & {
 function store(): Map<string, Payout> {
   globalStore.__payoutStore ??= new Map();
   const map = globalStore.__payoutStore;
-  // 발행이 확정된 상품은 지급 준비 상태로 목록에 들어온다.
-  for (const entry of listConfirmedIssuances()) {
+  // 발행이 완료된 상품은 지급 준비 상태로 목록에 들어온다.
+  for (const entry of listIssuedIssuances()) {
     if (map.has(entry.applicationId)) continue;
     map.set(entry.applicationId, {
       applicationId: entry.applicationId,
       productNo: entry.productNo,
       status: "READY",
-      issuanceConfirmedAt: entry.confirmedAt,
+      issuanceIssuedAt: entry.issuedAt,
       units: entry.units,
       memo: "",
       history: [
         {
-          at: entry.confirmedAt,
+          at: entry.issuedAt,
           actor: "시스템",
           action: "지급 준비",
-          note: "토큰 발행 확정 · 지급 조건 확인",
+          note: "토큰 발행 완료 · 지급 조건 확인",
         },
       ],
     });
@@ -201,7 +201,7 @@ export function registerPlan(
       "지급 예정일을 올바르게 입력해 주세요.",
     );
   }
-  if (input.planDate < kstDateKey(payout.issuanceConfirmedAt)) {
+  if (input.planDate < kstDateKey(payout.issuanceIssuedAt)) {
     throw new PayoutRuleError(
       "PAY-002",
       "지급 예정일은 발행 확정일 이후여야 합니다.",
