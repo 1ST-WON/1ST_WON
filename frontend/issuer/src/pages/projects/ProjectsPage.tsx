@@ -1,0 +1,61 @@
+import { Link } from "react-router-dom";
+import { useProjects } from "@/features/portal/hooks/useProjects";
+import { Badge, Card, Empty, Loaded } from "@/features/projects/components/ui";
+import { PROJECT_STATUS } from "@/features/projects/labels";
+
+export default function ProjectsPage() {
+  const projects = useProjects();
+  return (
+    <>
+      <div className="pg-title">
+        <div>
+          <h1>사업 관리</h1>
+          <p>등록한 사업과 진행 상태를 확인해요.</p>
+        </div>
+        <Link className="pg-btn primary" to="/projects/new">
+          사업 등록
+        </Link>
+      </div>
+      <Loaded query={projects}>
+        {(items) => (
+          <Card>
+            {items.length ? (
+              <table className="pg-table">
+                <thead>
+                  <tr>
+                    <th>사업명</th>
+                    <th>상태</th>
+                    <th>공모</th>
+                    <th>증권</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {items.map((item) => (
+                    <tr key={item.projectId}>
+                      <td>
+                        <Link to={`/projects/${item.projectId}/overview`}>
+                          {item.name}
+                        </Link>
+                      </td>
+                      <td>
+                        <Badge tone={PROJECT_STATUS[item.status].tone}>
+                          {PROJECT_STATUS[item.status].label}
+                        </Badge>
+                      </td>
+                      <td>{item.offeringId ? "생성됨" : "-"}</td>
+                      <td>{item.securityId ? "발행됨" : "-"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <Empty title="등록한 사업이 없어요">
+                사업을 등록하면 이곳에서 진행 상태를 확인할 수 있어요.
+              </Empty>
+            )}
+          </Card>
+        )}
+      </Loaded>
+    </>
+  );
+}

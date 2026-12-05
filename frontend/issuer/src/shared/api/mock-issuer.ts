@@ -1,0 +1,759 @@
+import { MOCK_COMPANY_ID as COMPANY_ID } from "../config/env";
+// 증권사 처리 단계를 흉내 내는 mock 서버. 실제 서버가 아니라 화면 시연용이며 응답은 openapi 명세 모양을 따른다.
+const UNIT_PRICE = "10000";
+const TARGET_QUANTITY = "10000";
+const TARGET_AMOUNT = "100000000";
+const ISSUE_FEE = "1000000";
+const PLANNED_AMOUNT = "99000000";
+const PROFIT_SHARE = "40000000";
+const OWN_CONTRIBUTION = "0";
+const DAY_MS = 86_400_000;
+
+type MockDocument = {
+  documentId: string;
+  documentType: string;
+  fileName: string;
+  size: number;
+  version: number;
+  uploadedAt: string;
+};
+
+type MockProject = {
+  projectId: string;
+  name: string;
+  summary: string;
+  fundingPurpose: string;
+  businessCost: string;
+  step: number;
+  documents: MockDocument[];
+  reviewId: string;
+  reviewOutcome: "APPROVED" | "SUPPLEMENT_REQUIRED" | "REJECTED";
+  idemKeys: Map<string, Response>;
+  createdAt: string;
+};
+
+export type SimStep = {
+  index: number;
+  total: number;
+  label: string;
+  hint?: string;
+  ready: boolean;
+  done: boolean;
+  projectName?: string;
+};
+
+// 한 단계씩 증권사가 처리하는 순서. user가 true인 단계는 발행인이 먼저 행동해야 다음으로 넘어간다.
+const FLOW: { label: string; user?: string }[] = [
+  {
+    label: "심사 신청 대기",
+    user: "개요·서류 탭에서 서류를 첨부하고 심사를 신청해 주세요.",
+  },
+  { label: "사업 심사 승인" },
+  { label: "발행 신청 대기", user: "심사 탭에서 발행 신청을 해 주세요." },
+  { label: "발행 신청 승인 · 투자계약안 제시" },
+  {
+    label: "계약 동의 대기",
+    user: "발행 신청·계약 탭에서 계약에 동의해 주세요.",
+  },
+  { label: "계약 체결 · 증권 생성" },
+  { label: "공모 시작" },
+  { label: "청약 마감 · 배정" },
+  { label: "납입 확정" },
+  { label: "증권 발행 · 조달금 지급" },
+  { label: "실적 제출 회차 등록" },
+  { label: "실적 제출 대기", user: "실적 제출 화면에서 실적을 제출해 주세요." },
+  { label: "실적 확정 · 분배 확정" },
+  {
+    label: "분배 지급 요청 대기",
+    user: "지급 결과 화면에서 지급을 요청해 주세요.",
+  },
+  { label: "분배 지급 완료" },
+  { label: "사업 종료 절차 시작" },
+  { label: "권리 소멸 · 최종 대사 · 종료" },
+];
+const LAST_STEP = FLOW.length;
+const STEP = {
+  reviewSubmitted: 1,
+  approved: 2,
+  applicationSubmitted: 3,
+  contractProposed: 4,
+  contractConsented: 5,
+  securityCreated: 6,
+  offeringOpen: 7,
+  allocated: 8,
+  paymentConfirmed: 9,
+  issued: 10,
+  roundOpen: 11,
+  reportSubmitted: 12,
+  distributionConfirmed: 13,
+  paying: 14,
+  paid: 15,
+  closing: 16,
+  completed: LAST_STEP,
+};
+
+const projects: MockProject[] = [];
+const newId = () => crypto.randomUUID();
+const seedProject = () => {
+  if (projects.length) return;
+  projects.push(
+    makeProject(
+      "WattON Biz 1.0",
+      "AI 전력 사용 패턴 분석 기술을 보유한 WattON의 소상공인용 전력관리기기 생산·판매 사업입니다.",
+      "외주 생산 및 초도 양산 비용",
+      "400000000",
+    ),
+  );
+};
+
+function makeProject(
+  name: string,
+  summary: string,
+  fundingPurpose: string,
+  businessCost: string,
+): MockProject {
+  return {
+    projectId: newId(),
+    name,
+    summary,
+    fundingPurpose,
+    businessCost,
+    step: 0,
+    documents: [],
+    reviewId: newId(),
+    reviewOutcome: "APPROVED",
+    idemKeys: new Map(),
+    createdAt: new Date().toISOString(),
+  };
+}
+
+const iso = (offsetDays: number) =>
+  new Date(Date.now() + offsetDays * DAY_MS).toISOString();
+const json = (body: unknown, status = 200) => Response.json(body, { status });
+const problem = (status: number, code: string, detail: string) =>
+  Response.json(
+    { type: "about:blank", title: code, status, code, detail },
+    { status, headers: { "Content-Type": "application/problem+json" } },
+  );
+
+function statusOf(p: MockProject) {
+  if (p.step >= STEP.completed) return "COMPLETED";
+  if (p.step >= STEP.issued) return "IN_PROGRESS";
+  if (p.step >= STEP.approved) return "APPROVED";
+  if (p.step >= STEP.reviewSubmitted)
+    return p.reviewOutcome === "APPROVED" ? "SUBMITTED" : p.reviewOutcome;
+  return "DRAFT";
+}
+
+const securityId = (p: MockProject) =>
+  p.step >= STEP.securityCreated
+    ? `${p.projectId.slice(0, 24)}000000000a01`
+    : null;
+const offeringId = (p: MockProject) =>
+  p.step >= STEP.securityCreated
+    ? `${p.projectId.slice(0, 24)}000000000b01`
+    : null;
+
+const summary = (p: MockProject) => ({
+  projectId: p.projectId,
+  name: p.name,
+  status: statusOf(p),
+  offeringId: offeringId(p),
+  securityId: securityId(p),
+});
+
+function offeringStatus(p: MockProject) {
+  if (p.step >= STEP.paymentConfirmed) return "COMPLETED";
+  if (p.step >= STEP.allocated) return "ALLOCATED";
+  if (p.step >= STEP.offeringOpen) return "OPEN";
+  return "READY";
+}
+
+function distributionStatus(p: MockProject) {
+  if (p.step >= STEP.paid) return "COMPLETED";
+  if (p.step >= STEP.paying) return "PAYING";
+  return "CONFIRMED";
+}
+
+function closeoutStatus(p: MockProject) {
+  if (p.step >= STEP.completed) return "COMPLETED";
+  if (p.step >= STEP.closing) return "CLOSING";
+  return "NONE";
+}
+
+function find(id: string) {
+  seedProject();
+  return projects.find((p) => p.projectId === id);
+}
+
+function findBySecurity(id: string) {
+  seedProject();
+  return projects.find((p) => securityId(p) === id);
+}
+
+// 시뮬레이터와 정수 ID 경로는 사용자가 마지막으로 연 사업을 대상으로 한다.
+let focusedId: string | null = null;
+function activeProject() {
+  seedProject();
+  return (
+    projects.find((p) => p.projectId === focusedId) ??
+    projects.find((p) => p.step < LAST_STEP) ??
+    projects.at(-1)
+  );
+}
+
+export function simStatus(): SimStep | null {
+  const p = activeProject();
+  if (!p) return null;
+  const done = p.step >= LAST_STEP;
+  const current = FLOW[p.step];
+  return {
+    index: p.step,
+    total: LAST_STEP,
+    label: done ? "모든 단계가 끝났습니다" : (current?.label ?? ""),
+    hint: current?.user,
+    ready: !done && !current?.user,
+    done,
+    projectName: p.name,
+  };
+}
+
+export function simAdvance() {
+  const p = activeProject();
+  if (!p || p.step >= LAST_STEP || FLOW[p.step]?.user) return false;
+  p.step += 1;
+  return true;
+}
+
+export function simResolveReview(outcome: MockProject["reviewOutcome"]) {
+  const p = activeProject();
+  if (!p || p.step !== STEP.reviewSubmitted) return false;
+  p.reviewOutcome = outcome;
+  if (outcome === "APPROVED") p.step = STEP.approved;
+  return true;
+}
+
+export function simReset() {
+  projects.length = 0;
+  seedProject();
+}
+
+function userAdvance(p: MockProject, from: number) {
+  if (p.step === from) p.step = from + 1;
+}
+
+async function readBody(request: Request) {
+  try {
+    return await request.json();
+  } catch {
+    return {};
+  }
+}
+
+function idempotent(
+  p: MockProject | undefined,
+  request: Request,
+  produce: () => Response,
+) {
+  const key = request.headers.get("Idempotency-Key");
+  if (!key)
+    return problem(400, "COMMON-001", "Idempotency-Key 헤더가 필요합니다.");
+  const store = p?.idemKeys ?? globalKeys;
+  const cached = store.get(key);
+  if (cached) return cached.clone();
+  const response = produce();
+  store.set(key, response.clone());
+  return response;
+}
+const globalKeys = new Map<string, Response>();
+
+const REVIEW_REASON: Record<string, string> = {
+  SUPPLEMENT_REQUIRED:
+    "사업계획서의 자금 사용 내역을 구체적으로 보완해 주세요.",
+  REJECTED: "제출한 서류만으로는 사업성을 확인하기 어렵습니다.",
+};
+
+function handleGet(path: string, url: URL): Response | undefined {
+  let m: RegExpMatchArray | null;
+  if (path === "/projects") {
+    seedProject();
+    return json({
+      items: projects.map(summary),
+      page: 0,
+      size: 20,
+      totalCount: projects.length,
+    });
+  }
+  if ((m = path.match(/^\/projects\/([\w-]+)$/))) {
+    const p = find(m[1]);
+    if (!p)
+      return problem(404, "COMMON-004", "요청한 정보를 찾을 수 없습니다.");
+    return json({
+      ...summary(p),
+      companyId: COMPANY_ID,
+      summary: p.summary,
+      fundingPurpose: p.fundingPurpose,
+      businessCost: p.businessCost,
+    });
+  }
+  if ((m = path.match(/^\/projects\/([\w-]+)\/reviews$/))) {
+    const p = find(m[1]);
+    if (!p)
+      return problem(404, "COMMON-004", "요청한 정보를 찾을 수 없습니다.");
+    if (p.step < STEP.reviewSubmitted)
+      return json({ items: [], page: 0, size: 20, totalCount: 0 });
+    const decided = p.step >= STEP.approved || p.reviewOutcome !== "APPROVED";
+    return json({
+      items: [
+        {
+          reviewId: p.reviewId,
+          status: decided ? p.reviewOutcome : "SUBMITTED",
+          reason: decided ? (REVIEW_REASON[p.reviewOutcome] ?? null) : null,
+          decidedAt: decided ? iso(0) : null,
+        },
+      ],
+      page: 0,
+      size: 20,
+      totalCount: 1,
+    });
+  }
+  if ((m = path.match(/^\/projects\/([\w-]+)\/valuations$/))) {
+    const p = find(m[1]);
+    if (!p || p.step < STEP.approved)
+      return json({ items: [], page: 0, size: 20, totalCount: 0 });
+    return json({
+      items: [
+        {
+          valuationId: newId(),
+          estimatedValue: "120000000",
+          status: "APPROVED",
+          summary:
+            "전력 사용 패턴 분석 기술의 성장성과 시제품 검증 결과를 반영한 모의 평가입니다.",
+        },
+      ],
+      page: 0,
+      size: 20,
+      totalCount: 1,
+    });
+  }
+  if ((m = path.match(/^\/issuer\/projects\/([\w-]+)\/offering$/))) {
+    const p = find(m[1]);
+    if (!p || p.step < STEP.securityCreated)
+      return problem(404, "COMMON-004", "아직 공모가 시작되지 않았습니다.");
+    return json({
+      offeringId: 1,
+      terms: {
+        unitPrice: UNIT_PRICE,
+        targetQuantity: TARGET_QUANTITY,
+        minSuccessRate: "1",
+        profitShareRate: "0.4",
+      },
+      offeringStatus: offeringStatus(p),
+      openAt: iso(-7),
+      closeAt: iso(7),
+    });
+  }
+  if ((m = path.match(/^\/offerings\/([\w-]+)$/))) {
+    const p = projects.find((x) => offeringId(x) === m![1]);
+    if (!p)
+      return problem(404, "COMMON-004", "요청한 정보를 찾을 수 없습니다.");
+    const subscribed = p.step >= STEP.offeringOpen ? TARGET_QUANTITY : "0";
+    return json({
+      offeringId: m[1],
+      status: offeringStatus(p),
+      unitPrice: UNIT_PRICE,
+      targetQuantity: TARGET_QUANTITY,
+      opensAt: iso(-7),
+      closesAt: iso(7),
+      subscribedQuantity: subscribed,
+      enrollmentCount: p.step >= STEP.offeringOpen ? 4 : 0,
+    });
+  }
+  if ((m = path.match(/^\/issuer\/offerings\/(\d+)\/allocation-summary$/))) {
+    const p = activeProject();
+    if (!p || p.step < STEP.allocated)
+      return problem(404, "COMMON-004", "아직 배정 결과가 없습니다.");
+    return json({
+      decision: "ESTABLISHED",
+      validQuantity: TARGET_QUANTITY,
+      allocatedQuantity: TARGET_QUANTITY,
+      allocatedAmount: TARGET_AMOUNT,
+    });
+  }
+  if ((m = path.match(/^\/issuer\/projects\/([\w-]+)\/issuance$/))) {
+    const p = find(m[1]);
+    if (!p || p.step < STEP.paymentConfirmed)
+      return problem(404, "COMMON-004", "아직 발행 결과가 없습니다.");
+    const issued = p.step >= STEP.issued;
+    return json({
+      manifestQuantity: TARGET_QUANTITY,
+      registrationStatus: issued ? "REGISTERED" : "PENDING",
+      bookStatus: issued ? "RECORDED" : "PENDING",
+      reconciliationStatus: issued ? "MATCHED" : "PENDING",
+      issuanceStatus: issued ? "COMPLETED" : "IN_PROGRESS",
+    });
+  }
+  if ((m = path.match(/^\/issuer\/projects\/([\w-]+)\/funding-payout$/))) {
+    const p = find(m[1]);
+    if (!p || p.step < STEP.paymentConfirmed)
+      return problem(404, "COMMON-004", "아직 조달금 정산 내역이 없습니다.");
+    const paid = p.step >= STEP.issued;
+    return json({
+      raisedAmount: TARGET_AMOUNT,
+      issueFee: ISSUE_FEE,
+      plannedAmount: PLANNED_AMOUNT,
+      paidAmount: paid ? PLANNED_AMOUNT : "0",
+      paidAt: paid ? iso(0) : null,
+      status: paid ? "PAID" : "PENDING",
+      ownContribution: OWN_CONTRIBUTION,
+    });
+  }
+  if ((m = path.match(/^\/issuer\/securities\/([\w-]+)\/summary$/))) {
+    const p = findBySecurity(m[1]);
+    if (!p || p.step < STEP.issued)
+      return problem(404, "COMMON-004", "아직 발행된 증권이 없습니다.");
+    const closed = p.step >= STEP.completed;
+    return json({
+      issuedQuantity: TARGET_QUANTITY,
+      activeQuantity: closed ? "0" : TARGET_QUANTITY,
+      burnedQuantity: closed ? TARGET_QUANTITY : "0",
+      holderCount: closed ? 0 : 4,
+      holdingDistribution: {},
+      tradeCount: 23,
+      tradeQuantity: "1240",
+      tradeAmount: "12150000",
+      confirmedTransferCount: 23,
+      lifecycleStatus: closed
+        ? "EXTINGUISHED"
+        : p.step >= STEP.closing
+          ? "CLOSING"
+          : "ISSUED",
+      reconciliationStatus: "MATCHED",
+      institutionScope: {},
+    });
+  }
+  if ((m = path.match(/^\/securities\/([\w-]+)\/trading-summary$/))) {
+    const p = findBySecurity(m[1]);
+    if (!p || p.step < STEP.issued)
+      return problem(404, "COMMON-004", "아직 거래 내역이 없습니다.");
+    return json({
+      tradeCount: 23,
+      tradedQuantity: "1240",
+      confirmedQuantity: "1240",
+    });
+  }
+  if ((m = path.match(/^\/issuer\/securities\/([\w-]+)\/rights-events$/))) {
+    const p = findBySecurity(m[1]);
+    if (!p || p.step < STEP.issued)
+      return json({ items: [], page: 0, size: 20, totalCount: 0 });
+    return json({
+      items: [
+        { type: "ISSUE", quantity: TARGET_QUANTITY, confirmedAt: iso(-30) },
+        { type: "TRANSFER", quantity: "1240", confirmedAt: iso(-3) },
+      ],
+      page: 0,
+      size: 20,
+      totalCount: 2,
+    });
+  }
+  if ((m = path.match(/^\/issuer\/securities\/([\w-]+)\/reporting-rounds$/))) {
+    const p = findBySecurity(m[1]);
+    if (!p || p.step < STEP.roundOpen) return json({ items: [] });
+    const status =
+      p.step >= STEP.distributionConfirmed
+        ? "CONFIRMED"
+        : p.step >= STEP.reportSubmitted
+          ? "REPORT_SUBMITTED"
+          : "OPEN";
+    return json({
+      items: [
+        {
+          roundId: 1,
+          roundNo: 1,
+          periodStart: iso(-180),
+          periodEnd: iso(-1),
+          status,
+        },
+      ],
+    });
+  }
+  if ((m = path.match(/^\/securities\/([\w-]+)\/distributions$/))) {
+    const p = findBySecurity(m[1]);
+    if (!p || p.step < STEP.distributionConfirmed)
+      return json({ items: [], page: 0, size: 20, totalCount: 0 });
+    const status = distributionStatus(p);
+    return json({
+      items: [
+        {
+          roundId: newId(),
+          status,
+          recordAt: iso(-1),
+          totalPayableAmount: PROFIT_SHARE,
+          paidAmount: status === "COMPLETED" ? PROFIT_SHARE : "0",
+          payoutRequestId: p.step >= STEP.paying ? newId() : null,
+        },
+      ],
+      page: 0,
+      size: 20,
+      totalCount: 1,
+    });
+  }
+  if ((m = path.match(/^\/issuer\/securities\/([\w-]+)\/closure$/))) {
+    const p = findBySecurity(m[1]);
+    if (!p || p.step < STEP.closing)
+      return problem(404, "COMMON-004", "종료 절차가 시작되지 않았습니다.");
+    const done = p.step >= STEP.completed;
+    return json({
+      closureStatus: closeoutStatus(p),
+      extinguishedQuantity: done ? TARGET_QUANTITY : "0",
+      remainingQuantity: done ? "0" : TARGET_QUANTITY,
+      reconciliationStatus: done ? "APPLIED" : "PENDING",
+      closedAt: done ? iso(0) : undefined,
+    });
+  }
+  if ((m = path.match(/^\/securities\/([\w-]+)\/closeout$/))) {
+    const p = findBySecurity(m[1]);
+    if (!p || p.step < STEP.closing)
+      return problem(404, "COMMON-004", "종료 절차가 시작되지 않았습니다.");
+    const done = p.step >= STEP.completed;
+    return json({
+      status: closeoutStatus(p),
+      outstandingQuantity: done ? "0" : TARGET_QUANTITY,
+      extinguishedQuantity: done ? TARGET_QUANTITY : "0",
+      reconciledAt: done ? iso(0) : null,
+    });
+  }
+  if ((m = path.match(/^\/securities\/([\w-]+)\/funding-settlements$/))) {
+    const p = findBySecurity(m[1]);
+    if (!p || p.step < STEP.paymentConfirmed)
+      return problem(404, "COMMON-004", "요청한 정보를 찾을 수 없습니다.");
+    const paid = p.step >= STEP.issued;
+    return json({
+      raisedAmount: TARGET_AMOUNT,
+      feeAmount: ISSUE_FEE,
+      payableAmount: PLANNED_AMOUNT,
+      paidAmount: paid ? PLANNED_AMOUNT : "0",
+      status: paid ? "PAID" : "PENDING",
+    });
+  }
+  if ((m = path.match(/^\/offerings\/([\w-]+)\/allocation-results$/))) {
+    const p = projects.find((x) => offeringId(x) === m![1]);
+    if (!p || p.step < STEP.allocated)
+      return problem(404, "COMMON-004", "아직 배정 결과가 없습니다.");
+    return json({
+      status: "ESTABLISHED",
+      allocatedTotal: TARGET_QUANTITY,
+      validPaidQuantity: TARGET_QUANTITY,
+      failureReason: null,
+    });
+  }
+  if ((m = path.match(/^\/securities\/([\w-]+)\/issuance-results$/))) {
+    const p = findBySecurity(m[1]);
+    if (!p || p.step < STEP.paymentConfirmed)
+      return problem(404, "COMMON-004", "아직 발행 결과가 없습니다.");
+    const issued = p.step >= STEP.issued;
+    return json({
+      issuanceStatus: issued ? "COMPLETED" : "IN_PROGRESS",
+      issuedQuantity: issued ? TARGET_QUANTITY : "0",
+      reconciledAt: issued ? iso(0) : null,
+    });
+  }
+  if ((m = path.match(/^\/securities\/([\w-]+)\/overview$/))) {
+    const p = findBySecurity(m[1]);
+    if (!p || p.step < STEP.issued)
+      return problem(404, "COMMON-004", "아직 발행된 증권이 없습니다.");
+    const closed = p.step >= STEP.completed;
+    return json({
+      securityId: m[1],
+      lifecycleStatus: closed
+        ? "EXTINGUISHED"
+        : p.step >= STEP.closing
+          ? "CLOSING"
+          : "ISSUED",
+      outstandingQuantity: closed ? "0" : TARGET_QUANTITY,
+      holderCount: closed ? 0 : 4,
+      confirmedAt: iso(-30),
+    });
+  }
+  if ((m = path.match(/^\/securities\/([\w-]+)\/rights-events$/))) {
+    const p = findBySecurity(m[1]);
+    if (!p || p.step < STEP.issued)
+      return json({ items: [], page: 0, size: 20, totalCount: 0 });
+    return json({
+      items: [
+        {
+          eventType: "ISSUE",
+          aggregateQuantity: TARGET_QUANTITY,
+          recordedAt: iso(-30),
+        },
+        {
+          eventType: "TRANSFER",
+          aggregateQuantity: "1240",
+          recordedAt: iso(-3),
+        },
+      ],
+      page: 0,
+      size: 20,
+      totalCount: 2,
+    });
+  }
+  if (path === "/issuer/forms")
+    return json({ formVersionId: 1, downloadUrl: "#" });
+  void url;
+  return undefined;
+}
+
+async function handlePost(
+  path: string,
+  request: Request,
+): Promise<Response | undefined> {
+  seedProject();
+  let m: RegExpMatchArray | null;
+  if (path === "/companies") {
+    const body = await readBody(request);
+    return idempotent(undefined, request, () =>
+      json(
+        { companyId: COMPANY_ID, status: body.name ? "APPROVED" : "PENDING" },
+        201,
+      ),
+    );
+  }
+  if (path === "/projects") {
+    const body = await readBody(request);
+    return idempotent(undefined, request, () => {
+      const p = makeProject(
+        body.name,
+        body.summary,
+        body.fundingPurpose,
+        body.businessCost,
+      );
+      projects.push(p);
+      focusedId = p.projectId;
+      return json({ projectId: p.projectId, status: "DRAFT" }, 201);
+    });
+  }
+  if ((m = path.match(/^\/projects\/([\w-]+)\/documents$/))) {
+    const p = find(m[1]);
+    if (!p)
+      return problem(404, "COMMON-004", "요청한 정보를 찾을 수 없습니다.");
+    const form = await request.formData();
+    const file = form.get("file");
+    const type = String(form.get("documentType") ?? "OTHER");
+    return idempotent(p, request, () => {
+      const doc: MockDocument = {
+        documentId: newId(),
+        documentType: type,
+        fileName: file instanceof File ? file.name : "document",
+        size: file instanceof File ? file.size : 0,
+        version: p.documents.filter((d) => d.documentType === type).length,
+        uploadedAt: new Date().toISOString(),
+      };
+      p.documents.push(doc);
+      return json(
+        {
+          documentId: doc.documentId,
+          documentType: doc.documentType,
+          version: doc.version,
+          uploadedAt: doc.uploadedAt,
+        },
+        201,
+      );
+    });
+  }
+  if ((m = path.match(/^\/projects\/([\w-]+)\/review-requests$/))) {
+    const p = find(m[1]);
+    if (!p)
+      return problem(404, "COMMON-004", "요청한 정보를 찾을 수 없습니다.");
+    return idempotent(p, request, () => {
+      p.reviewId = newId();
+      p.reviewOutcome = "APPROVED";
+      p.step = STEP.reviewSubmitted;
+      return json({ reviewId: p.reviewId, status: "SUBMITTED" }, 202);
+    });
+  }
+  if ((m = path.match(/^\/projects\/([\w-]+)\/review-supplements$/))) {
+    const p = find(m[1]);
+    if (!p)
+      return problem(404, "COMMON-004", "요청한 정보를 찾을 수 없습니다.");
+    return idempotent(p, request, () => {
+      p.reviewOutcome = "APPROVED";
+      p.step = STEP.reviewSubmitted;
+      return json({ reviewId: p.reviewId, status: "SUBMITTED" }, 202);
+    });
+  }
+  if (
+    (m = path.match(/^\/issuer\/projects\/([\w-]+)\/issuance-applications$/))
+  ) {
+    const p = activeProject();
+    if (!p)
+      return problem(404, "COMMON-004", "요청한 정보를 찾을 수 없습니다.");
+    return idempotent(p, request, () => {
+      userAdvance(p, STEP.approved);
+      return json({ applicationId: 1, status: "SUBMITTED" }, 201);
+    });
+  }
+  if ((m = path.match(/^\/issuer\/contracts\/(\d+)\/consents$/))) {
+    const p = activeProject();
+    return idempotent(p, request, () => {
+      if (p) userAdvance(p, STEP.contractProposed);
+      return json(
+        {
+          consentId: 1,
+          contractVersionId: Number(m![1]),
+          status: "ACCEPTED",
+          consentedAt: iso(0),
+        },
+        201,
+      );
+    });
+  }
+  if (
+    (m = path.match(
+      /^\/issuer\/distribution-rounds\/(\d+)\/performance-reports$/,
+    ))
+  ) {
+    return idempotent(activeProject(), request, () =>
+      json({ reportId: 1, version: 1, status: "DRAFT" }, 201),
+    );
+  }
+  if ((m = path.match(/^\/issuer\/performance-reports\/(\d+)\/documents$/))) {
+    return idempotent(activeProject(), request, () =>
+      json({ documentId: 1, fileId: 1 }, 201),
+    );
+  }
+  if ((m = path.match(/^\/issuer\/performance-reports\/(\d+)\/submit$/))) {
+    const p = activeProject();
+    return idempotent(p, request, () => {
+      if (p) userAdvance(p, STEP.roundOpen);
+      return json(
+        { reportId: 1, version: 1, status: "SUBMITTED", submittedAt: iso(0) },
+        201,
+      );
+    });
+  }
+  if (
+    (m = path.match(/^\/issuer\/distribution-rounds\/(\d+)\/payment-requests$/))
+  ) {
+    const p = activeProject();
+    return idempotent(p, request, () => {
+      if (p) userAdvance(p, STEP.distributionConfirmed);
+      return json({ requestId: 1, status: "ACCEPTED" }, 201);
+    });
+  }
+  if ((m = path.match(/^\/issuer\/offerings\/(\d+)\/shortfall-decisions$/))) {
+    return idempotent(activeProject(), request, () =>
+      json({ decisionId: 1, status: "RECORDED" }, 201),
+    );
+  }
+  return undefined;
+}
+
+export async function mockIssuer(
+  request: Request,
+): Promise<Response | undefined> {
+  const url = new URL(request.url);
+  const path = url.pathname.replace(/^.*\/api\/v1/, "");
+  if (request.method === "GET") return handleGet(path, url);
+  if (request.method === "POST") return handlePost(path, request);
+  return undefined;
+}
