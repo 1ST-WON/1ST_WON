@@ -16,6 +16,121 @@
     }
   ],
   "paths": {
+    "/api/v1/project-reviews/{id}/supplement-requests": {
+      "post": {
+        "operationId": "requestProjectReviewSupplement",
+        "x-api-id": "SEC-006",
+        "summary": "사업 심사 증빙 보완 요청",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectReviewSupplementRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "보완 요청 기록 완료",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectReviewSupplementResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "잘못된 증빙 종류 또는 사유",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 실패",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "직원 권한 없음",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "심사 없음",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "멱등 키 충돌",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "심사 대기 상태가 아님",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/project-reviews": {
       "get": {
         "x-api-id": "SEC-003",
@@ -16177,6 +16292,56 @@
       }
     },
     "schemas": {
+      "ProjectReviewSupplementRequest": {
+        "type": "object",
+        "required": [
+          "missingDocumentTypes",
+          "reason"
+        ],
+        "properties": {
+          "missingDocumentTypes": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 4,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "enum": [
+                "BUSINESS_PLAN",
+                "COST_ESTIMATE",
+                "CONTRACT",
+                "OTHER"
+              ]
+            }
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      },
+      "ProjectReviewSupplementResult": {
+        "type": "object",
+        "required": [
+          "reviewId",
+          "status",
+          "decidedAt"
+        ],
+        "properties": {
+          "reviewId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "const": "SUPPLEMENT_REQUIRED"
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "IssuerProjectReviewEvent": {
         "type": "object",
         "required": [
@@ -16192,7 +16357,7 @@
             "format": "uuid"
           },
           "eventType": {
-            "const": "PROJECT_REVIEW_REQUESTED"
+            "enum": ["PROJECT_REVIEW_REQUESTED", "PROJECT_REVIEW_SUPPLEMENTED"]
           },
           "aggregateId": {
             "type": "string",

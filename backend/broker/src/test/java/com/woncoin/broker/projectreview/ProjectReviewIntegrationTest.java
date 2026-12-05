@@ -29,6 +29,88 @@ class ProjectReviewIntegrationTest extends IntegrationTestSupport {
   @Autowired JwtTokenProvider tokens;
 
   @Test
+  void 보완을_요청하고_같은_심사로_재접수한다() throws Exception {
+    // given
+    UUID review = UUID.randomUUID();
+    UUID project = UUID.randomUUID();
+    UUID firstDoc = UUID.randomUUID();
+    UUID newDoc = UUID.randomUUID();
+    String initial = event(UUID.randomUUID(), review, project, firstDoc);
+    String auth = staff();
+    String path = REVIEWS + "/" + review + "/supplement-requests";
+    String request =
+        """
+        {"missingDocumentTypes":["COST_ESTIMATE"],"reason":"견적 증빙을 제출해 주세요."}
+        """;
+    receive(initial).andExpect(status().isOk());
+
+    // when
+    mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(request))
+        .andExpect(status().isUnauthorized());
+    for (int i = 0; i < 2; i++) {
+      mvc.perform(
+              post(path)
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content(request)
+                  .header(HttpHeaders.AUTHORIZATION, auth)
+                  .header("Idempotency-Key", "supplement-first"))
+          .andExpect(status().isCreated())
+          .andExpect(jsonPath("$.status").value("SUPPLEMENT_REQUIRED"));
+    }
+    String supplement =
+        initial
+            .replace("PROJECT_REVIEW_REQUESTED", "PROJECT_REVIEW_SUPPLEMENTED")
+            .replaceFirst("\"eventId\":\"[0-9a-f-]+\"", "\"eventId\":\"" + UUID.randomUUID() + "\"")
+            .replace("T00:00:00Z", "T01:00:00Z")
+            .replace(firstDoc.toString(), newDoc.toString())
+            .replace("BUSINESS_PLAN", "COST_ESTIMATE");
+    receive(supplement)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.outcome").value("APPLIED"));
+
+    // then
+    mvc.perform(get(REVIEWS + "/{id}", review).header(HttpHeaders.AUTHORIZATION, auth))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("RECEIVED"))
+        .andExpect(jsonPath("$.documentRefs.length()").value(2));
+    assertThat(
+            jdbc.queryForList(
+                """
+                SELECT (payload->>'sequence')::bigint FROM broker.integration_outboxes
+                WHERE event_type='PROJECT_REVIEW_STATUS_CHANGED' AND aggregate_id=?
+                """,
+                Long.class,
+                project.toString()))
+        .containsExactly(1L);
+    assertThat(
+            jdbc.queryForObject(
+                """
+                SELECT missing_document_types->>0 FROM broker.review_actions
+                WHERE review_id=? AND action_type='REQUEST_SUPPLEMENT'
+                """,
+                String.class,
+                review))
+        .isEqualTo("COST_ESTIMATE");
+    mvc.perform(
+            post(path)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(request)
+                .header(HttpHeaders.AUTHORIZATION, auth)
+                .header("Idempotency-Key", "supplement-second"))
+        .andExpect(status().isCreated());
+    String late =
+        supplement.replaceFirst(
+            "\"eventId\":\"[0-9a-f-]+\"", "\"eventId\":\"" + UUID.randomUUID() + "\"");
+    receive(late).andExpect(status().isOk()).andExpect(jsonPath("$.outcome").value("IGNORED"));
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT status_sequence FROM broker.project_reviews WHERE id=?",
+                Long.class,
+                review))
+        .isEqualTo(2L);
+  }
+
+  @Test
   void 접수한_심사와_증빙을_조회해도_상태는_유지된다() throws Exception {
     // given
     UUID event = UUID.randomUUID();

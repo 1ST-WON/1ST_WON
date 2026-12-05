@@ -1,10 +1,14 @@
 package com.woncoin.broker.projectreview.dto;
 
+import com.woncoin.common.validation.NoNullCharacter;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -46,4 +50,18 @@ public final class ProjectReviews {
   public record Review(UUID reviewId, UUID projectId, List<Document> documentRefs, Status status) {}
 
   public record Page(List<Review> items, int page, int size, long totalCount) {}
+
+  public record SupplementRequest(
+      @NotEmpty @Size(max = 4) List<@NotNull DocumentType> missingDocumentTypes,
+      @NotBlank @Size(max = 2000) @NoNullCharacter String reason) {}
+
+  public record ReviewUpdate(UUID reviewId, Status status, Instant decidedAt) {}
+
+  public record StatusChanged(
+      UUID reviewId,
+      UUID projectId,
+      long sequence,
+      Status status,
+      String reason,
+      Instant changedAt) {}
 }

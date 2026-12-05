@@ -565,11 +565,11 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 ### SEC-006 · POST /api/v1/project-reviews/{id}/supplement-requests
 
 - 서비스/담당: Broker / Broker · P2 · v1
-- 목적: 누락된 증빙이나 정정할 항목을 발행인에게
-- 요청: 합니다. 요청 missingDocumentTypes[], reason
-- 응답: reviewId, status, decidedAt?
+- 목적: 누락되거나 정정이 필요한 증빙을 발행인에게 요청합니다.
+- 요청: missingDocumentTypes[](한 개 이상, 중복 불가), reason(공백 불가, 최대 2000자), Idempotency-Key(필수)
+- 응답: reviewId, status(SUPPLEMENT_REQUIRED), decidedAt
 - 성공 HTTP: 201
-- 처리/요구사항 근거: 심사 확정·보완 처리 · SEC-006·007
+- 처리: 활성 Broker 직원이 `RECEIVED` 심사를 `SUPPLEMENT_REQUIRED`로 전환한다. 보완 사유와 증빙 종류, 심사별 순번, `PROJECT_REVIEW_STATUS_CHANGED` 편지를 한 트랜잭션으로 저장한다. 같은 멱등 키·본문은 기존 응답을 반환한다. 결과가 Issuer에 반영되면 사장님이 `CEO-032`로 보완 자료를 제출할 수 있다.
 - 오류: 공통 + COMMON 해당 코드 (04 참조)
 
 ### SEC-007 · POST /api/v1/project-reviews/{id}/valuations
@@ -1641,7 +1641,7 @@ MTS-007·022 목록 기본값은 `page=0`과 `size=20`이다. MTS-008은 경로 
 |---|---|---|---|---|
 | `COMPANY_REGISTRATION_REQUESTED` | Issuer → Broker | companyId | companyId, name, businessNumber, requestedAt(status_changed_at) | CEO-030 등록, CEO-039 재신청 |
 | `PROJECT_REVIEW_REQUESTED` | Issuer → Broker | projectId | reviewId, projectId, companyId, documents[{documentId, documentType, version, objectRef, checksum}] | CEO-006. Broker는 Issuer의 reviewId로 RECEIVED 심사와 증빙 참조를 저장한다. |
-| `PROJECT_REVIEW_SUPPLEMENTED` | Issuer → Broker | projectId | PROJECT_REVIEW_REQUESTED와 같은 모양 | CEO-032 |
+| `PROJECT_REVIEW_SUPPLEMENTED` | Issuer → Broker | projectId | PROJECT_REVIEW_REQUESTED와 같은 모양 | CEO-032. 회사·사업·심사 ID가 일치하고 상태가 SUPPLEMENT_REQUIRED이면 이전 접수보다 새 이벤트를 반영해 같은 심사를 RECEIVED로 되돌린다. |
 | `COMPANY_REGISTRATION_DECIDED` | Broker → Issuer | companyId | companyId, decision(APPROVED·REJECTED), reason(REJECTED면 필수), decidedAt, requestedAt(받은 요청의 값 그대로) | 기업 승인·반려(SEC-002) |
 | `PROJECT_REVIEW_STATUS_CHANGED` | Broker → Issuer | projectId | reviewId, projectId, sequence(양의 정수, 같은 reviewId 안에서 Broker가 1부터 1씩 올림), status(UNDER_REVIEW·SUPPLEMENT_REQUIRED·APPROVED·REJECTED), reason?, changedAt | 심사 상태 변경(SEC-005·006 등) |
 
@@ -1662,6 +1662,7 @@ MTS-007·022 목록 기본값은 `page=0`과 `size=20`이다. MTS-008은 경로 
 - 반영 규칙: `COMPANY_REGISTRATION_DECIDED`는 기업 행을 잠그고 status=PENDING이며 requestedAt이 status_changed_at과 같을 때만 status·review_reason(승인이면 NULL)·status_changed_at을 바꾼다. status_changed_at은 재신청(CEO-039)과 결정 반영 모두 잠근 행에서 GREATEST(지금, 이전 값 + 1마이크로초)로 기록해 늘 늘어난다. 시계가 멈추거나 뒤로 가도 옛 요청의 requestedAt이 새 요청 시각과 같아지지 않는다. `PROJECT_REVIEW_STATUS_CHANGED`는 사업 행을 잠그고 reviewId가 current_review_id이고 sequence가 current_review_sequence보다 크며 상태 전이가 허용될 때만 status와 current_review_sequence를 바꾼다([03_STATUS_CODE](03_STATUS_CODE.md)). 같은 sequence를 다시 보내거나(eventId가 달라도) 보완 제출 뒤 늦게 온 옛 결과는 IGNORED다. sequence는 long 범위의 JSON 정수 토큰만 받고, 없거나 0 이하이거나 소수(1.5, 1.0)·숫자 문자열("1")·지수 표기(1e0)·long 초과면 400이다. CEO-006으로 심사 ID가 바뀌면 current_review_sequence는 0으로 돌아간다. reason은 저장하지 않는다(심사 의견은 CEO-007 조회).
 
 - Broker 사업 심사 요청 수신은 기존 우편함 경로에서 봉투와 payload를 검사하고 Inbox 기록과 심사·증빙 저장을 한 트랜잭션에서 처리한다. 같은 eventId는 DUPLICATE, 저장된 reviewId가 다른 eventId로 오면 IGNORED다. 같은 편지에 중복된 documentId가 있으면 400이며 Inbox에 남기지 않는다.
+- Broker는 `PROJECT_REVIEW_SUPPLEMENTED`를 받을 때 현재 상태가 `SUPPLEMENT_REQUIRED`이고 편지 시각이 마지막 접수 시각보다 늦은지 확인한다. 유효한 편지는 새 증빙 참조를 추가하고 `RECEIVED`로 전환한다. 기존 증빙 참조와 상태 변경 순번은 유지한다.
 
 ## 서비스 간 전달 계약 (HTTP 수량 집계 외 내부 업무 명령)
 

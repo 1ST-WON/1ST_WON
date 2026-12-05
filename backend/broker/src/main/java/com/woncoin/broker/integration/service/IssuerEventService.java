@@ -57,14 +57,17 @@ public class IssuerEventService {
         }
         yield () -> decisions.recordRegistration(request.companyId(), request.requestedAt());
       }
-      case "PROJECT_REVIEW_REQUESTED" -> {
+      case "PROJECT_REVIEW_REQUESTED", "PROJECT_REVIEW_SUPPLEMENTED" -> {
         var request = payload(event, Submitted.class);
         if (!request.projectId().toString().equals(event.aggregateId())
             || request.documents().stream().map(Document::documentId).distinct().count()
                 != request.documents().size()) {
           throw new BusinessException(CommonErrorCode.INVALID_INPUT);
         }
-        yield () -> reviews.insert(request, event.occurredAt());
+        if ("PROJECT_REVIEW_REQUESTED".equals(event.eventType())) {
+          yield () -> reviews.insert(request, event.occurredAt());
+        }
+        yield () -> reviews.resubmit(request, event.occurredAt());
       }
       default -> throw new BusinessException(CommonErrorCode.INVALID_INPUT);
     };

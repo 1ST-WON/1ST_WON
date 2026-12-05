@@ -100,7 +100,7 @@ nonce 조회나 초안 생성 실패는 거래 시도 행 없이 `broker.chain_o
 | `broker.offering_filings` | `(offering_id) → broker.offerings(id)` |
 | `broker.offerings` | `(application_id) → broker.issuance_applications(id)` |
 | `broker.project_reviews` | `id`는 Issuer 심사 ID, `external_project_id`와 `company_id`는 Issuer 사업·기업 ID에 대한 논리 참조 |
-| `broker.review_actions` | `(review_id) → broker.project_reviews(id)`<br>`(staff_id) → broker.users(id)` |
+| `broker.review_actions` | `(review_id) → broker.project_reviews(id)`<br>`(staff_id) → broker.users(id)`. 보완 요청의 증빙 종류를 기록하며 심사 행의 상태 변경 순번과 함께 사용한다. |
 | `broker.review_document_refs` | `(review_id) → broker.project_reviews(id)` |
 | `broker.securities` | `(offering_id) → broker.offerings(id)` |
 | `broker.valuations` | `(review_id) → broker.project_reviews(id)` |

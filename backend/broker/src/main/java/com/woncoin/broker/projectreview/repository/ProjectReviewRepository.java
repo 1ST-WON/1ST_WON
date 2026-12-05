@@ -38,13 +38,36 @@ public class ProjectReviewRepository {
             .param("receivedAt", Timestamp.from(receivedAt))
             .update();
     if (inserted == 0) return false;
+    saveDocuments(input);
+    return true;
+  }
 
+  public boolean resubmit(Submitted input, Instant receivedAt) {
+    int updated =
+        jdbc.sql(
+                """
+                UPDATE broker.project_reviews SET status='RECEIVED', received_at=:at
+                WHERE id=:id AND external_project_id=:project AND company_id=:company
+                  AND status='SUPPLEMENT_REQUIRED' AND received_at<:at
+                """)
+            .param("id", input.reviewId())
+            .param("project", input.projectId())
+            .param("company", input.companyId())
+            .param("at", Timestamp.from(receivedAt))
+            .update();
+    if (updated == 0) return false;
+    saveDocuments(input);
+    return true;
+  }
+
+  private void saveDocuments(Submitted input) {
     for (var document : input.documents()) {
       jdbc.sql(
               """
               INSERT INTO broker.review_document_refs
                 (review_id, external_document_id, document_type, version, object_ref, checksum)
               VALUES (?, ?, ?, ?, ?, ?)
+              ON CONFLICT (review_id, external_document_id) DO NOTHING
               """)
           .params(
               input.reviewId(),
@@ -55,8 +78,36 @@ public class ProjectReviewRepository {
               document.checksum())
           .update();
     }
-    return true;
   }
+
+  public Optional<Status> lockStatus(UUID id) {
+    return jdbc.sql("SELECT status FROM broker.project_reviews WHERE id=? FOR UPDATE")
+        .param(id)
+        .query(Status.class)
+        .optional();
+  }
+
+  public Transition requestSupplement(
+      UUID id, long actor, String reason, String missingTypes, Instant at) {
+    jdbc.sql(
+            """
+            INSERT INTO broker.review_actions
+              (review_id, staff_id, action_type, reason, missing_document_types, occurred_at)
+            VALUES (?, ?, 'REQUEST_SUPPLEMENT', ?, CAST(? AS jsonb), ?)
+            """)
+        .params(id, actor, reason, missingTypes, Timestamp.from(at))
+        .update();
+    return jdbc.sql(
+            """
+            UPDATE broker.project_reviews SET status='SUPPLEMENT_REQUIRED', status_sequence=status_sequence+1
+            WHERE id=? RETURNING external_project_id, status_sequence
+            """)
+        .param(id)
+        .query((row, index) -> new Transition(row.getObject(1, UUID.class), row.getLong(2)))
+        .single();
+  }
+
+  public record Transition(UUID projectId, long sequence) {}
 
   public List<Review> list(Status status, int page, int size) {
     var rows =

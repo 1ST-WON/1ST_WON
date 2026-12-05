@@ -17,6 +17,7 @@ import tools.jackson.databind.ObjectMapper;
 @Configuration
 public class CompanyDecisionRelayConfig {
   public static final String EVENT_TYPE = "COMPANY_REGISTRATION_DECIDED";
+  public static final String PROJECT_REVIEW_STATUS_CHANGED = "PROJECT_REVIEW_STATUS_CHANGED";
 
   @Bean
   InboxRecorder brokerInboxRecorder(JdbcClient jdbc) {
@@ -46,7 +47,7 @@ public class CompanyDecisionRelayConfig {
             Duration.ofMinutes(10),
             Duration.ofMinutes(2),
             Duration.ofSeconds(5)),
-        Set.of(EVENT_TYPE),
+        Set.of(EVENT_TYPE, PROJECT_REVIEW_STATUS_CHANGED),
         client);
   }
 }
