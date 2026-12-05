@@ -99,7 +99,7 @@ nonce 조회나 초안 생성 실패는 거래 시도 행 없이 `broker.chain_o
 | `broker.issuance_applications` | `(review_id) → broker.project_reviews(id)` |
 | `broker.offering_filings` | `(offering_id) → broker.offerings(id)` |
 | `broker.offerings` | `(application_id) → broker.issuance_applications(id)` |
-| `broker.project_reviews` | 독립 테이블 또는 외부 논리 참조 |
+| `broker.project_reviews` | `id`는 Issuer 심사 ID, `external_project_id`와 `company_id`는 Issuer 사업·기업 ID에 대한 논리 참조 |
 | `broker.review_actions` | `(review_id) → broker.project_reviews(id)`<br>`(staff_id) → broker.users(id)` |
 | `broker.review_document_refs` | `(review_id) → broker.project_reviews(id)` |
 | `broker.securities` | `(offering_id) → broker.offerings(id)` |
