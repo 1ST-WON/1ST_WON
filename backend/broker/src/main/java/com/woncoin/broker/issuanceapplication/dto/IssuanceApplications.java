@@ -59,7 +59,9 @@ public final class IssuanceApplications {
 
   public record Item(UUID applicationId, UUID projectId, Status status) {}
 
-  public record Page(List<Item> items, int page, int size, long totalCount) {}
+  public record ListItem(UUID applicationId, UUID projectId, Status status, UUID offeringId) {}
+
+  public record Page(List<ListItem> items, int page, int size, long totalCount) {}
 
   public record DecidedEvent(
       UUID applicationId, UUID projectId, Status decision, String reason, Instant decidedAt) {}

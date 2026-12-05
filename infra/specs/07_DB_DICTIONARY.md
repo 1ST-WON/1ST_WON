@@ -1393,3 +1393,7 @@ CORRECTION_APPROVED에는 원 기재와 승인량, CORRECTION_APPLIED에는 승�
 | lock_until | TIMESTAMP | 잠금 만료 시각 |
 | locked_at | TIMESTAMP | 잠금 취득 시각 |
 | locked_by | VARCHAR(255) | 실행 인스턴스 |
+
+## 이슈 #160 공모 문서 추가 필드
+
+`broker.offering_filings.submitted_at`은 신고 제출 시각, `document_ref`는 신고서 PDF 객체 키(TEXT, UNIQUE)다. `broker.offerings.disclosure_registered_at`은 최신 설명서 등록·교체 시각이다. 시각은 TIMESTAMPTZ, 기존 행 호환을 위해 새 컬럼은 NULL을 허용한다. [변경 DDL](../flyway/sql/V20261205141412__add_broker_offering_documents.sql)

@@ -81,10 +81,18 @@ public class OfferingRepository {
         row.getObject("closes_at", OffsetDateTime.class).toInstant());
   }
 
-  public Optional<String> lockApplication(UUID id) {
-    return jdbc.sql("SELECT status FROM broker.issuance_applications WHERE id = :id FOR UPDATE")
+  public record ApplicationState(String status, UUID projectId) {}
+
+  public Optional<ApplicationState> lockApplication(UUID id) {
+    return jdbc.sql(
+            """
+            SELECT a.status, r.external_project_id
+            FROM broker.issuance_applications a
+            JOIN broker.project_reviews r ON r.id = a.review_id
+            WHERE a.id = :id FOR UPDATE OF a
+            """)
         .param("id", id)
-        .query(String.class)
+        .query((row, index) -> new ApplicationState(row.getString(1), row.getObject(2, UUID.class)))
         .optional();
   }
 
