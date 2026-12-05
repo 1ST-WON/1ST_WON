@@ -1,13 +1,18 @@
 package com.woncoin.broker.offering;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.woncoin.broker.global.storage.ObjectStorage;
 import com.woncoin.broker.global.support.IntegrationTestSupport;
 import com.woncoin.common.security.JwtTokenProvider;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
@@ -20,11 +25,15 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import tools.jackson.databind.ObjectMapper;
 
+@TestPropertySource(
+    properties = "MTS_BROKER_SERVICE_TOKEN=mts-test-service-token-for-local-http-only")
 @TestPropertySource(
     properties =
         "BROKER_TRADING_SUPPORT_APPROVALS={\"95000000-0000-4000-8000-000000000023\":\"new-approval\"}")
@@ -34,6 +43,7 @@ class OfferingFlowIntegrationTest extends IntegrationTestSupport {
   @Autowired private JdbcTemplate jdbc;
   @Autowired private JwtTokenProvider tokens;
   @Autowired private ObjectMapper mapper;
+  @MockitoBean private ObjectStorage storage;
 
   private long staff;
   private String authorization;
@@ -74,6 +84,77 @@ class OfferingFlowIntegrationTest extends IntegrationTestSupport {
   }
 
   @Test
+  void 신고에_첨부한_설명서는_공개_후_투자자가_다운로드한다() throws Exception {
+    // given
+    UUID id = offering("DRAFT");
+    String base = "/api/v1/offerings/" + id;
+    String investorFile = "/api/v1/internal/mts/offerings/" + id + "/disclosure";
+    String mtsToken = "Bearer mts-test-service-token-for-local-http-only";
+    jdbc.update(
+        "UPDATE broker.offerings SET disclosure_version=0, disclosure_ref=NULL WHERE id=?", id);
+    byte[] pdf = "%PDF-1.7 sample".getBytes(StandardCharsets.UTF_8);
+    var file = new MockMultipartFile("file", "original.pdf", "application/pdf", pdf);
+    given(storage.get(anyString())).willReturn(pdf);
+
+    // when
+    mvc.perform(multipart(base + "/filing-results").file(file))
+        .andExpect(status().isUnauthorized());
+    var invalid = new MockMultipartFile("file", "invalid.pdf", "application/pdf", new byte[] {1});
+    upload(base + "/filing-results", "filing", invalid).andExpect(status().isBadRequest());
+    upload(base + "/filing-results", "filing", file)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("FILING_APPROVED"));
+    upload(base + "/filing-results", "filing", file).andExpect(status().isOk());
+    upload(base + "/filing-results", "another-filing", file).andExpect(status().isConflict());
+    mvc.perform(get(base + "/filing-results").header(HttpHeaders.AUTHORIZATION, authorization))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.effectiveStatus").value("EFFECTIVE"));
+    mvc.perform(get(base + "/filing-results/file").header(HttpHeaders.AUTHORIZATION, authorization))
+        .andExpect(status().isOk());
+    mvc.perform(get(base + "/disclosures/file").header(HttpHeaders.AUTHORIZATION, authorization))
+        .andExpect(status().isOk());
+    mvc.perform(get(investorFile).header(HttpHeaders.AUTHORIZATION, mtsToken))
+        .andExpect(status().isNotFound());
+    long latest =
+        jdbc.queryForObject("SELECT version FROM broker.offerings WHERE id=?", Long.class, id);
+    command(base + "/publications", "stale", "{\"expectedVersion\":" + (latest - 1) + "}")
+        .andExpect(status().isConflict());
+    command(base + "/publications", "latest", "{\"expectedVersion\":" + latest + "}")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("PUBLISHED"));
+
+    // then
+    assertThat(
+            jdbc.queryForObject(
+                """
+                SELECT count(*) FROM broker.offering_filings
+                WHERE offering_id=? AND submitted_at=effective_at
+                  AND document_ref=(SELECT disclosure_ref FROM broker.offerings WHERE id=offering_id)
+                """,
+                Long.class,
+                id))
+        .isEqualTo(1);
+    mvc.perform(get(base + "/publications").header(HttpHeaders.AUTHORIZATION, authorization))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.publicationStatus").value("COMPLETE"))
+        .andExpect(jsonPath("$.history[0].action").value("DISCLOSURE_REGISTERED"));
+    mvc.perform(get(investorFile)).andExpect(status().isUnauthorized());
+    mvc.perform(get(investorFile).header(HttpHeaders.AUTHORIZATION, mtsToken))
+        .andExpect(status().isOk())
+        .andExpect(
+            org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().bytes(pdf));
+    upload(base + "/filing-results", "after-publication", file).andExpect(status().isConflict());
+  }
+
+  private ResultActions upload(String path, String key, MockMultipartFile file) throws Exception {
+    return mvc.perform(
+        multipart(path)
+            .file(file)
+            .header(HttpHeaders.AUTHORIZATION, authorization)
+            .header("Idempotency-Key", key));
+  }
+
+  @Test
   void 공모_제목을_저장하고_중복_요청에_같은_응답을_반환한다() throws Exception {
     // given
     String request = createBody();
@@ -98,6 +179,30 @@ class OfferingFlowIntegrationTest extends IntegrationTestSupport {
                 String.class,
                 application))
         .containsExactly("WattON demo");
+    assertThat(
+            jdbc.queryForList(
+                """
+                SELECT e.payload->>'offeringId' FROM broker.integration_outboxes e
+                JOIN broker.issuance_applications a ON a.id = ?
+                JOIN broker.project_reviews r ON r.id = a.review_id
+                WHERE e.event_type = 'PROJECT_OFFERING_LINKED'
+                  AND e.aggregate_id = r.external_project_id::text
+                  AND e.payload->>'projectId' = e.aggregate_id
+                  AND e.payload->>'linkedAt' IS NOT NULL
+                """,
+                String.class,
+                application))
+        .containsExactly(mapper.readTree(original).path("offeringId").asString());
+    mvc.perform(
+            get("/api/v1/issuance-applications")
+                .param("status", "APPROVED")
+                .header(HttpHeaders.AUTHORIZATION, authorization))
+        .andExpect(status().isOk())
+        .andExpect(
+            jsonPath("$.items[?(@.applicationId == '%s')].offeringId".formatted(application))
+                .value(
+                    org.hamcrest.Matchers.hasItem(
+                        mapper.readTree(original).path("offeringId").asString())));
     command("/api/v1/offerings", "create", request.replace("WattON demo", "Other title"))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("COMMON-006"));

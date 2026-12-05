@@ -3,6 +3,7 @@ package com.woncoin.mts.offering;
 import static com.woncoin.common.exception.ProblemExpectations.expectProblem;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -136,6 +137,29 @@ class PublicOfferingIntegrationTest extends IntegrationTestSupport {
     return mvc.perform(get(URL + "/{id}", OFFERING).header("Authorization", auth));
   }
 
+  @Test
+  void 투자자는_공개된_투자설명서를_PDF로_받는다() throws Exception {
+    // given
+    String path = URL + "/" + OFFERING + "/disclosure";
+    String auth = user("ACTIVE");
+    REPLY.set(new Reply(200, "%PDF-1.7 demo", "application/pdf"));
+
+    // when
+    expectProblem(mvc.perform(get(path)), 401, "AUTH-003");
+    assertThat(SEEN.get()).isNull();
+    var response = mvc.perform(get(path).header("Authorization", auth));
+
+    // then
+    response
+        .andExpect(status().isOk())
+        .andExpect(content().contentType("application/pdf"))
+        .andExpect(content().string("%PDF-1.7 demo"));
+    assertThat(SEEN.get())
+        .isEqualTo(new Seen(INTERNAL + "/" + OFFERING + "/disclosure", null, "Bearer " + TOKEN));
+    REPLY.set(new Reply(404, "missing"));
+    expectProblem(mvc.perform(get(path).header("Authorization", auth)), 404, "COMMON-004");
+  }
+
   private String user(String status) {
     Long id =
         ADMIN_JDBC.queryForObject(
@@ -161,7 +185,7 @@ class PublicOfferingIntegrationTest extends IntegrationTestSupport {
                       exchange.getRequestHeaders().getFirst("Authorization")));
               var reply = REPLY.get();
               byte[] body = reply.body().getBytes(StandardCharsets.UTF_8);
-              exchange.getResponseHeaders().set("Content-Type", "application/json");
+              exchange.getResponseHeaders().set("Content-Type", reply.contentType());
               exchange.sendResponseHeaders(reply.status(), body.length);
               exchange.getResponseBody().write(body);
             }
@@ -175,5 +199,9 @@ class PublicOfferingIntegrationTest extends IntegrationTestSupport {
 
   private record Seen(String path, String query, String authorization) {}
 
-  private record Reply(int status, String body) {}
+  private record Reply(int status, String body, String contentType) {
+    private Reply(int status, String body) {
+      this(status, body, "application/json");
+    }
+  }
 }

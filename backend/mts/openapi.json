@@ -16,6 +16,41 @@
     }
   ],
   "paths": {
+    "/api/v1/offerings/{id}/disclosure": {
+      "get": {
+        "summary": "공개된 투자설명서 PDF 다운로드",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "공개된 투자설명서 PDF",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 필요"
+          },
+          "404": {
+            "description": "미공개 또는 공개 가능 문서 없음"
+          }
+        }
+      }
+    },
     "/api/v1/offerings": {
       "get": {
         "operationId": "getMtsPublicOfferings",

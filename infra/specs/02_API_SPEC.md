@@ -622,7 +622,7 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 서비스/담당: Broker / Broker · P2 · v1
 - 목적: 승인된 사업이 제출한 발행 신청을 확인합니다.
 - 요청: status?, page?(기본 0), size?(기본 20, 최대 100)
-- 응답: items[{applicationId, projectId, status}], page, size, totalCount
+- 응답: items[{applicationId, projectId, status, offeringId?}], page, size, totalCount. 승인된 신청에서 offeringId가 비어 있으면 조건 검토 중, 값이 있으면 조건 확정으로 표시한다.
 - 성공 HTTP: 200
 - 처리: 활성 Broker 직원이 Issuer 편지로 접수한 발행 신청을 조회한다.
 - 오류: 공통 + COMMON 해당 코드 (04 참조)
@@ -655,14 +655,15 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 응답: offeringId, status, version
 - 성공 HTTP: 201
 - 처리/요구사항 근거: 공모 조건 확정, 시연 100% 증거금 · SEC-011
+- 공모 생성과 `PROJECT_OFFERING_LINKED` Outbox 저장을 같은 트랜잭션에서 처리한다. 같은 멱등 요청은 처음 응답을 반환하며 통보를 추가하지 않는다.
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
 
 ### SEC-012 · POST /api/v1/offerings/{id}/filing-results
 
 - 서비스/담당: Broker / Broker · P2 · v1
 - 목적: 모의 증권 신고 결과와 효력 발생 시각을 기록합니다.
-- 요청: reference, decision, effectiveAt?
-- 응답: offeringId, status, publicAt?
+- 요청: multipart/form-data의 `file` PDF 1개(최대 10 MiB), Idempotency-Key 필수. 시연에서 투자자에게 공개할 최종 투자설명서 PDF를 첨부한다. 서버가 모의 승인 결과와 참조 번호를 생성하고, 같은 객체 참조를 신고서와 투자설명서로 한 트랜잭션에서 연결한다.
+- 응답: offeringId, status, version, submittedAt, effectiveAt, fileUrl. 제출과 효력에 같은 서버 시각을 기록한다.
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 신고·효력 확인 후 공개 · SEC-012·013
 - 오류: 공통 + OFFER 해당 코드 (04 참조)
@@ -676,6 +677,23 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 신고·효력 확인 후 공개 · SEC-012·013
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+
+### 이슈 #160 공모 문서와 증권사 화면 조회
+
+아래 경로는 활성 증권사 직원용이다. 목록은 page(기본 0), size(기본 20, 최대 100), 선택 status를 받는다. 응답은 {items, page, size, totalCount}다.
+
+| 경로 | 동작 |
+|---|---|
+| GET /api/v1/offerings/filing-results | 신고 목록. 필터 PENDING 또는 SUBMITTED. |
+| GET /api/v1/offerings/{id}/filing-results | offeringId, title, companyName, filingType, reference, submissionStatus, submittedAt, effectiveStatus, effectiveAt, fileUrl, history. |
+| GET /api/v1/offerings/publications | 공개 목록. 필터 READY 또는 COMPLETE. 공개 이력이 있으면 이후 청약 단계와 무관하게 COMPLETE다. |
+| GET /api/v1/offerings/{id}/publications | offeringId, title, companyName, productType, offeringAmount(원 정수 문자열), opensAt, closesAt, publicationStatus, publishedAt, status, version, riskSummary, disclosureVersion, disclosureFileUrl, history. |
+| GET /api/v1/offerings/{id}/filing-results/file | 신고서 PDF 다운로드. |
+| GET /api/v1/offerings/{id}/disclosures/file | 직원용 투자설명서 PDF 확인. |
+| GET /api/v1/offerings/{id}/disclosure | MTS 투자자용 PDF 다운로드. 공개 전, 또는 신고 때 연결된 공개용 PDF가 없으면 404. |
+| GET /api/v1/internal/mts/offerings/{id}/disclosure | Broker 내부 PDF 제공. MTS 서비스 토큰으로만 접근한다. |
+
+SEC-012는 DRAFT 또는 기존 FILING_PENDING에서 FILING_APPROVED로 전환한다. PDF는 Broker 전용 객체 저장소에 한 번 저장하고, 신고서와 설명서에 같은 객체 참조를 기록한다. 제출 후 설명서 교체 API는 제공하지 않는다. 원본 파일명은 보관하지 않는다. history는 {action, at} 배열이며 FILING_SUBMITTED, DISCLOSURE_REGISTERED 또는 DISCLOSURE_REPLACED, PUBLISHED를 저장된 시각으로 보여 준다. 기업명은 Issuer 내부 기업 조회에 추가된 name을 사용한다.
 
 ### SEC-014 · GET /api/v1/offerings/{id}/subscriptions
 
@@ -1656,7 +1674,7 @@ MTS-007·022 목록 기본값은 `page=0`과 `size=20`이다. MTS-008은 경로 
 
 상대 서버의 업무 상태를 바꾸거나 상대가 알려 줘야 하는 결과는 outbox·inbox 편지로 주고받는다. 보낼 때는 업무 저장과 편지 저장을 한 트랜잭션에 하고, ShedLock으로 한 서버의 전달기만 상대 내부 경로로 POST한다(Issuer `issuer-outbox-relay`, Broker `broker-company-decision-relay`). 전달은 "최소 한 번"이라 받는 쪽은 (보낸 서비스, eventId)로 중복을 거른다. 수신·발신 종류와 반영 조건은 아래 표와 "Broker 담당자용 계약"을 따른다.
 
-- 기업 등록 조회는 Broker 서비스 토큰으로 Issuer의 `GET /api/v1/internal/broker/company-registrations`와 `GET /api/v1/internal/broker/company-registrations/{id}`를 호출한다. 내부 조회 항목은 companyId, status, updatedAt이며 기업의 Issuer 상태를 반환한다.
+- 기업 등록 조회는 Broker 서비스 토큰으로 Issuer의 `GET /api/v1/internal/broker/company-registrations`와 `GET /api/v1/internal/broker/company-registrations/{id}`를 호출한다. 내부 조회 항목은 companyId, name, status, updatedAt이며 name은 증권사 공모 화면에 사용한다.
 - Broker 수신은 `ISSUER_BROKER_SERVICE_TOKEN`으로 인증한다. 봉투와 payload, aggregateId 일치를 검사한 뒤 Inbox 기록과 업무 반영을 한 트랜잭션으로 처리한다. 응답은 200 `{eventId, outcome}`이다. 반영된 요청은 APPLIED, 같은 eventId는 DUPLICATE, 현재 업무 상태와 일치하지 않는 요청은 IGNORED다. 잘못된 입력이나 아직 지원하지 않는 종류는 400이며 Inbox에 기록하지 않는다. 반영 실패 시 Inbox 기록도 롤백한다.
 - Issuer 전달기가 전송할 다른 이벤트가 대기 중인 환경에서는 해당 종류의 Broker 수신까지 준비한 뒤 전달기를 켠다.
 - 계약 거절·취소 전달기를 켜기 전에 Broker 수신·발신 코드와 REJECTED·CANCELLED 상태 제약 마이그레이션을 배포한다.
@@ -1759,7 +1777,7 @@ Issuer 쪽은 구현을 마쳤고 Broker가 맞춰야 할 부분이다. 형식�
 |---|---|---|---|
 | `COMPANY_REGISTRATION_DECIDED` (#167, 구현됨) | companyId | companyId, decision(APPROVED·REJECTED), reason(REJECTED면 필수), decidedAt, requestedAt | 기업이 PENDING이고 requestedAt이 같을 때만 반영 |
 | `PROJECT_REVIEW_STATUS_CHANGED` (#167, 구현됨) | projectId | reviewId, projectId, sequence(JSON 정수, 1부터), status(UNDER_REVIEW·SUPPLEMENT_REQUIRED·APPROVED·REJECTED), reason?, changedAt | 지금 심사이고 sequence가 더 크며 허용된 전이일 때만 반영 |
-| `PROJECT_OFFERING_LINKED` (#171, 아직) | projectId | projectId, offeringId, linkedAt | offering_id가 비어 있으면 저장(APPLIED), 같은 값이면 APPLIED, 다른 값이 있으면 IGNORED |
+| `PROJECT_OFFERING_LINKED` (#160) | projectId | projectId, offeringId, linkedAt | SEC-011 공모 생성 시 Broker가 발신한다. offering_id가 비어 있으면 저장(APPLIED), 같은 값이면 APPLIED, 다른 값이 있으면 IGNORED |
 | `PROJECT_SECURITY_ISSUED` (#171, 아직) | projectId | projectId, securityId, issuedAt | security_id에 같은 규칙. 이 편지를 받아야 CEO-021 실적 제출이 열린다. 두 연결 통보는 순서와 무관하게 각 값을 독립 저장한다 |
 | `ISSUANCE_APPLICATION_DECIDED` (#171, CANCELLED Broker 연동 #159) | projectId | applicationId, projectId, decision(APPROVED·REJECTED·CANCELLED), reason(REJECTED·CANCELLED면 필수), decidedAt | 사업 행을 잠그고 applicationId가 지금 신청 ID와 같을 때만 반영. REJECTED·CANCELLED면 신청 ID를 비워 새 applicationId로 재신청을 연다(APPLIED), APPROVED면 그대로 APPLIED. 다른 신청 ID·없는 사업은 IGNORED. CANCELLED는 Broker가 `CONTRACT_REJECTED`를 반영(계약 REJECTED + 신청 CANCELLED)한 트랜잭션에서만 보낸다 |
 

@@ -6739,6 +6739,9 @@
               "REJECTED"
             ]
           },
+          "name": {
+            "type": "string"
+          },
           "updatedAt": {
             "type": "string",
             "format": "date-time"
@@ -6747,6 +6750,7 @@
         "required": [
           "companyId",
           "status",
+          "name",
           "updatedAt"
         ]
       },

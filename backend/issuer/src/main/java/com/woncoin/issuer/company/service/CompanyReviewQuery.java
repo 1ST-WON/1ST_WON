@@ -30,7 +30,8 @@ public class CompanyReviewQuery {
     var rows =
         status == null ? companies.findAll(request) : companies.findByStatus(status, request);
     return new Page(
-        rows.map(c -> new Entry(c.getId(), c.getStatus(), c.getStatusChangedAt())).getContent(),
+        rows.map(c -> new Entry(c.getId(), c.getStatus(), c.getStatusChangedAt(), c.getName()))
+            .getContent(),
         page,
         size,
         rows.getTotalElements());
@@ -39,10 +40,11 @@ public class CompanyReviewQuery {
   public Entry get(UUID id) {
     var company =
         companies.findById(id).orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
-    return new Entry(company.getId(), company.getStatus(), company.getStatusChangedAt());
+    return new Entry(
+        company.getId(), company.getStatus(), company.getStatusChangedAt(), company.getName());
   }
 
   public record Page(List<Entry> items, int page, int size, long totalCount) {}
 
-  public record Entry(UUID companyId, CompanyStatus status, Instant updatedAt) {}
+  public record Entry(UUID companyId, CompanyStatus status, Instant updatedAt, String name) {}
 }
