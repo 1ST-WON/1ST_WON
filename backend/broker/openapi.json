@@ -16,6 +16,714 @@
     }
   ],
   "paths": {
+    "/api/v1/distributions": {
+      "get": {
+        "summary": "증권사 분배 회차 목록",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "CALCULATED",
+                "CONFIRMED",
+                "PAYING",
+                "COMPLETED",
+                "ON_HOLD"
+              ]
+            }
+          },
+          {
+            "name": "productName",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "companyName",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "confirmedDate",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "roundId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "securityId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "companyId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid"
+                          },
+                          "productName": {
+                            "type": "string"
+                          },
+                          "companyName": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "PENDING",
+                              "CALCULATED",
+                              "CONFIRMED",
+                              "PAYING",
+                              "COMPLETED",
+                              "ON_HOLD"
+                            ]
+                          },
+                          "version": {
+                            "type": "integer"
+                          },
+                          "recordAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "confirmedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          },
+                          "payoutRequestId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid"
+                          },
+                          "recipientCount": {
+                            "type": "integer"
+                          },
+                          "totalPayableAmount": {
+                            "type": "string",
+                            "pattern": "^(0|[1-9][0-9]*)$"
+                          },
+                          "totalPaidAmount": {
+                            "type": "string",
+                            "pattern": "^(0|[1-9][0-9]*)$"
+                          },
+                          "outstandingAmount": {
+                            "type": "string",
+                            "pattern": "^(0|[1-9][0-9]*)$"
+                          }
+                        }
+                      }
+                    },
+                    "page": {
+                      "type": "integer"
+                    },
+                    "size": {
+                      "type": "integer"
+                    },
+                    "totalCount": {
+                      "type": "integer"
+                    },
+                    "counts": {
+                      "type": "object",
+                      "properties": {
+                        "total": {
+                          "type": "integer"
+                        },
+                        "calculated": {
+                          "type": "integer"
+                        },
+                        "confirmed": {
+                          "type": "integer"
+                        },
+                        "completed": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 오류"
+          },
+          "401": {
+            "description": "인증 필요"
+          },
+          "403": {
+            "description": "직원 권한 필요"
+          },
+          "404": {
+            "description": "회차 없음"
+          },
+          "409": {
+            "description": "회차 상태·버전 또는 요청 충돌"
+          },
+          "422": {
+            "description": "지급 조건 미충족"
+          }
+        }
+      }
+    },
+    "/api/v1/distributions/{id}": {
+      "get": {
+        "summary": "증권사 분배 회차 상세 및 정산 요약",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "roundId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "securityId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "companyId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "productName": {
+                      "type": "string"
+                    },
+                    "companyName": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "PENDING",
+                        "CALCULATED",
+                        "CONFIRMED",
+                        "PAYING",
+                        "COMPLETED",
+                        "ON_HOLD"
+                      ]
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "recordAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "confirmedAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    },
+                    "payoutRequestId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "recipientCount": {
+                      "type": "integer"
+                    },
+                    "totalPayableAmount": {
+                      "type": "string",
+                      "pattern": "^(0|[1-9][0-9]*)$"
+                    },
+                    "totalPaidAmount": {
+                      "type": "string",
+                      "pattern": "^(0|[1-9][0-9]*)$"
+                    },
+                    "outstandingAmount": {
+                      "type": "string",
+                      "pattern": "^(0|[1-9][0-9]*)$"
+                    },
+                    "rightsHolderCount": {
+                      "type": "integer"
+                    },
+                    "eligibleQuantity": {
+                      "type": "string",
+                      "pattern": "^(0|[1-9][0-9]*)$"
+                    },
+                    "distributableAmount": {
+                      "type": "string",
+                      "pattern": "^(0|[1-9][0-9]*)$"
+                    },
+                    "issuerAmount": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "pattern": "^(0|[1-9][0-9]*)$"
+                    },
+                    "history": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "action": {
+                            "type": "string",
+                            "enum": [
+                              "CONFIRMED",
+                              "PAYOUT_REQUESTED",
+                              "COMPLETED"
+                            ]
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 오류"
+          },
+          "401": {
+            "description": "인증 필요"
+          },
+          "403": {
+            "description": "직원 권한 필요"
+          },
+          "404": {
+            "description": "회차 없음"
+          },
+          "409": {
+            "description": "회차 상태·버전 또는 요청 충돌"
+          },
+          "422": {
+            "description": "지급 조건 미충족"
+          }
+        }
+      }
+    },
+    "/api/v1/distributions/{id}/confirmations": {
+      "post": {
+        "summary": "분배금 지급 금액 확정",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expectedVersion": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "expectedVersion"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "roundId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "PENDING",
+                        "CALCULATED",
+                        "CONFIRMED",
+                        "PAYING",
+                        "COMPLETED",
+                        "ON_HOLD"
+                      ]
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "confirmedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 오류"
+          },
+          "401": {
+            "description": "인증 필요"
+          },
+          "403": {
+            "description": "직원 권한 필요"
+          },
+          "404": {
+            "description": "회차 없음"
+          },
+          "409": {
+            "description": "회차 상태·버전 또는 요청 충돌"
+          },
+          "422": {
+            "description": "지급 조건 미충족"
+          }
+        }
+      }
+    },
+    "/api/v1/distributions/{id}/payments": {
+      "get": {
+        "summary": "분배금 계좌별 지급 결과",
+        "x-api-id": "SEC-033",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "PAID",
+                "ZERO_AMOUNT",
+                "FAILED"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "roundId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "PENDING",
+                        "CALCULATED",
+                        "CONFIRMED",
+                        "PAYING",
+                        "COMPLETED",
+                        "ON_HOLD"
+                      ]
+                    },
+                    "totalPaidAmount": {
+                      "type": "string",
+                      "pattern": "^(0|[1-9][0-9]*)$"
+                    },
+                    "lines": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "accountId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "eligibleQuantity": {
+                            "type": "string",
+                            "pattern": "^(0|[1-9][0-9]*)$"
+                          },
+                          "payableAmount": {
+                            "type": "string",
+                            "pattern": "^(0|[1-9][0-9]*)$"
+                          },
+                          "paidAmount": {
+                            "type": "string",
+                            "pattern": "^(0|[1-9][0-9]*)$"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "PENDING",
+                              "PAID",
+                              "ZERO_AMOUNT",
+                              "FAILED"
+                            ]
+                          },
+                          "paymentReference": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 오류"
+          },
+          "401": {
+            "description": "인증 필요"
+          },
+          "403": {
+            "description": "직원 권한 필요"
+          },
+          "404": {
+            "description": "회차 없음"
+          },
+          "409": {
+            "description": "회차 상태·버전 또는 요청 충돌"
+          },
+          "422": {
+            "description": "지급 조건 미충족"
+          }
+        }
+      },
+      "post": {
+        "summary": "분배금 모의 지급 실행",
+        "x-api-id": "SEC-032",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "payoutRequestId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "payoutRequestId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "roundId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "PENDING",
+                        "CALCULATED",
+                        "CONFIRMED",
+                        "PAYING",
+                        "COMPLETED",
+                        "ON_HOLD"
+                      ]
+                    },
+                    "totalPaidAmount": {
+                      "type": "string",
+                      "pattern": "^(0|[1-9][0-9]*)$"
+                    },
+                    "lines": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "accountId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "eligibleQuantity": {
+                            "type": "string",
+                            "pattern": "^(0|[1-9][0-9]*)$"
+                          },
+                          "payableAmount": {
+                            "type": "string",
+                            "pattern": "^(0|[1-9][0-9]*)$"
+                          },
+                          "paidAmount": {
+                            "type": "string",
+                            "pattern": "^(0|[1-9][0-9]*)$"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "PENDING",
+                              "PAID",
+                              "ZERO_AMOUNT",
+                              "FAILED"
+                            ]
+                          },
+                          "paymentReference": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 오류"
+          },
+          "401": {
+            "description": "인증 필요"
+          },
+          "403": {
+            "description": "직원 권한 필요"
+          },
+          "404": {
+            "description": "회차 없음"
+          },
+          "409": {
+            "description": "회차 상태·버전 또는 요청 충돌"
+          },
+          "422": {
+            "description": "지급 조건 미충족"
+          }
+        }
+      }
+    },
     "/api/v1/performance-reports": {
       "get": {
         "summary": "증권사 실적보고 목록",
@@ -1709,6 +2417,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/IssuerPerformanceReportEvent"
+                  },
+                  {
+                    "$ref": "#/components/schemas/IssuerPayoutRequestedEvent"
                   }
                 ]
               }
@@ -18134,6 +18845,65 @@
       }
     },
     "schemas": {
+      "IssuerPayoutRequestedEvent": {
+        "type": "object",
+        "required": [
+          "eventId",
+          "eventType",
+          "aggregateId",
+          "occurredAt",
+          "payload"
+        ],
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "eventType": {
+            "const": "PAYOUT_REQUESTED"
+          },
+          "aggregateId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "payload": {
+            "type": "object",
+            "properties": {
+              "payoutRequestId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "roundId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "projectId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "expectedVersion": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "requestedBy": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "required": [
+              "payoutRequestId",
+              "roundId",
+              "projectId",
+              "expectedVersion",
+              "requestedBy"
+            ]
+          }
+        }
+      },
       "IssuerPerformanceReportEvent": {
         "type": "object",
         "required": [

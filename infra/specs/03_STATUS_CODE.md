@@ -90,3 +90,7 @@
 ## 실적보고 심사
 
 Broker 접수 시 SUBMITTED가 된다. 직원은 SUBMITTED 또는 기존 UNDER_REVIEW 보고서를 APPROVED 또는 REJECTED로 확정한다. 승인된 보고서만 SEC-031 산정에 사용할 수 있다.
+
+## 이슈 #162 분배금 모의 지급
+
+CALCULATED를 직원이 CONFIRMED로 확정한다. Issuer 요청 접수는 payout_requests.REQUESTED로 기록한다. 모의 지급 성공 시 양수 지급 행 PAID, 요청 COMPLETED, 회차 COMPLETED를 한 트랜잭션에서 반영한다. 0원 회차는 산정 시 COMPLETED이며 화면에서는 지급 대상 없음으로 표시한다.
