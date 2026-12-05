@@ -1,6 +1,6 @@
 # DB 데이터 사전
 
-첨부 v2와 #92 이후의 Flyway 변경을 반영한 DB 사전이다. 세 서비스의 인증·업무 테이블 84개를 포함한다. 시간대가 있는 시각은 UTC로 교환하며 금액과 좌수는 API에서 정수 문자열을 사용한다.
+첨부 v2와 #92 이후의 Flyway 변경을 반영한 DB 사전이다. 세 서비스의 인증·업무 테이블 85개를 포함한다. 시간대가 있는 시각은 UTC로 교환하며 금액과 좌수는 API에서 정수 문자열을 사용한다.
 
 서비스 사이에는 논리 참조를 사용한다. `broker.payout_requests.requested_by`는 요청한 발행 기업의 UUID이며, `broker.sessions.user_id`와 실제 직원 참조는 bigint다. `broker.users.created_at`은 기존 행에서 NULL을 허용한다.
 
@@ -24,7 +24,7 @@
 | P-06 | 현재 필수값을 갖춰 CEO-002 호출 시 DRAFT를 생성한다. 기존 DDL을 유지한다. |
 | P-07 | Broker는 요청 이벤트를 받을 때 Issuer가 만든 reviewId로 RECEIVED 심사와 증빙을 한 번 저장한다. 목록·상세는 상태를 변경하지 않는다. #158의 심사 흐름은 별도 착수 없이 진행한다. |
 | P-08 | 필수 조건이 갖춰진 SEC-011에서 공모 행을 만들고 신고·게시 전 상태를 DRAFT로 둔다. |
-| P-09 | CEO-011 성공 시 해당 버전의 accepted_by, accepted_at, ACCEPTED를 함께 기록한다. |
+| P-09 | CEO-011은 동의 편지(`CONTRACT_ACCEPTED`)만 저장하고 202를 준다. Broker가 그 편지를 반영할 때 해당 버전이 PROPOSED이고 version이 같으면 accepted_by, accepted_at, ACCEPTED를 함께 기록한다. |
 | P-10 | 변경 시 새 버전을 추가하고 서비스에서 동의 완료본의 조건 수정을 차단한다. |
 | P-11 | 청약 원본을 합산한다. 동일 투자자·공모의 동시 접수를 직렬화해 둘 다 한도를 통과하는 일을 막는다. |
 | P-12 | 실행 접수 시 PENDING 실행 행을 만들고 계산 성공 시 명세와 확정 상태를 함께 기록한다. |
@@ -93,6 +93,8 @@
 ## `broker.sessions`
 
 [DDL](../flyway/sql/V20261201133239__extend_service_accounts.sql)
+
+Broker는 이 테이블에 Refresh Token의 SHA-256 해시와 최초 만료 시각을 저장한다. 갱신은 기존 해시를 새 해시로 교체하고, 로그아웃은 상태를 `REVOKED`로 바꾼다.
 
 | 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
 |---|---|---|---|---|
@@ -248,7 +250,7 @@ Broker로 보낼 편지(ADR-93)다. `status`는 PENDING·DELIVERED·FAILED다. `
 전달기 시간 관계(시작 때 검사, 모든 값 0 초과): `lock-at-most > batch-time-limit + connect + read + db-timeout × 2(조회 1 + 결과 기록 1) + lock-margin`. 전달기의 조회·결과 기록은 트랜잭션마다 `SET LOCAL lock_timeout`·`statement_timeout`을 db-timeout으로 건다.
 
 FAILED 재처리 절차: 원인(토큰·Broker 경로 등)을 고친 뒤 대상 행을 PENDING으로 되돌리면서 `attempt_count = 0`, `next_attempt_at = now()`, `last_error_code = NULL`로 함께 초기화한다. `attempt_count`를 그대로 두면 다음 실패 한 번에 다시 FAILED가 된다. `delivered_at`은 NULL 그대로다.
-```sql
+```text
 UPDATE issuer.integration_outboxes
 SET status = 'PENDING', attempt_count = 0, next_attempt_at = now(), last_error_code = NULL
 WHERE status = 'FAILED' AND id = :id;
@@ -364,6 +366,20 @@ Issuer 전달기(`issuer-outbox-relay`)를 서버 한 곳에서만 실행하는 
 | `summary` | text | 아니오 | — |  |
 | `submitted_at` | timestamp with time zone | 아니오 | — |  |
 
+## `issuer.payout_requests`
+
+[DDL](../flyway/sql/V20261205140321__add_issuer_project_issuance_links.sql)
+
+분배 지급 요청(CEO-024) 기록이다. 같은 회차·같은 버전의 요청을 한 번만 보내려고 `(round_id, expected_version)`에 UNIQUE를 둔다(다른 멱등 키·다른 멤버도 막는다). `payout_request_id`는 Issuer가 만들어 Broker `payout_requests.id`로 그대로 쓰는 값, `round_id`는 Broker `distribution_rounds.id` 논리 참조다(FK 없음). 저장은 멱등 기록·편지와 한 트랜잭션이다.
+
+| 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
+|---|---|---|---|---|
+| `payout_request_id` | uuid | 아니오 | — | PK |
+| `round_id` | uuid | 아니오 | — | UNIQUE(round_id, expected_version) |
+| `expected_version` | bigint | 아니오 | — | UNIQUE(round_id, expected_version) |
+| `project_id` | uuid | 아니오 | — | FK |
+| `created_at` | timestamp with time zone | 아니오 | `now()` |  |
+
 ## `issuer.project_documents`
 
 [DDL](../flyway/sql/V20261201133243__create_issuer_companies_and_projects.sql)
@@ -381,9 +397,9 @@ Issuer 전달기(`issuer-outbox-relay`)를 서버 한 곳에서만 실행하는 
 
 ## `issuer.projects`
 
-[생성 DDL](../flyway/sql/V20261201133243__create_issuer_companies_and_projects.sql) · [변경 DDL](../flyway/sql/V20261203103310__add_issuer_review_and_created_at_columns.sql) · [변경 DDL](../flyway/sql/V20261204011850__add_issuer_outbox_retry_shedlock_and_current_review.sql)
+[생성 DDL](../flyway/sql/V20261201133243__create_issuer_companies_and_projects.sql) · [변경 DDL](../flyway/sql/V20261203103310__add_issuer_review_and_created_at_columns.sql) · [변경 DDL](../flyway/sql/V20261204011850__add_issuer_outbox_retry_shedlock_and_current_review.sql) · [변경 DDL](../flyway/sql/V20261205140321__add_issuer_project_issuance_links.sql)
 
-`created_at`은 사업 등록 시각이다. ADR-92 마이그레이션 전에 있던 사업은 마이그레이션 실행 시각(모든 기존 행이 같은 값)으로 채웠으므로, 이 값으로 정렬할 때는 `id`를 함께 쓴다. `current_review_id`는 지금 진행 중인 심사의 ID로, 심사 요청(CEO-006) 때 Issuer가 만들어 Broker 편지에 싣는다. Broker 심사 결과 편지는 이 값과 같을 때만 반영한다. 심사를 요청한 적이 없으면 NULL이다. `current_review_sequence`는 지금 심사에서 마지막으로 반영한 Broker 결과 순번(`sequence`)이고, 새 심사 ID가 생기면 0이다. 이보다 크지 않은 순번의 결과는 반영하지 않는다(0 이상 CHECK).
+`created_at`은 사업 등록 시각이다. ADR-92 마이그레이션 전에 있던 사업은 마이그레이션 실행 시각(모든 기존 행이 같은 값)으로 채웠으므로, 이 값으로 정렬할 때는 `id`를 함께 쓴다. `current_review_id`는 지금 진행 중인 심사의 ID로, 심사 요청(CEO-006) 때 Issuer가 만들어 Broker 편지에 싣는다. Broker 심사 결과 편지는 이 값과 같을 때만 반영한다. 심사를 요청한 적이 없으면 NULL이다. `current_review_sequence`는 지금 심사에서 마지막으로 반영한 Broker 결과 순번(`sequence`)이고, 새 심사 ID가 생기면 0이다. 이보다 크지 않은 순번의 결과는 반영하지 않는다(0 이상 CHECK). `issuance_application_id`는 발행 신청(CEO-009) 때 Issuer가 만든 신청 ID로 Broker `issuance_applications.id`와 같은 값을 쓰는 논리 참조다(UNIQUE, 사업마다 한 번). `offering_id`·`security_id`는 Broker 연결 통보(`PROJECT_OFFERING_LINKED`·`PROJECT_SECURITY_ISSUED`)로 처음 받은 값을 저장하는 Broker `offerings.id`·`securities.id` 논리 참조이며, 순서와 무관하게 각각 독립 저장하고 다른 값으로 덮어쓰지 않는다.
 
 | 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
 |---|---|---|---|---|
@@ -397,6 +413,9 @@ Issuer 전달기(`issuer-outbox-relay`)를 서버 한 곳에서만 실행하는 
 | `created_at` | timestamp with time zone | 아니오 | `now()` |  |
 | `current_review_id` | uuid | 예 | — |  |
 | `current_review_sequence` | bigint | 아니오 | `0` |  |
+| `issuance_application_id` | uuid | 예 | — | UNIQUE |
+| `offering_id` | uuid | 예 | — |  |
+| `security_id` | uuid | 예 | — |  |
 
 ## `issuer.report_documents`
 
@@ -437,6 +456,8 @@ Issuer 전달기(`issuer-outbox-relay`)를 서버 한 곳에서만 실행하는 
 | `status` | text | 아니오 | `'PROPOSED'::text` |  |
 | `accepted_by` | bigint | 예 | — |  |
 
+`status` CHECK는 PROPOSED·ACCEPTED·SUPERSEDED다. 계약 거절(CEO-040, #180)의 REJECTED가 없어 Broker가 `CONTRACT_REJECTED`를 반영하려면 CHECK에 REJECTED를 더하는 Broker 마이그레이션이 필요하다(아직, 02 "Broker 담당자용 계약").
+
 ## `broker.issuance_applications`
 
 [DDL](../flyway/sql/V20261201133245__create_broker_reviews_and_offerings.sql) · [결정 이력 DDL](../flyway/sql/V20261205053800__add_broker_issuance_application_decisions.sql)
@@ -452,6 +473,11 @@ Issuer 전달기(`issuer-outbox-relay`)를 서버 한 곳에서만 실행하는 
 | `decided_at` | timestamptz | 예 | — | Broker 결정 시각 |
 | `decided_by` | bigint | 예 | — | FK |
 | `decision_reason` | text | 예 | — | 승인·반려 사유 |
+| `created_at` | timestamp with time zone | 아니오 | `now()` |  |
+
+`created_at`은 신청 행을 만든 시각이다([DDL](../flyway/sql/V20261205075445__add_broker_issuance_application_created_at.sql)). 사업의 현재 계약을 고를 때 가장 최근 신청(created_at 내림차순, 같으면 id)을 쓴다. 마이그레이션 전 행은 마이그레이션 실행 시각으로 모두 같아 id 순이다.
+
+`status` CHECK는 SUBMITTED·UNDER_REVIEW·APPROVED·REJECTED다. 계약 거절에 따른 취소(#180)의 CANCELLED가 없어 CHECK에 CANCELLED를 더하는 Broker 마이그레이션이 필요하다(아직, 02 "Broker 담당자용 계약").
 
 ## `broker.offering_filings`
 

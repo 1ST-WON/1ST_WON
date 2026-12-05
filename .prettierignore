@@ -1,7 +1,5 @@
 **/node_modules
-frontend/**/.next
-frontend/broker/dist
-frontend/**/next-env.d.ts
+frontend/*/dist
 contracts/artifacts
 contracts/cache
 backend

@@ -47,7 +47,7 @@ class IssuerReadIntegrationTest extends BrokerIntegrationTestSupport {
   private static final String DISTRIBUTIONS =
       "{\"items\":[{\"roundId\":\"cccccccc-0000-4000-8000-000000000001\",\"status\":\"PENDING\","
           + "\"recordAt\":\"2026-12-01T00:00:00Z\",\"totalPayableAmount\":\"0\",\"paidAmount\":\"0\","
-          + "\"payoutRequestId\":null}],\"page\":0,\"size\":20,\"totalCount\":1}";
+          + "\"version\":3,\"payoutRequestId\":null}],\"page\":0,\"size\":20,\"totalCount\":1}";
 
   @Autowired private MockMvc mockMvc;
   @Autowired private JwtTokenProvider jwtTokenProvider;
@@ -191,7 +191,8 @@ class IssuerReadIntegrationTest extends BrokerIntegrationTestSupport {
     // then
     result
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.items[0].totalPayableAmount").value("0"));
+        .andExpect(jsonPath("$.items[0].totalPayableAmount").value("0"))
+        .andExpect(jsonPath("$.items[0].version").value(3));
     nullField(result, "$.items[0]", "payoutRequestId");
     assertThat(BROKER.requests())
         .extracting(

@@ -13747,6 +13747,44 @@
         ]
       }
     },
+    "/api/v1/broker/auth/refresh": {
+      "post": {
+        "operationId": "refreshBrokerAuth",
+        "summary": "Broker Access Token 갱신",
+        "description": "Refresh Token 쿠키를 검증하고 새 Access Token을 반환한다. 쿠키를 교체하며 최초 로그인 기준 8시간 만료는 연장하지 않는다.",
+        "parameters": [
+          {
+            "name": "X-Broker-Auth",
+            "in": "header",
+            "required": true,
+            "schema": { "type": "string", "enum": ["browser"] }
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "토큰 갱신 및 Refresh Token 쿠키 교체",
+            "headers": {
+              "Set-Cookie": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["accessToken", "expiresAt"],
+                  "properties": {
+                    "accessToken": { "type": "string" },
+                    "expiresAt": { "type": "string", "format": "date-time" }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "유효하지 않거나 만료된 Refresh Token" },
+          "403": { "description": "요청 출처 보호 검증 실패 또는 비활성 계정" }
+        }
+      }
+    },
     "/api/v1/broker/auth/login": {
       "post": {
         "operationId": "postBrokerAuthLogin",
@@ -13757,7 +13795,15 @@
         "x-api-id": "API-113",
         "x-priority": "하",
         "x-requirements": "SEC001",
-        "description": "검증·처리: broker.users의 login_id와 password_hash(BCrypt)를 검증하고 status=ACTIVE 계정만 토큰을 발급한다 (ADR-89)\n토큰: JWT(HS256) access token만 발급한다. 만료 1시간, refresh 없음. 클레임 sub=userId, aud=broker, role(STAFF)\n실패: 없는 아이디·비밀번호 불일치·비밀번호 미설정 계정은 모두 AUTH-001. 비활성 계정은 비밀번호가 맞을 때만 AUTH-002\n인증·접근: 공개 API(인증 없음). Authorization 헤더가 있어도 검증하지 않는다. Idempotency-Key 대상 아님\n참조 테이블: broker.users",
+        "description": "활성 Broker 직원에게 유효 기간 1시간의 Access Token을 발급한다. X-Broker-Auth: browser 요청에는 최초 로그인부터 최대 8시간 유효한 HttpOnly Refresh Token 쿠키를 추가로 발급한다. 로그인 및 비밀번호 오류는 AUTH-001, 비활성 계정은 AUTH-002다.",
+        "parameters": [
+          {
+            "name": "X-Broker-Auth",
+            "in": "header",
+            "required": false,
+            "schema": { "type": "string", "enum": ["browser"] }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -13915,7 +13961,15 @@
         "x-api-id": "API-114",
         "x-priority": "하",
         "x-requirements": "SEC001",
-        "description": "검증·처리: 서버에 토큰 상태가 없어 무효화하지 않는다 (ADR-89). 클라이언트가 토큰을 버린다. 발급된 토큰은 만료 전까지 유효하다\n인증·접근: aud=broker 토큰 필요. Idempotency-Key 대상 아님\n참조 테이블: 없음",
+        "description": "Broker Access Token으로 인증한다. X-Broker-Auth: browser 요청의 Refresh Token을 폐기하고 쿠키를 삭제한다. 프런트는 메모리의 Access Token을 비운다.",
+        "parameters": [
+          {
+            "name": "X-Broker-Auth",
+            "in": "header",
+            "required": false,
+            "schema": { "type": "string", "enum": ["browser"] }
+          }
+        ],
         "responses": {
           "204": {
             "description": "No Content"
@@ -16643,6 +16697,10 @@
                               "null"
                             ],
                             "format": "uuid"
+                          },
+                          "version": {
+                            "type": "integer",
+                            "minimum": 0
                           }
                         },
                         "required": [
@@ -16651,7 +16709,8 @@
                           "recordAt",
                           "totalPayableAmount",
                           "paidAmount",
-                          "payoutRequestId"
+                          "payoutRequestId",
+                          "version"
                         ]
                       }
                     },
@@ -16693,6 +16752,517 @@
           }
         },
         "description": "X-Issuer-Project-Id가 종목의 사업과 다르면 404. totalPayableAmount는 지급 행 합계, paidAmount는 PAID 지급 합계. 정렬: record_at 내림차순, 같으면 id 오름차순. page·size는 Issuer ReportPageCondition(CEO-004)과 같은 규칙이고 어기면 400 COMMON-001"
+      }
+    },
+    "/api/v1/internal/issuer/contracts/{id}/project": {
+      "get": {
+        "operationId": "brokerIssuerContractProject",
+        "summary": "Issuer 계약의 사업 확인",
+        "security": [
+          {
+            "issuerServiceBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "조회 성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "projectId": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  },
+                  "required": [
+                    "projectId"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "잘못된 요청"
+          },
+          "401": {
+            "description": "인증 필요"
+          },
+          "403": {
+            "description": "권한 없음"
+          },
+          "404": {
+            "description": "리소스를 찾을 수 없음"
+          }
+        },
+        "description": "계약 → 발행 신청 → 심사의 external_project_id. 없는 계약은 404"
+      }
+    },
+    "/api/v1/internal/issuer/distributions/{id}/project": {
+      "get": {
+        "operationId": "brokerIssuerRoundProject",
+        "summary": "Issuer 분배 회차의 사업 확인",
+        "security": [
+          {
+            "issuerServiceBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "조회 성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "projectId": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  },
+                  "required": [
+                    "projectId"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "잘못된 요청"
+          },
+          "401": {
+            "description": "인증 필요"
+          },
+          "403": {
+            "description": "권한 없음"
+          },
+          "404": {
+            "description": "리소스를 찾을 수 없음"
+          }
+        },
+        "description": "회차 → 종목 → 공모 → 발행 신청 → 심사의 external_project_id. 없는 회차는 404"
+      }
+    },
+    "/api/v1/internal/issuer/distributions/{id}": {
+      "get": {
+        "operationId": "brokerIssuerRound",
+        "summary": "Issuer 분배 회차 상태·버전",
+        "security": [
+          {
+            "issuerServiceBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
+          },
+          {
+            "name": "X-Issuer-Project-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "조회 성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "roundId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "roundId",
+                    "status",
+                    "version"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "잘못된 요청"
+          },
+          "401": {
+            "description": "인증 필요"
+          },
+          "403": {
+            "description": "권한 없음"
+          },
+          "404": {
+            "description": "리소스를 찾을 수 없음"
+          }
+        },
+        "description": "CEO-024 보내기 전 확인용. X-Issuer-Project-Id가 회차의 사업과 다르면 404"
+      }
+    },
+    "/api/v1/internal/issuer/projects/{id}/contracts": {
+      "get": {
+        "operationId": "brokerIssuerCurrentContract",
+        "summary": "Issuer 사업의 현재 계약",
+        "security": [
+          {
+            "issuerServiceBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
+          },
+          {
+            "name": "X-Issuer-Project-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "조회 성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "contractId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "version": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "terms": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "조건 본문. Broker에 컬럼이 생기기 전까지 null"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "PROPOSED",
+                        "ACCEPTED",
+                        "SUPERSEDED"
+                      ]
+                    },
+                    "acceptedAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "contractId",
+                    "version",
+                    "terms",
+                    "status",
+                    "acceptedAt"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "잘못된 요청"
+          },
+          "401": {
+            "description": "인증 필요"
+          },
+          "403": {
+            "description": "권한 없음"
+          },
+          "404": {
+            "description": "리소스를 찾을 수 없음"
+          }
+        },
+        "description": "가장 높은 version 계약 하나(같으면 id 오름차순). 없으면 404. terms는 조건 본문 컬럼이 없어 null, terms_ref는 내보내지 않는다. X-Issuer-Project-Id가 경로의 사업 ID와 다르면 404"
+      }
+    },
+    "/api/v1/internal/issuer/offerings/{id}/subscription-trends": {
+      "get": {
+        "operationId": "brokerIssuerSubscriptionTrends",
+        "summary": "Issuer 날짜별 청약 원자료",
+        "security": [
+          {
+            "issuerServiceBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
+          },
+          {
+            "name": "X-Issuer-Project-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "조회 성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "opensAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "bucketAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "cumulativeQuantity": {
+                            "type": "string"
+                          },
+                          "cumulativeAmount": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "bucketAt",
+                          "cumulativeQuantity",
+                          "cumulativeAmount"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "opensAt",
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "잘못된 요청"
+          },
+          "401": {
+            "description": "인증 필요"
+          },
+          "403": {
+            "description": "권한 없음"
+          },
+          "404": {
+            "description": "리소스를 찾을 수 없음"
+          }
+        },
+        "description": "공모 시작일(한국 날짜)부터 끝난 날(오늘 전)까지 하루 단위 고정 칸. INVALID·CANCELLED 제외, 금액은 수량 × 공모 단가. 하루씩 앞으로만 쌓아 구간의 고유 투자자(계좌가 아니라 investor_id, 청약 한도 집계와 같은 기준)가 5명 이상이 되는 날 칸을 닫고 공개하며, 다음 칸은 그다음 날부터 새로 센다. 5명 미만인 끝 구간은 공개하지 않아 공개한 칸의 경계·값은 날짜가 지나도 바뀌지 않는다. 전체 5명 미만이면 빈 목록. 누적은 공모 시작일부터. 투자자·계좌는 내보내지 않는다. 공모 일정이 없으면 opensAt null·빈 목록. X-Issuer-Project-Id가 공모의 사업과 다르면 404"
+      }
+    },
+    "/api/v1/internal/issuer/projects/{id}/performance-reports": {
+      "get": {
+        "operationId": "brokerIssuerPerformanceReports",
+        "summary": "Issuer 실적 보고서 검토 결과",
+        "security": [
+          {
+            "issuerServiceBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
+          },
+          {
+            "name": "X-Issuer-Project-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "description": "0 이상의 부호 없는 10진수(기본 0). 빈 값이면 기본값. 공백·부호·선행 0이 있거나 두 번 오면 400. 같은 이름의 헤더와 !page·_page는 무시. page × size는 2147483647 이하"
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "description": "1~100의 부호 없는 10진수(기본 20). 빈 값이면 기본값. 공백·부호·선행 0이 있거나 두 번 오면 400. 같은 이름의 헤더와 !size·_size는 무시"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "조회 성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "reportId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "reviewStatus": {
+                            "type": "string",
+                            "enum": [
+                              "SUBMITTED",
+                              "UNDER_REVIEW",
+                              "APPROVED",
+                              "REJECTED"
+                            ]
+                          },
+                          "reason": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "reportId",
+                          "reviewStatus",
+                          "reason"
+                        ]
+                      }
+                    },
+                    "page": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "size": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 100
+                    },
+                    "totalCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "page",
+                    "size",
+                    "totalCount"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "잘못된 요청"
+          },
+          "401": {
+            "description": "인증 필요"
+          },
+          "403": {
+            "description": "권한 없음"
+          },
+          "404": {
+            "description": "리소스를 찾을 수 없음"
+          }
+        },
+        "description": "X-Issuer-Project-Id가 경로의 사업 ID와 다르면 404. 정렬: submitted_at 내림차순, 같으면 id 오름차순. page·size는 CEO-004와 같은 규칙이고 프로젝트 확인 뒤에 본다"
       }
     }
   },
@@ -17480,7 +18050,7 @@
             "minimum": 0
           }
         }
-       },
+      },
       "MeResponse": {
         "type": "object",
         "properties": {

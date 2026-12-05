@@ -1,4 +1,4 @@
-FROM node:26.13.1-bookworm-slim AS deps
+FROM node:26.13.1-bookworm-slim AS build
 WORKDIR /app
 RUN npm install -g pnpm@12.21.0
 
@@ -7,23 +7,12 @@ COPY frontend/issuer/package.json frontend/issuer/
 COPY frontend/broker/package.json frontend/broker/
 COPY frontend/mts/package.json frontend/mts/
 COPY contracts/package.json contracts/
-
-FROM deps AS builder
 RUN pnpm --filter broker... install --frozen-lockfile --ignore-scripts
+
 COPY frontend/broker frontend/broker
-RUN pnpm --filter broker build
+COPY backend/broker/openapi.json backend/broker/
+ARG VITE_BROKER_API_BASE_URL=/broker
+RUN pnpm --filter broker build --base /broker/
 
-FROM deps AS portal-api
-ENV NODE_ENV=production PORTAL_API_HOST=0.0.0.0
-RUN pnpm --filter broker... install --prod --frozen-lockfile --ignore-scripts
-COPY --chown=node:node frontend/broker/server frontend/broker/server
-COPY --chown=node:node frontend/broker/src frontend/broker/src
-COPY --chown=node:node frontend/broker/tsconfig.json frontend/broker/
-WORKDIR /app/frontend/broker
-USER node
-EXPOSE 3102
-CMD ["node", "--import", "tsx", "server/start.ts"]
-
-FROM nginx:1.28-alpine AS web
-COPY frontend/broker/nginx.conf /etc/nginx/conf.d/default.conf
-COPY --from=builder /app/frontend/broker/dist /usr/share/nginx/html
+FROM scratch
+COPY --from=build /app/frontend/broker/dist /dist

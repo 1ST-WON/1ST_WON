@@ -1,13 +1,10 @@
 import { useState, type FormEvent } from "react";
+import { useNavigate } from "react-router-dom";
 import { AlertCircleIcon } from "@/shared/ui/icons";
+import { BrokerAuthError, signInBroker } from "@/shared/api/browser-auth";
 
 const FALLBACK_ERROR =
   "로그인 중 문제가 발생했습니다. 잠시 후 다시 시도해 주세요.";
-
-// 데모 계정 자동 입력은 개발 환경에서만 보인다. 운영 번들에는 계정 정보가 들어가지 않는다.
-const SHOW_DEMO_FILL = import.meta.env.DEV;
-const DEMO_EMPLOYEE_ID = "admin";
-const DEMO_PASSWORD = "1234";
 
 const iconProps = {
   viewBox: "0 0 24 24",
@@ -43,6 +40,7 @@ const EyeIcon = ({ className, off }: { className?: string; off: boolean }) => (
 
 /** glass: 영상 위에 뜨는 반투명 로그인 창에서 쓰는 모양. 아니면 흰 카드 안의 모양. */
 export function LoginForm({ glass = false }: { glass?: boolean }) {
+  const navigate = useNavigate();
   const [employeeId, setEmployeeId] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -55,23 +53,13 @@ export function LoginForm({ glass = false }: { glass?: boolean }) {
     if (!canSubmit) return;
     setSubmitting(true);
     try {
-      const response = await fetch("/api/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ employeeId, password }),
-      });
-      if (response.ok) {
-        // 로그인하면 업무 현황으로 바로 간다.
-        window.location.replace("/dashboard");
-        return;
-      }
-      const problem = (await response.json().catch(() => null)) as {
-        detail?: string;
-      } | null;
-      setError(problem?.detail ?? FALLBACK_ERROR);
+      await signInBroker(employeeId.trim(), password);
+      navigate("/dashboard", { replace: true });
+    } catch (error) {
+      setError(
+        error instanceof BrokerAuthError ? error.message : FALLBACK_ERROR,
+      );
       setPassword("");
-    } catch {
-      setError(FALLBACK_ERROR);
     } finally {
       setSubmitting(false);
     }
@@ -142,24 +130,6 @@ export function LoginForm({ glass = false }: { glass?: boolean }) {
           </button>
         </span>
       </label>
-
-      {SHOW_DEMO_FILL && (
-        <button
-          type="button"
-          onClick={() => {
-            setEmployeeId(DEMO_EMPLOYEE_ID);
-            setPassword(DEMO_PASSWORD);
-            setError(null);
-          }}
-          className={`-mt-2 h-10 rounded-xl border border-dashed text-small font-bold transition ${
-            glass
-              ? "border-white/60 text-white hover:bg-white/15"
-              : "border-brand/50 text-brand hover:bg-brand-soft"
-          }`}
-        >
-          테스트 계정 자동 입력
-        </button>
-      )}
 
       {failed && (
         <p

@@ -15,7 +15,7 @@ export function LoginPanel({
     <>
       <div className="flex items-center gap-2.5">
         <Image
-          src="/images/symbol.png"
+          src={`${import.meta.env.BASE_URL}images/symbol.png`}
           alt=""
           width={34}
           height={34}

@@ -3,15 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "concurrently --kill-others-on-fail \"pnpm api:dev\" \"vite\"",
-    "build": "vite build",
-    "start": "node --env-file-if-exists=.env --import tsx server/start.ts",
+    "dev": "pnpm api && vite",
+    "build": "pnpm api && vite build",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "pnpm api && tsc --noEmit",
     "api": "openapi-typescript ../../backend/broker/openapi.json -o src/shared/api/schema.d.ts",
     "preview": "vite preview",
-    "api:dev": "node --env-file-if-exists=.env --watch --import tsx server/start.ts",
-    "test": "node --import tsx --test server/portal.test.ts"
+    "test": "node --import tsx --test src/shared/api/browser-auth.test.ts"
   },
   "dependencies": {
     "@fontsource-variable/noto-sans-kr": "5.3.1",

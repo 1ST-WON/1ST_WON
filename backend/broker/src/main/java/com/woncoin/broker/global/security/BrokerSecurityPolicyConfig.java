@@ -19,7 +19,9 @@ public class BrokerSecurityPolicyConfig {
     return new SecurityPolicy(
         "broker",
         Arrays.stream(UserRole.values()).map(Enum::name).collect(Collectors.toSet()),
-        List.of(paths.matcher(HttpMethod.POST, "/api/v1/broker/auth/login")),
+        List.of(
+            paths.matcher(HttpMethod.POST, "/api/v1/broker/auth/login"),
+            paths.matcher(HttpMethod.POST, "/api/v1/broker/auth/refresh")),
         "/api/v1/broker/**",
         List.of(
             paths.matcher(HttpMethod.GET, "/api/v1/companies"),

@@ -9,7 +9,9 @@ function loadImages(): string[] {
     import.meta.glob("/public/images/dashboard/*.{png,jpg,jpeg,webp,avif}"),
   )
     .sort()
-    .map((file) => file.slice("/public".length));
+    .map(
+      (file) => `${import.meta.env.BASE_URL}${file.slice("/public/".length)}`,
+    );
 }
 
 /** 업무 현황 맨 위의 인사말 카드. 사진이 여러 장이면 자동으로 넘어간다. */
