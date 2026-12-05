@@ -35,7 +35,6 @@ public class BrokerSecurityPolicyConfig {
             paths.matcher(HttpMethod.POST, "/api/v1/companies/{id}/registration-decisions"),
             paths.matcher(HttpMethod.POST, "/api/v1/offerings"),
             paths.matcher(HttpMethod.POST, "/api/v1/offerings/{id}/filing-results"),
-            paths.matcher(HttpMethod.POST, "/api/v1/offerings/{id}/disclosures"),
             paths.matcher(HttpMethod.GET, "/api/v1/offerings/{id}/filing-results/file"),
             paths.matcher(HttpMethod.GET, "/api/v1/offerings/{id}/disclosures/file"),
             paths.matcher(HttpMethod.GET, "/api/v1/offerings/filing-results"),

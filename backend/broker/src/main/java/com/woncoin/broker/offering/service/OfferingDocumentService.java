@@ -208,11 +208,12 @@ public class OfferingDocumentService {
     }
   }
 
-  public Saved upload(String actor, String key, UUID id, Kind kind, DocumentFile file) {
+  public Saved upload(String actor, String key, UUID id, DocumentFile file) {
     if (key == null || key.isBlank() || key.length() > 255) {
       throw new BusinessException(CommonErrorCode.INVALID_INPUT);
     }
     staff.requireActiveStaff(actor);
+    Kind kind = Kind.FILING;
     var transaction = new TransactionTemplate(transactionManager);
     return uploader.upload(
         "offerings/" + id,
@@ -228,7 +229,7 @@ public class OfferingDocumentService {
                   HttpStatus.OK,
                   Saved.class,
                   () -> {
-                    var saved = save(id, kind, object.key());
+                    var saved = save(id, object.key());
                     object.markSaved();
                     return saved;
                   });
@@ -236,25 +237,35 @@ public class OfferingDocumentService {
         documents::references);
   }
 
-  private Saved save(UUID id, Kind kind, String key) {
+  private Saved save(UUID id, String key) {
     var offering =
         offerings
             .lockForPublication(id)
             .orElseThrow(() -> new BusinessException(OfferingErrorCode.NOT_FOUND));
     String status = offering.status();
     Instant at = clock.instant().truncatedTo(ChronoUnit.MICROS);
-    String url = kind.path(id) + "/file";
-    if (kind == Kind.FILING) {
-      if (!"DRAFT".equals(status) && !"FILING_PENDING".equals(status)) {
-        throw new BusinessException(OfferingErrorCode.CONFLICT);
-      }
-      return new Saved(
-          id, "FILING_APPROVED", documents.submitFiling(id, key, at), at, at, null, url);
-    }
-    if (!"FILING_APPROVED".equals(status)) {
+
+    if (!"DRAFT".equals(status) && !"FILING_PENDING".equals(status)) {
       throw new BusinessException(OfferingErrorCode.CONFLICT);
     }
-    return new Saved(id, status, documents.registerDisclosure(id, key, at), null, null, at, url);
+    return new Saved(
+        id,
+        "FILING_APPROVED",
+        documents.submitFiling(id, key, at),
+        at,
+        at,
+        at,
+        Kind.FILING.path(id) + "/file");
+  }
+
+  public byte[] downloadPublicDisclosure(UUID id) {
+    offerings
+        .publicOffering(id)
+        .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
+    return storage.get(
+        documents
+            .publicDisclosureDocument(id)
+            .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND)));
   }
 
   public byte[] download(String actor, UUID id, Kind kind) {

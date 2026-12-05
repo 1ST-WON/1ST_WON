@@ -238,4 +238,4 @@ Broker의 Refresh Token 기록은 위 `broker.sessions`와 직원 관계를 재�
 
 ## 공모 PDF 연결
 
-`broker.offering_filings.document_ref`는 신고서 PDF의 객체 키다. `broker.offerings.disclosure_ref`는 최신 투자설명서 PDF를 가리킨다. 두 PDF는 Broker 전용 객체 저장소에 보관한다. [변경 DDL](../flyway/sql/V20261205141412__add_broker_offering_documents.sql)
+`broker.offering_filings.document_ref`는 신고서 PDF의 객체 키다. `broker.offerings.disclosure_ref`는 최신 투자설명서 PDF를 가리킨다. 신규 신고는 동일 PDF 객체를 두 필드에서 참조한다. PDF는 Broker 전용 객체 저장소에 보관한다. [변경 DDL](../flyway/sql/V20261205141412__add_broker_offering_documents.sql)

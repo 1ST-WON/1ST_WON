@@ -16,6 +16,41 @@
     }
   ],
   "paths": {
+    "/api/v1/internal/mts/offerings/{id}/disclosure": {
+      "get": {
+        "summary": "공개된 투자설명서 PDF 다운로드",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "공개된 투자설명서 PDF",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 필요"
+          },
+          "404": {
+            "description": "미공개 또는 공개 가능 문서 없음"
+          }
+        }
+      }
+    },
     "/api/v1/offerings/{id}/disclosures/file": {
       "get": {
         "summary": "직원용 PDF 다운로드",
@@ -76,93 +111,6 @@
           },
           "404": {
             "description": "파일 없음"
-          }
-        }
-      }
-    },
-    "/api/v1/offerings/{id}/disclosures": {
-      "post": {
-        "summary": "투자설명서 등록·교체",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "maxLength": 255
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "file"
-                ],
-                "properties": {
-                  "file": {
-                    "type": "string",
-                    "format": "binary"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "성공",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "offeringId": {
-                      "type": "string",
-                      "format": "uuid"
-                    },
-                    "status": {
-                      "type": "string"
-                    },
-                    "version": {
-                      "type": "integer"
-                    },
-                    "fileUrl": {
-                      "type": "string"
-                    },
-                    "registeredAt": {
-                      "type": [
-                        "string",
-                        "null"
-                      ],
-                      "format": "date-time"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "잘못된 PDF 또는 요청"
-          },
-          "403": {
-            "description": "권한 없음"
-          },
-          "409": {
-            "description": "상태 또는 멱등 충돌"
           }
         }
       }

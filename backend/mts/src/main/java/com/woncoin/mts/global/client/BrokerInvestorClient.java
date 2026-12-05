@@ -113,39 +113,53 @@ public class BrokerInvestorClient {
   }
 
   private <T> T readOffering(String path, RestClient.RequestHeadersSpec<?> request, Class<T> type) {
+    return decodeOffering(path, readOfferingResponse(path, request), type);
+  }
+
+  public byte[] offeringDisclosure(UUID id) {
+    String path = PREFIX + "/offerings/{id}/disclosure";
+    var response = readOfferingResponse(path, broker.get().uri(path, id));
+    if (response == null
+        || response.contentType() == null
+        || response.body().length == 0
+        || !MediaType.APPLICATION_PDF_VALUE.equalsIgnoreCase(response.contentType())) {
+      throw offeringFailure(path, "missing-pdf-response", CommonErrorCode.INTERNAL_ERROR);
+    }
+    return response.body();
+  }
+
+  private OfferingResponse readOfferingResponse(
+      String path, RestClient.RequestHeadersSpec<?> request) {
     if (token.length() < 32 || !token.chars().allMatch(c -> c >= 0x21 && c <= 0x7E)) {
       throw offeringFailure(path, "unusable-token", CommonErrorCode.INTERNAL_ERROR);
     }
 
-    OfferingResponse received;
     try {
-      received =
-          request
-              .headers(headers -> headers.setBearerAuth(token))
-              .exchange((outbound, response) -> {
-                int status = response.getStatusCode().value();
-                if (!response.getStatusCode().is2xxSuccessful()) {
-                  if (status == 404) {
-                    throw new BusinessException(
-                        CommonErrorCode.NOT_FOUND, new BrokerOfferingFailure(path, "status=404"));
-                  }
-                  var code =
-                      status >= 500 && status <= 599 || status == 429
-                          ? CommonErrorCode.SERVICE_UNAVAILABLE
-                          : CommonErrorCode.INTERNAL_ERROR;
-                  throw offeringFailure(path, "status=" + status, code);
-                }
-                return new OfferingResponse(
-                    response.getHeaders().getFirst(HttpHeaders.CONTENT_TYPE),
-                    response.getBody().readAllBytes());
-              });
+      return request
+          .headers(headers -> headers.setBearerAuth(token))
+          .exchange((outbound, response) -> {
+            int status = response.getStatusCode().value();
+            if (!response.getStatusCode().is2xxSuccessful()) {
+              if (status == 404) {
+                throw new BusinessException(
+                    CommonErrorCode.NOT_FOUND, new BrokerOfferingFailure(path, "status=404"));
+              }
+              var code =
+                  status >= 500 && status <= 599 || status == 429
+                      ? CommonErrorCode.SERVICE_UNAVAILABLE
+                      : CommonErrorCode.INTERNAL_ERROR;
+              throw offeringFailure(path, "status=" + status, code);
+            }
+            return new OfferingResponse(
+                response.getHeaders().getFirst(HttpHeaders.CONTENT_TYPE),
+                response.getBody().readAllBytes());
+          });
     } catch (ResourceAccessException e) {
       throw offeringFailure(
           path, e.getClass().getSimpleName(), CommonErrorCode.SERVICE_UNAVAILABLE);
     } catch (RestClientException e) {
       throw offeringFailure(path, e.getClass().getSimpleName(), CommonErrorCode.INTERNAL_ERROR);
     }
-    return decodeOffering(path, received, type);
   }
 
   private <T> T decodeOffering(String path, OfferingResponse received, Class<T> type) {

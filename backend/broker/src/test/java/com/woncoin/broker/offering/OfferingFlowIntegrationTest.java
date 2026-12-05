@@ -33,6 +33,8 @@ import org.springframework.test.web.servlet.ResultActions;
 import tools.jackson.databind.ObjectMapper;
 
 @TestPropertySource(
+    properties = "MTS_BROKER_SERVICE_TOKEN=mts-test-service-token-for-local-http-only")
+@TestPropertySource(
     properties =
         "BROKER_TRADING_SUPPORT_APPROVALS={\"95000000-0000-4000-8000-000000000023\":\"new-approval\"}")
 class OfferingFlowIntegrationTest extends IntegrationTestSupport {
@@ -82,10 +84,14 @@ class OfferingFlowIntegrationTest extends IntegrationTestSupport {
   }
 
   @Test
-  void 신고서와_투자설명서를_등록한_최신_버전만_공개한다() throws Exception {
+  void 신고에_첨부한_설명서는_공개_후_투자자가_다운로드한다() throws Exception {
     // given
     UUID id = offering("DRAFT");
     String base = "/api/v1/offerings/" + id;
+    String investorFile = "/api/v1/internal/mts/offerings/" + id + "/disclosure";
+    String mtsToken = "Bearer mts-test-service-token-for-local-http-only";
+    jdbc.update(
+        "UPDATE broker.offerings SET disclosure_version=0, disclosure_ref=NULL WHERE id=?", id);
     byte[] pdf = "%PDF-1.7 sample".getBytes(StandardCharsets.UTF_8);
     var file = new MockMultipartFile("file", "original.pdf", "application/pdf", pdf);
     given(storage.get(anyString())).willReturn(pdf);
@@ -105,27 +111,13 @@ class OfferingFlowIntegrationTest extends IntegrationTestSupport {
         .andExpect(jsonPath("$.effectiveStatus").value("EFFECTIVE"));
     mvc.perform(get(base + "/filing-results/file").header(HttpHeaders.AUTHORIZATION, authorization))
         .andExpect(status().isOk());
-    long first =
-        mapper
-            .readTree(
-                upload(base + "/disclosures", "first", file)
-                    .andExpect(status().isOk())
-                    .andReturn()
-                    .getResponse()
-                    .getContentAsString())
-            .path("version")
-            .asLong();
+    mvc.perform(get(base + "/disclosures/file").header(HttpHeaders.AUTHORIZATION, authorization))
+        .andExpect(status().isOk());
+    mvc.perform(get(investorFile).header(HttpHeaders.AUTHORIZATION, mtsToken))
+        .andExpect(status().isNotFound());
     long latest =
-        mapper
-            .readTree(
-                upload(base + "/disclosures", "second", file)
-                    .andExpect(status().isOk())
-                    .andReturn()
-                    .getResponse()
-                    .getContentAsString())
-            .path("version")
-            .asLong();
-    command(base + "/publications", "stale", "{\"expectedVersion\":" + first + "}")
+        jdbc.queryForObject("SELECT version FROM broker.offerings WHERE id=?", Long.class, id);
+    command(base + "/publications", "stale", "{\"expectedVersion\":" + (latest - 1) + "}")
         .andExpect(status().isConflict());
     command(base + "/publications", "latest", "{\"expectedVersion\":" + latest + "}")
         .andExpect(status().isOk())
@@ -136,7 +128,8 @@ class OfferingFlowIntegrationTest extends IntegrationTestSupport {
             jdbc.queryForObject(
                 """
                 SELECT count(*) FROM broker.offering_filings
-                WHERE offering_id=? AND submitted_at=effective_at AND document_ref IS NOT NULL
+                WHERE offering_id=? AND submitted_at=effective_at
+                  AND document_ref=(SELECT disclosure_ref FROM broker.offerings WHERE id=offering_id)
                 """,
                 Long.class,
                 id))
@@ -144,7 +137,13 @@ class OfferingFlowIntegrationTest extends IntegrationTestSupport {
     mvc.perform(get(base + "/publications").header(HttpHeaders.AUTHORIZATION, authorization))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.publicationStatus").value("COMPLETE"))
-        .andExpect(jsonPath("$.history[0].action").value("DISCLOSURE_REPLACED"));
+        .andExpect(jsonPath("$.history[0].action").value("DISCLOSURE_REGISTERED"));
+    mvc.perform(get(investorFile)).andExpect(status().isUnauthorized());
+    mvc.perform(get(investorFile).header(HttpHeaders.AUTHORIZATION, mtsToken))
+        .andExpect(status().isOk())
+        .andExpect(
+            org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().bytes(pdf));
+    upload(base + "/filing-results", "after-publication", file).andExpect(status().isConflict());
   }
 
   private ResultActions upload(String path, String key, MockMultipartFile file) throws Exception {

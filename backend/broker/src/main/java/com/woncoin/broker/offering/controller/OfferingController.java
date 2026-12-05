@@ -66,21 +66,7 @@ public class OfferingController {
       @RequestHeader(value = "Idempotency-Key", required = false) String key,
       MultipartHttpServletRequest request) {
     return documents.upload(
-        jwt.getSubject(), key, id, Kind.FILING, DocumentParts.singleFile(request.getFiles("file")));
-  }
-
-  @PostMapping(value = "/{id}/disclosures", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-  public Saved uploadDisclosure(
-      @AuthenticationPrincipal Jwt jwt,
-      @PathVariable UUID id,
-      @RequestHeader(value = "Idempotency-Key", required = false) String key,
-      MultipartHttpServletRequest request) {
-    return documents.upload(
-        jwt.getSubject(),
-        key,
-        id,
-        Kind.DISCLOSURE,
-        DocumentParts.singleFile(request.getFiles("file")));
+        jwt.getSubject(), key, id, DocumentParts.singleFile(request.getFiles("file")));
   }
 
   @GetMapping("/{id}/filing-results/file")

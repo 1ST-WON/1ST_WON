@@ -7,6 +7,10 @@ import com.woncoin.common.mts.PublicOfferings.Status;
 import com.woncoin.mts.offering.service.OfferingService;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -35,5 +39,17 @@ public class PublicOfferingController {
   @GetMapping("/{id}")
   public Offering detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
     return offerings.publicOffering(Long.parseLong(jwt.getSubject()), id);
+  }
+
+  @GetMapping("/{id}/disclosure")
+  public ResponseEntity<byte[]> disclosure(
+      @AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+    return ResponseEntity.ok()
+        .contentType(MediaType.APPLICATION_PDF)
+        .cacheControl(CacheControl.noStore())
+        .headers(headers ->
+            headers.setContentDisposition(
+                ContentDisposition.attachment().filename("disclosure.pdf").build()))
+        .body(offerings.disclosure(Long.parseLong(jwt.getSubject()), id));
   }
 }

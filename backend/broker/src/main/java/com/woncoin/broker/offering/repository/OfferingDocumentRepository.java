@@ -129,20 +129,8 @@ public class OfferingDocumentRepository {
         .update();
     return jdbc.sql(
             """
-            UPDATE broker.offerings SET status='FILING_APPROVED', version=version+1
-            WHERE id=:id RETURNING version
-            """)
-        .param("id", id)
-        .query(Long.class)
-        .single();
-  }
-
-  public long registerDisclosure(UUID id, String key, Instant at) {
-    return jdbc.sql(
-            """
-            UPDATE broker.offerings
-            SET disclosure_ref=:key, disclosure_registered_at=:at,
-                disclosure_version=disclosure_version+1, version=version+1
+            UPDATE broker.offerings SET status='FILING_APPROVED', disclosure_ref=:key,
+                disclosure_registered_at=:at, disclosure_version=disclosure_version+1, version=version+1
             WHERE id=:id RETURNING version
             """)
         .param("id", id)
@@ -169,6 +157,23 @@ public class OfferingDocumentRepository {
             """
             SELECT disclosure_ref FROM broker.offerings
             WHERE id=:id AND disclosure_registered_at IS NOT NULL
+            """)
+        .param("id", id)
+        .query(String.class)
+        .optional();
+  }
+
+  public Optional<String> publicDisclosureDocument(UUID id) {
+    return jdbc.sql(
+            """
+            SELECT o.disclosure_ref FROM broker.offerings o
+            WHERE o.id=:id AND o.disclosure_registered_at IS NOT NULL
+              AND o.published_at IS NOT NULL
+              AND EXISTS (
+                SELECT 1 FROM broker.offering_filings f
+                WHERE f.offering_id=o.id AND f.document_ref=o.disclosure_ref
+                  AND f.decision='APPROVED'
+              )
             """)
         .param("id", id)
         .query(String.class)

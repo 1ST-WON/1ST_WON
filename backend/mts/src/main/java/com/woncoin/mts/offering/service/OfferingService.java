@@ -25,4 +25,9 @@ public class OfferingService {
     auth.me(actor);
     return broker.publicOffering(id);
   }
+
+  public byte[] disclosure(long actor, UUID id) {
+    auth.me(actor);
+    return broker.offeringDisclosure(id);
+  }
 }
