@@ -10,6 +10,8 @@ import com.woncoin.broker.global.support.IntegrationTestSupport;
 import com.woncoin.common.security.JwtTokenProvider;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -27,6 +29,80 @@ class ProjectReviewIntegrationTest extends IntegrationTestSupport {
   @Autowired MockMvc mvc;
   @Autowired JdbcTemplate jdbc;
   @Autowired JwtTokenProvider tokens;
+
+  @ParameterizedTest
+  @ValueSource(strings = {"APPROVED", "REJECTED"})
+  void 심사를_확정하면_결정과_결과_이벤트를_한_번만_남긴다(String decision) throws Exception {
+    // given
+    UUID review = UUID.randomUUID();
+    UUID project = UUID.randomUUID();
+    String auth = staff();
+    String path = REVIEWS + "/" + review + "/decisions";
+    String reason = "제출 서류 검토 결과";
+    String input =
+        "REJECTED".equals(decision)
+            ? "{\"decision\":\"REJECTED\",\"reason\":\"" + reason + "\"}"
+            : "{\"decision\":\"APPROVED\"}";
+    receive(event(UUID.randomUUID(), review, project, UUID.randomUUID()))
+        .andExpect(status().isOk());
+
+    // when
+    mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(input))
+        .andExpect(status().isUnauthorized());
+    mvc.perform(
+            post(path)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"decision\":\"REJECTED\"}")
+                .header(HttpHeaders.AUTHORIZATION, auth)
+                .header("Idempotency-Key", "invalid-decision"))
+        .andExpect(status().isBadRequest());
+    for (int i = 0; i < 2; i++) {
+      mvc.perform(
+              post(path)
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content(input)
+                  .header(HttpHeaders.AUTHORIZATION, auth)
+                  .header("Idempotency-Key", "final-decision"))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.status").value(decision));
+    }
+    mvc.perform(
+            post(path)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(input)
+                .header(HttpHeaders.AUTHORIZATION, auth)
+                .header("Idempotency-Key", "new-decision"))
+        .andExpect(status().isUnprocessableContent());
+
+    // then
+    var issuerRead =
+        mvc.perform(
+                get("/api/v1/internal/issuer/projects/{id}/reviews", project)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + TOKEN)
+                    .header("X-Issuer-Project-Id", project))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[0].status").value(decision));
+    if ("REJECTED".equals(decision)) {
+      issuerRead.andExpect(jsonPath("$.items[0].reason").value(reason));
+    }
+    assertThat(
+            jdbc.queryForList(
+                """
+                SELECT payload->>'status' FROM broker.integration_outboxes
+                WHERE event_type='PROJECT_REVIEW_STATUS_CHANGED' AND aggregate_id=? AND payload->>'sequence'='1'
+                """,
+                String.class,
+                project.toString()))
+        .containsExactly(decision);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM broker.review_actions WHERE review_id=?", Long.class, review))
+        .isEqualTo(1);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM broker.valuations WHERE review_id=?", Long.class, review))
+        .isZero();
+  }
 
   @Test
   void 보완을_요청하고_같은_심사로_재접수한다() throws Exception {

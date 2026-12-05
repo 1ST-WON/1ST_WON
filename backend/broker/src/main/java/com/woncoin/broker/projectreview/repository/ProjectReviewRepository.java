@@ -87,22 +87,34 @@ public class ProjectReviewRepository {
         .optional();
   }
 
-  public Transition requestSupplement(
-      UUID id, long actor, String reason, String missingTypes, Instant at) {
+  public Transition recordAction(
+      UUID id,
+      long actor,
+      String action,
+      Status status,
+      String reason,
+      String missingTypes,
+      Instant at) {
     jdbc.sql(
             """
             INSERT INTO broker.review_actions
               (review_id, staff_id, action_type, reason, missing_document_types, occurred_at)
-            VALUES (?, ?, 'REQUEST_SUPPLEMENT', ?, CAST(? AS jsonb), ?)
+            VALUES (:id, :actor, :action, :reason, CAST(:types AS jsonb), :at)
             """)
-        .params(id, actor, reason, missingTypes, Timestamp.from(at))
+        .param("id", id)
+        .param("actor", actor)
+        .param("action", action)
+        .param("reason", reason)
+        .param("types", missingTypes)
+        .param("at", Timestamp.from(at))
         .update();
     return jdbc.sql(
             """
-            UPDATE broker.project_reviews SET status='SUPPLEMENT_REQUIRED', status_sequence=status_sequence+1
-            WHERE id=? RETURNING external_project_id, status_sequence
+            UPDATE broker.project_reviews SET status=:status, status_sequence=status_sequence+1
+            WHERE id=:id RETURNING external_project_id, status_sequence
             """)
-        .param(id)
+        .param("status", status.name())
+        .param("id", id)
         .query((row, index) -> new Transition(row.getObject(1, UUID.class), row.getLong(2)))
         .single();
   }

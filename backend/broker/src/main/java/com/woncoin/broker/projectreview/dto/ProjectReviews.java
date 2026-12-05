@@ -2,6 +2,7 @@ package com.woncoin.broker.projectreview.dto;
 
 import com.woncoin.common.validation.NoNullCharacter;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
@@ -56,6 +57,19 @@ public final class ProjectReviews {
       @NotBlank @Size(max = 2000) @NoNullCharacter String reason) {}
 
   public record ReviewUpdate(UUID reviewId, Status status, Instant decidedAt) {}
+
+  public enum Decision {
+    APPROVED,
+    REJECTED
+  }
+
+  public record DecisionRequest(
+      @NotNull Decision decision, @Size(max = 2000) @NoNullCharacter String reason) {
+    @AssertTrue
+    public boolean isReasonGivenWhenRejected() {
+      return decision != Decision.REJECTED || (reason != null && !reason.isBlank());
+    }
+  }
 
   public record StatusChanged(
       UUID reviewId,

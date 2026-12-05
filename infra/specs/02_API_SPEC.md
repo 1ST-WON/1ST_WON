@@ -556,10 +556,10 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 
 - 서비스/담당: Broker / Broker · P2 · v1
 - 목적: 사업 심사 결과를 확정하고 사유를 남깁니다.
-- 요청: decision, reason?
-- 응답: reviewId, status, decidedAt?
+- 요청: decision(APPROVED·REJECTED), reason?(반려 시 필수, 최대 2000자), Idempotency-Key(필수)
+- 응답: reviewId, status(APPROVED·REJECTED), decidedAt
 - 성공 HTTP: 200
-- 처리/요구사항 근거: 심사 확정·보완 처리 · SEC-006·007
+- 처리: 활성 Broker 직원이 `RECEIVED` 심사를 승인 또는 반려로 확정한다. 승인에 가치평가 기록이 필요하지 않다. 처리 이력·상태 변경·심사별 순번·`PROJECT_REVIEW_STATUS_CHANGED` Outbox를 한 트랜잭션에 저장한다. 같은 멱등 키·같은 본문은 기존 결과를 반환한다. 새 요청으로 이미 확정된 심사를 다시 처리할 수 없다. Issuer에서 사업 상태를 갱신하고, 심사 의견은 `CEO-007`에서 조회한다.
 - 오류: 공통 + COMMON 해당 코드 (04 참조)
 
 ### SEC-006 · POST /api/v1/project-reviews/{id}/supplement-requests

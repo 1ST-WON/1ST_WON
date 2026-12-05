@@ -1,5 +1,6 @@
 package com.woncoin.broker.projectreview.controller;
 
+import com.woncoin.broker.projectreview.dto.ProjectReviews.DecisionRequest;
 import com.woncoin.broker.projectreview.dto.ProjectReviews.Page;
 import com.woncoin.broker.projectreview.dto.ProjectReviews.Review;
 import com.woncoin.broker.projectreview.dto.ProjectReviews.ReviewUpdate;
@@ -50,5 +51,14 @@ public class ProjectReviewController {
       @RequestHeader(value = "Idempotency-Key", required = false) String key,
       @Valid @RequestBody SupplementRequest input) {
     return reviews.requestSupplement(jwt.getSubject(), id, key, input);
+  }
+
+  @PostMapping("/{id}/decisions")
+  public ReviewUpdate decide(
+      @AuthenticationPrincipal Jwt jwt,
+      @PathVariable UUID id,
+      @RequestHeader(value = "Idempotency-Key", required = false) String key,
+      @Valid @RequestBody DecisionRequest input) {
+    return reviews.decide(jwt.getSubject(), id, key, input);
   }
 }

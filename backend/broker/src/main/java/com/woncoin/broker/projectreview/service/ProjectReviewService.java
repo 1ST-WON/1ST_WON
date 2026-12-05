@@ -3,6 +3,7 @@ package com.woncoin.broker.projectreview.service;
 import com.woncoin.broker.global.idempotency.BrokerIdempotencyService;
 import com.woncoin.broker.global.outbox.CompanyDecisionRelayConfig;
 import com.woncoin.broker.global.web.BrokerStaffAccess;
+import com.woncoin.broker.projectreview.dto.ProjectReviews.DecisionRequest;
 import com.woncoin.broker.projectreview.dto.ProjectReviews.Page;
 import com.woncoin.broker.projectreview.dto.ProjectReviews.Review;
 import com.woncoin.broker.projectreview.dto.ProjectReviews.ReviewUpdate;
@@ -64,10 +65,37 @@ public class ProjectReviewService {
         input,
         HttpStatus.CREATED,
         ReviewUpdate.class,
-        () -> supplement(actor, id, input));
+        () ->
+            recordAction(
+                actor,
+                id,
+                "REQUEST_SUPPLEMENT",
+                Status.SUPPLEMENT_REQUIRED,
+                input.reason(),
+                mapper.writeValueAsString(input.missingDocumentTypes())));
   }
 
-  private ReviewUpdate supplement(String actor, UUID id, SupplementRequest input) {
+  @Transactional
+  public ReviewUpdate decide(String actor, UUID id, String key, DecisionRequest input) {
+    staff.lockActiveStaff(actor);
+    return idempotency.execute(
+        actor,
+        "/api/v1/project-reviews/" + id + "/decisions",
+        key,
+        input,
+        HttpStatus.OK,
+        ReviewUpdate.class,
+        () ->
+            switch (input.decision()) {
+              case APPROVED ->
+                  recordAction(actor, id, "APPROVE", Status.APPROVED, input.reason(), null);
+              case REJECTED ->
+                  recordAction(actor, id, "REJECT", Status.REJECTED, input.reason(), null);
+            });
+  }
+
+  private ReviewUpdate recordAction(
+      String actor, UUID id, String action, Status next, String reason, String missingTypes) {
     var status =
         reviews.lockStatus(id).orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
     if (status != Status.RECEIVED) {
@@ -75,22 +103,11 @@ public class ProjectReviewService {
     }
     var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
     var change =
-        reviews.requestSupplement(
-            id,
-            Long.parseLong(actor),
-            input.reason(),
-            mapper.writeValueAsString(input.missingDocumentTypes()),
-            now);
+        reviews.recordAction(id, Long.parseLong(actor), action, next, reason, missingTypes, now);
     outbox.append(
         CompanyDecisionRelayConfig.PROJECT_REVIEW_STATUS_CHANGED,
         change.projectId().toString(),
-        new StatusChanged(
-            id,
-            change.projectId(),
-            change.sequence(),
-            Status.SUPPLEMENT_REQUIRED,
-            input.reason(),
-            now));
-    return new ReviewUpdate(id, Status.SUPPLEMENT_REQUIRED, now);
+        new StatusChanged(id, change.projectId(), change.sequence(), next, reason, now));
+    return new ReviewUpdate(id, next, now);
   }
 }
