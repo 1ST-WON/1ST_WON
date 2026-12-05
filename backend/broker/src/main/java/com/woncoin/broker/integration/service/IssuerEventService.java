@@ -5,6 +5,9 @@ import com.woncoin.broker.integration.dto.IssuerEvents.CompanyRegistration;
 import com.woncoin.broker.integration.dto.IssuerEvents.Outcome;
 import com.woncoin.broker.integration.dto.IssuerEvents.Request;
 import com.woncoin.broker.integration.dto.IssuerEvents.Response;
+import com.woncoin.broker.issuanceapplication.dto.IssuanceApplications;
+import com.woncoin.broker.issuanceapplication.repository.IssuanceApplicationRepository;
+import com.woncoin.broker.issuanceapplication.service.IssuanceApplicationService;
 import com.woncoin.broker.projectreview.dto.ProjectReviews.Document;
 import com.woncoin.broker.projectreview.dto.ProjectReviews.Submitted;
 import com.woncoin.broker.projectreview.repository.ProjectReviewRepository;
@@ -28,6 +31,8 @@ public class IssuerEventService {
   private final InboxRecorder inbox;
   private final CompanyDecisionRepository decisions;
   private final ProjectReviewRepository reviews;
+  private final IssuanceApplicationRepository applications;
+  private final IssuanceApplicationService issuance;
   private final Validator validator;
   private final ObjectMapper mapper;
 
@@ -69,8 +74,67 @@ public class IssuerEventService {
         }
         yield () -> reviews.resubmit(request, event.occurredAt());
       }
+      case "ISSUANCE_APPLICATION_SUBMITTED" -> {
+        if (!event.payload().path("desiredQuantity").isString()
+            || !event.payload().path("desiredUnitPrice").isString()) {
+          throw new BusinessException(CommonErrorCode.INVALID_INPUT);
+        }
+        var request = payload(event, IssuanceApplications.Submitted.class);
+        if (!request.projectId().toString().equals(event.aggregateId())) {
+          throw new BusinessException(CommonErrorCode.INVALID_INPUT);
+        }
+        yield () -> applications.receive(request, event.occurredAt());
+      }
+      case "CONTRACT_ACCEPTED" -> {
+        validateContractFields(event, "acceptedBy", "acceptedAt");
+        var request = payload(event, IssuanceApplications.ContractAccepted.class);
+        long actor = contractActor(event, request.projectId().toString(), request.acceptedBy());
+        yield () ->
+            issuance.accept(
+                request.projectId(),
+                request.contractId(),
+                request.version(),
+                actor,
+                request.acceptedAt());
+      }
+      case "CONTRACT_REJECTED" -> {
+        validateContractFields(event, "rejectedBy", "rejectedAt");
+        var request = payload(event, IssuanceApplications.ContractRejected.class);
+        long actor = contractActor(event, request.projectId().toString(), request.rejectedBy());
+        yield () ->
+            issuance.reject(
+                request.projectId(),
+                request.contractId(),
+                request.version(),
+                actor,
+                request.rejectedAt(),
+                request.reason());
+      }
       default -> throw new BusinessException(CommonErrorCode.INVALID_INPUT);
     };
+  }
+
+  private void validateContractFields(Request event, String actor, String timestamp) {
+    var body = event.payload();
+    if (!body.path("version").isIntegralNumber()
+        || !body.path("version").canConvertToInt()
+        || !body.path(actor).isString()
+        || !body.path(timestamp).isString()
+        || !body.path(timestamp).asString().endsWith("Z")
+        || (body.hasNonNull("reason") && !body.path("reason").isString())) {
+      throw new BusinessException(CommonErrorCode.INVALID_INPUT);
+    }
+  }
+
+  private long contractActor(Request event, String projectId, String actor) {
+    if (!projectId.equals(event.aggregateId())) {
+      throw new BusinessException(CommonErrorCode.INVALID_INPUT);
+    }
+    try {
+      return Long.parseLong(actor);
+    } catch (NumberFormatException e) {
+      throw new BusinessException(CommonErrorCode.INVALID_INPUT, e);
+    }
   }
 
   private <T> T payload(Request event, Class<T> type) {
