@@ -64,6 +64,22 @@ public class IssuerSecurityPolicyConfig {
             PathPatternRequestMatcher.withDefaults()
                 .matcher(HttpMethod.GET, "/api/v1/securities/*/trading-summary"),
             PathPatternRequestMatcher.withDefaults()
-                .matcher(HttpMethod.GET, "/api/v1/securities/*/closeout")));
+                .matcher(HttpMethod.GET, "/api/v1/securities/*/closeout"),
+            PathPatternRequestMatcher.withDefaults()
+                .matcher(HttpMethod.POST, "/api/v1/projects/{id}/issuance-applications"),
+            PathPatternRequestMatcher.withDefaults()
+                .matcher(HttpMethod.GET, "/api/v1/projects/*/contracts"),
+            PathPatternRequestMatcher.withDefaults()
+                .matcher(HttpMethod.POST, "/api/v1/contracts/{id}/acceptances"),
+            PathPatternRequestMatcher.withDefaults()
+                .matcher(HttpMethod.POST, "/api/v1/contracts/{id}/rejections"),
+            PathPatternRequestMatcher.withDefaults()
+                .matcher(HttpMethod.GET, "/api/v1/offerings/*/subscription-trends"),
+            PathPatternRequestMatcher.withDefaults()
+                .matcher(HttpMethod.POST, "/api/v1/projects/{id}/performance-reports"),
+            PathPatternRequestMatcher.withDefaults()
+                .matcher(HttpMethod.GET, "/api/v1/projects/*/performance-reports"),
+            PathPatternRequestMatcher.withDefaults()
+                .matcher(HttpMethod.POST, "/api/v1/distributions/{id}/payout-requests")));
   }
 }

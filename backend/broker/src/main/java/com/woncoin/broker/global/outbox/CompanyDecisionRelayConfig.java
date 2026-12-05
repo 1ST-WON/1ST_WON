@@ -20,6 +20,7 @@ import tools.jackson.databind.ObjectMapper;
 public class CompanyDecisionRelayConfig {
   public static final String EVENT_TYPE = "COMPANY_REGISTRATION_DECIDED";
   public static final String PROJECT_REVIEW_STATUS_CHANGED = "PROJECT_REVIEW_STATUS_CHANGED";
+  public static final String ISSUANCE_APPLICATION_DECIDED = "ISSUANCE_APPLICATION_DECIDED";
 
   @Bean
   InboxRecorder brokerInboxRecorder(JdbcClient jdbc) {
@@ -50,7 +51,7 @@ public class CompanyDecisionRelayConfig {
             Duration.ofMinutes(10),
             Duration.ofMinutes(2),
             Duration.ofSeconds(5)),
-        Set.of(EVENT_TYPE, PROJECT_REVIEW_STATUS_CHANGED),
+        Set.of(EVENT_TYPE, PROJECT_REVIEW_STATUS_CHANGED, ISSUANCE_APPLICATION_DECIDED),
         new ReviewApplyingSender(client, reviews));
   }
 }

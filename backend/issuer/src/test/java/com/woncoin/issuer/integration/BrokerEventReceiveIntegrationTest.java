@@ -34,6 +34,8 @@ class BrokerEventReceiveIntegrationTest extends IntegrationTestSupport {
   private static final String URL = "/api/v1/internal/broker/events";
   private static final String DECIDED = "COMPANY_REGISTRATION_DECIDED";
   private static final String REVIEW_CHANGED = "PROJECT_REVIEW_STATUS_CHANGED";
+  private static final String LINKED = "PROJECT_OFFERING_LINKED";
+  private static final String ISSUED = "PROJECT_SECURITY_ISSUED";
   private static final Instant REQUESTED_AT = Instant.parse("2026-12-01T00:00:00.123456Z");
   private static final UUID FIXED_COMPANY = UUID.fromString("00000000-0000-4000-8000-00000000c0de");
 
@@ -584,6 +586,148 @@ class BrokerEventReceiveIntegrationTest extends IntegrationTestSupport {
     assertThat(body(retried)).contains("\"outcome\":\"APPLIED\"");
     assertThat(company(company)).containsEntry("status", "APPROVED");
     assertThat(inboxCount()).isEqualTo(1);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {LINKED, ISSUED})
+  void 연결_통보를_받으면_사업에_공모나_종목_ID가_저장된다(String eventType) throws Exception {
+    // given
+    UUID project = createProject("APPROVED", null);
+    UUID target = UUID.randomUUID();
+
+    // when
+    ResultActions result = receive(link(UUID.randomUUID(), eventType, project, target));
+
+    // then
+    result.andExpect(status().isOk());
+    assertThat(body(result)).contains("\"outcome\":\"APPLIED\"");
+    assertThat(linked(project, eventType)).isEqualTo(target);
+    assertThat(inboxCount()).isEqualTo(1);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {LINKED, ISSUED})
+  void 같은_eventId의_연결_통보가_두_번_오면_두_번째는_DUPLICATE다(String eventType) throws Exception {
+    // given
+    UUID project = createProject("APPROVED", null);
+    UUID target = UUID.randomUUID();
+    String event = link(UUID.randomUUID(), eventType, project, target);
+    receive(event).andExpect(status().isOk());
+
+    // when
+    ResultActions result = receive(event);
+
+    // then
+    result.andExpect(status().isOk());
+    assertThat(body(result)).contains("\"outcome\":\"DUPLICATE\"");
+    assertThat(linked(project, eventType)).isEqualTo(target);
+    assertThat(inboxCount()).isEqualTo(1);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {LINKED, ISSUED})
+  void 이미_다른_ID가_연결된_사업이면_무시하고_처음_값을_유지한다(String eventType) throws Exception {
+    // given
+    UUID project = createProject("APPROVED", null);
+    UUID first = UUID.randomUUID();
+    receive(link(UUID.randomUUID(), eventType, project, first)).andExpect(status().isOk());
+
+    UUID ignoredEvent = UUID.randomUUID();
+
+    // when
+    ResultActions result = receive(link(ignoredEvent, eventType, project, UUID.randomUUID()));
+
+    // then
+    result.andExpect(status().isOk());
+    assertThat(body(result)).contains("\"outcome\":\"IGNORED\"");
+    assertThat(linked(project, eventType)).isEqualTo(first);
+    assertThat(inboxCount()).isEqualTo(2);
+    assertThat(inbox(ignoredEvent)).isEqualTo("broker");
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {LINKED, ISSUED})
+  void 같은_ID를_다른_eventId로_다시_받으면_그대로_APPLIED다(String eventType) throws Exception {
+    // given
+    UUID project = createProject("APPROVED", null);
+    UUID target = UUID.randomUUID();
+    receive(link(UUID.randomUUID(), eventType, project, target)).andExpect(status().isOk());
+
+    // when
+    ResultActions result = receive(link(UUID.randomUUID(), eventType, project, target));
+
+    // then
+    assertThat(body(result)).contains("\"outcome\":\"APPLIED\"");
+    assertThat(linked(project, eventType)).isEqualTo(target);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {LINKED, ISSUED})
+  void 없는_사업의_연결_통보는_inbox에만_남긴다(String eventType) throws Exception {
+    // given
+    UUID missing = UUID.randomUUID();
+
+    // when
+    ResultActions result = receive(link(UUID.randomUUID(), eventType, missing, UUID.randomUUID()));
+
+    // then
+    result.andExpect(status().isOk());
+    assertThat(body(result)).contains("\"outcome\":\"IGNORED\"");
+    assertThat(inboxCount()).isEqualTo(1);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {LINKED, ISSUED})
+  void 연결_통보의_aggregateId가_사업_ID와_다르거나_ID가_빠지면_400이고_inbox에_남지_않는다(String eventType)
+      throws Exception {
+    // given
+    UUID project = createProject("APPROVED", null);
+    String mismatched =
+        envelope(
+            UUID.randomUUID().toString(),
+            eventType,
+            UUID.randomUUID().toString(),
+            linkPayload(eventType, project, UUID.randomUUID()));
+    String missingTarget =
+        envelope(
+            UUID.randomUUID().toString(),
+            eventType,
+            project.toString(),
+            "{\"projectId\":\"" + project + "\",\"linkedAt\":\"2026-12-03T00:00:00Z\"}");
+
+    // when
+    ResultActions first = receive(mismatched);
+    ResultActions second = receive(missingTarget);
+
+    // then
+    expectProblem(first, 400, "COMMON-001");
+    expectProblem(second, 400, "COMMON-001");
+    assertThat(inboxCount()).isZero();
+  }
+
+  private static String link(UUID eventId, String eventType, UUID project, UUID target) {
+    return envelope(
+        eventId.toString(), eventType, project.toString(), linkPayload(eventType, project, target));
+  }
+
+  private static String linkPayload(String eventType, UUID project, UUID target) {
+    return LINKED.equals(eventType)
+        ? "{\"projectId\":\""
+            + project
+            + "\",\"offeringId\":\""
+            + target
+            + "\",\"linkedAt\":\"2026-12-03T00:00:00Z\"}"
+        : "{\"projectId\":\""
+            + project
+            + "\",\"securityId\":\""
+            + target
+            + "\",\"issuedAt\":\"2026-12-03T00:00:00Z\"}";
+  }
+
+  private static UUID linked(UUID project, String eventType) {
+    String column = LINKED.equals(eventType) ? "offering_id" : "security_id";
+    return ADMIN_JDBC.queryForObject(
+        "SELECT " + column + " FROM issuer.projects WHERE id = ?", UUID.class, project);
   }
 
   private ResultActions receive(String event) throws Exception {

@@ -1,11 +1,15 @@
 package com.woncoin.broker.issuerreport.repository;
 
 import com.woncoin.broker.issuerreport.dto.IssuerReports.*;
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -49,6 +53,110 @@ public class IssuerReportRepository {
         .param(id)
         .query(UUID.class)
         .optional();
+  }
+
+  public Optional<UUID> contractProject(UUID id) {
+    return jdbc.sql(
+            """
+            SELECT p.external_project_id FROM broker.investment_contracts c
+            JOIN broker.issuance_applications a ON a.id=c.application_id
+            JOIN broker.project_reviews p ON p.id=a.review_id WHERE c.id=?
+            """)
+        .param(id)
+        .query(UUID.class)
+        .optional();
+  }
+
+  public Optional<UUID> roundProject(UUID id) {
+    return jdbc.sql(
+            "SELECT p.external_project_id "
+                + SECURITY
+                + " JOIN broker.distribution_rounds r ON r.security_id=s.id WHERE r.id=?")
+        .param(id)
+        .query(UUID.class)
+        .optional();
+  }
+
+  public Round round(UUID id) {
+    return jdbc.sql("SELECT status,version FROM broker.distribution_rounds WHERE id=?")
+        .param(id)
+        .query((r, i) -> new Round(id, r.getString(1), r.getLong(2)))
+        .single();
+  }
+
+  // 사업의 현재 계약은 가장 최근 발행 신청의 가장 높은 버전이다. 버전은 신청마다 0부터라 사업 전체에서 비교하면
+  // 거절 뒤 재신청한 새 계약(0)보다 옛 신청의 계약이 앞선다.
+  public Optional<Contract> currentContract(UUID project) {
+    return jdbc.sql(
+            """
+            SELECT c.id,c.version,c.terms,c.status,c.accepted_at FROM broker.investment_contracts c
+            WHERE c.application_id=(
+              SELECT a.id FROM broker.issuance_applications a
+              JOIN broker.project_reviews p ON p.id=a.review_id
+              WHERE p.external_project_id=? ORDER BY a.created_at DESC,a.id LIMIT 1)
+            ORDER BY c.version DESC,c.id LIMIT 1
+            """)
+        .param(project)
+        .query((r, i) ->
+            new Contract(
+                r.getObject(1, UUID.class),
+                r.getInt(2),
+                r.getString(3),
+                r.getString(4),
+                instant(r, 5)))
+        .optional();
+  }
+
+  public Optional<Instant> opensAt(UUID id) {
+    return jdbc.sql("SELECT opens_at FROM broker.offerings WHERE id=?")
+        .param(id)
+        .query((r, i) -> Optional.ofNullable(instant(r, 1)))
+        .single();
+  }
+
+  // 한국 날짜·투자자별로 묶은 청약이다. 청약 한도 집계처럼 계좌가 아니라 투자자로 묶어야 여러 계좌를 가진 한 사람이
+  // 여러 명으로 세어지지 않는다. 투자자 ID는 서비스 밖으로 내보내지 않는다.
+  public List<InvestorDay> investorDays(UUID id, Instant before) {
+    return jdbc.sql(
+            """
+            SELECT (s.received_at AT TIME ZONE 'Asia/Seoul')::date AS day,a.investor_id,
+              sum(s.quantity)::text,sum(s.quantity*o.unit_price)::text
+            FROM broker.subscriptions s JOIN broker.offerings o ON o.id=s.offering_id
+              JOIN broker.securities_accounts a ON a.id=s.account_id
+            WHERE s.offering_id=:id AND s.status NOT IN ('INVALID','CANCELLED') AND s.received_at<:before
+            GROUP BY day,a.investor_id ORDER BY day
+            """)
+        .param("id", id)
+        .param("before", time(before))
+        .query((r, i) ->
+            new InvestorDay(
+                r.getObject(1, LocalDate.class),
+                r.getObject(2, UUID.class),
+                new BigInteger(r.getString(3)),
+                new BigDecimal(r.getString(4))))
+        .list();
+  }
+
+  public PerformanceReports performanceReports(UUID project, int page, int size) {
+    var items =
+        jdbc.sql(
+                """
+                SELECT id,review_status,reason FROM broker.performance_reports
+                WHERE external_project_id=:project
+                ORDER BY submitted_at DESC,id LIMIT :size OFFSET :offset
+                """)
+            .param("project", project)
+            .param("size", size)
+            .param("offset", (long) page * size)
+            .query((r, i) ->
+                new PerformanceReport(r.getObject(1, UUID.class), r.getString(2), r.getString(3)))
+            .list();
+    long total =
+        jdbc.sql("SELECT count(*) FROM broker.performance_reports WHERE external_project_id=?")
+            .param(project)
+            .query(Long.class)
+            .single();
+    return new PerformanceReports(items, page, size, total);
   }
 
   public Reviews reviews(UUID project, int page, int size) {
@@ -133,7 +241,7 @@ public class IssuerReportRepository {
                   coalesce((SELECT sum(m.paid_amount) FROM broker.distribution_lines l
                     JOIN broker.distribution_payments m ON m.line_id=l.id
                     WHERE l.round_id=r.id AND m.status='PAID'),0)::text,
-                  q.id
+                  r.version,q.id
                 FROM broker.distribution_rounds r LEFT JOIN broker.payout_requests q ON q.round_id=r.id
                 WHERE r.security_id=:id ORDER BY r.record_at DESC,r.id LIMIT :size OFFSET :offset
                 """)
@@ -147,7 +255,8 @@ public class IssuerReportRepository {
                     instant(r, 3),
                     r.getString(4),
                     r.getString(5),
-                    r.getObject(6, UUID.class)))
+                    r.getLong(6),
+                    r.getObject(7, UUID.class)))
             .list();
     long total =
         jdbc.sql("SELECT count(*) FROM broker.distribution_rounds WHERE security_id=?")

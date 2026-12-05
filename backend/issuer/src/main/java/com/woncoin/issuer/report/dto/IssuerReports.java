@@ -98,6 +98,7 @@ public final class IssuerReports {
       @NotNull Instant recordAt,
       @NotNull String totalPayableAmount,
       @NotNull String paidAmount,
+      @NotNull Long version,
       UUID payoutRequestId) {}
 
   public record Distributions(

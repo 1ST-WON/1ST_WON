@@ -93,8 +93,8 @@ public class ProjectService {
         project.getFundingPurpose(),
         project.getBusinessCost().toPlainString(),
         project.getStatus(),
-        null,
-        null);
+        idOrNull(project.getOfferingId()),
+        idOrNull(project.getSecurityId()));
   }
 
   private void requireActiveUser(long userId) {
@@ -107,10 +107,18 @@ public class ProjectService {
     }
   }
 
-  // 공모·증권 기능이 아직 없어 연결 ID는 비워 둔다.
+  // 연결 ID는 Broker 연결 통보를 받기 전까지 비어 있다.
   private static ProjectSummaryResponse toSummary(Project project) {
     return new ProjectSummaryResponse(
-        project.getId().toString(), project.getName(), project.getStatus(), null, null);
+        project.getId().toString(),
+        project.getName(),
+        project.getStatus(),
+        idOrNull(project.getOfferingId()),
+        idOrNull(project.getSecurityId()));
+  }
+
+  private static String idOrNull(UUID id) {
+    return id == null ? null : id.toString();
   }
 
   private ProjectRegistrationResponse create(CreateProjectRequest request) {
