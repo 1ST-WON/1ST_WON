@@ -662,8 +662,8 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 
 - 서비스/담당: Broker / Broker · P2 · v1
 - 목적: 모의 증권 신고 결과와 효력 발생 시각을 기록합니다.
-- 요청: multipart/form-data의 `file` PDF 1개(최대 10 MiB), Idempotency-Key 필수. 시연에서 투자자에게 공개할 최종 투자설명서 PDF를 첨부한다. 서버가 모의 승인 결과와 참조 번호를 생성하고, 같은 객체 참조를 신고서와 투자설명서로 한 트랜잭션에서 연결한다.
-- 응답: offeringId, status, version, submittedAt, effectiveAt, fileUrl. 제출과 효력에 같은 서버 시각을 기록한다.
+- 요청: multipart/form-data. 필수 `filing`(증권신고서), 필수 `disclosure`(투자설명서), 선택 `ipValuation`(IP 가치평가서)의 PDF 각 1개, 합계 최대 10 MiB. Idempotency-Key 필수.
+- 응답: offeringId, status, version, submittedAt, effectiveAt, registeredAt, fileUrl(증권신고서). 제출과 효력에 같은 서버 시각을 기록한다.
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 신고·효력 확인 후 공개 · SEC-012·013
 - 오류: 공통 + OFFER 해당 코드 (04 참조)
@@ -685,15 +685,16 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 | 경로 | 동작 |
 |---|---|
 | GET /api/v1/offerings/filing-results | 신고 목록. 필터 PENDING 또는 SUBMITTED. |
-| GET /api/v1/offerings/{id}/filing-results | offeringId, title, companyName, filingType, reference, submissionStatus, submittedAt, effectiveStatus, effectiveAt, fileUrl, history. |
+| GET /api/v1/offerings/{id}/filing-results | offeringId, title, companyName, filingType, reference, submissionStatus, submittedAt, effectiveStatus, effectiveAt, fileUrl, attachments[{type, fileName, fileUrl}], history. |
 | GET /api/v1/offerings/publications | 공개 목록. 필터 READY 또는 COMPLETE. 공개 이력이 있으면 이후 청약 단계와 무관하게 COMPLETE다. |
 | GET /api/v1/offerings/{id}/publications | offeringId, title, companyName, productType, offeringAmount(원 정수 문자열), opensAt, closesAt, publicationStatus, publishedAt, status, version, riskSummary, disclosureVersion, disclosureFileUrl, history. |
-| GET /api/v1/offerings/{id}/filing-results/file | 신고서 PDF 다운로드. |
+| GET /api/v1/offerings/{id}/filing-results/file | 기존 직원용 신고서 PDF 다운로드 경로. |
+| GET /api/v1/offerings/{id}/filing-results/attachments/{type} | 활성 직원용 개별 PDF 다운로드. type은 FILING, DISCLOSURE, IP_VALUATION 중 하나다. |
 | GET /api/v1/offerings/{id}/disclosures/file | 직원용 투자설명서 PDF 확인. |
 | GET /api/v1/offerings/{id}/disclosure | MTS 투자자용 PDF 다운로드. 공개 전, 또는 신고 때 연결된 공개용 PDF가 없으면 404. |
 | GET /api/v1/internal/mts/offerings/{id}/disclosure | Broker 내부 PDF 제공. MTS 서비스 토큰으로만 접근한다. |
 
-SEC-012는 DRAFT 또는 기존 FILING_PENDING에서 FILING_APPROVED로 전환한다. PDF는 Broker 전용 객체 저장소에 한 번 저장하고, 신고서와 설명서에 같은 객체 참조를 기록한다. 제출 후 설명서 교체 API는 제공하지 않는다. 원본 파일명은 보관하지 않는다. history는 {action, at} 배열이며 FILING_SUBMITTED, DISCLOSURE_REGISTERED 또는 DISCLOSURE_REPLACED, PUBLISHED를 저장된 시각으로 보여 준다. 기업명은 Issuer 내부 기업 조회에 추가된 name을 사용한다.
+SEC-012는 DRAFT 또는 기존 FILING_PENDING에서 FILING_APPROVED로 전환한다. PDF는 Broker 전용 객체 저장소에 유형별로 저장한다. 첨부 목록과 신고 결과를 함께 저장하고, 공모에는 투자설명서 참조만 연결한다. 기존 단일 PDF 신고는 첨부 서류 한 건으로 계속 조회되며 기존 다운로드 URL을 사용한다. 제출 후 설명서 교체 API는 제공하지 않는다. 원본 파일명은 보관하지 않는다. history는 {action, at} 배열이며 FILING_SUBMITTED, DISCLOSURE_REGISTERED 또는 DISCLOSURE_REPLACED, PUBLISHED를 저장된 시각으로 보여 준다. 기업명은 Issuer 내부 기업 조회에 추가된 name을 사용한다.
 
 ### SEC-014 · GET /api/v1/offerings/{id}/subscriptions
 

@@ -6,6 +6,7 @@ import com.woncoin.broker.global.storage.DocumentFile;
 import com.woncoin.broker.global.storage.DocumentFingerprint;
 import com.woncoin.broker.global.storage.DocumentUploader;
 import com.woncoin.broker.global.storage.ObjectStorage;
+import com.woncoin.broker.global.storage.UploadedObject;
 import com.woncoin.broker.global.web.BrokerStaffAccess;
 import com.woncoin.broker.offering.repository.OfferingDocumentRepository;
 import com.woncoin.broker.offering.repository.OfferingDocumentRepository.View;
@@ -16,7 +17,9 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -29,6 +32,30 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 @RequiredArgsConstructor
 public class OfferingDocumentService {
+  public enum AttachmentType {
+    FILING("filing", "filing.pdf"),
+    DISCLOSURE("disclosure", "disclosure.pdf"),
+    IP_VALUATION("ipValuation", "ip-valuation.pdf");
+
+    private final String part;
+    private final String fileName;
+
+    AttachmentType(String part, String fileName) {
+      this.part = part;
+      this.fileName = fileName;
+    }
+
+    public String part() {
+      return part;
+    }
+
+    public String fileName() {
+      return fileName;
+    }
+  }
+
+  public record Attachment(AttachmentType type, String fileName, String fileUrl) {}
+
   public enum Kind {
     FILING("filing-results", "filing.pdf"),
     DISCLOSURE("disclosures", "disclosure.pdf");
@@ -74,6 +101,7 @@ public class OfferingDocumentService {
       String effectiveStatus,
       Instant effectiveAt,
       String fileUrl,
+      List<Attachment> attachments,
       List<History> history) {}
 
   public record Publication(
@@ -109,7 +137,7 @@ public class OfferingDocumentService {
     Map<UUID, String> names = new HashMap<>();
     var items =
         documents.views(false, filter, page, size).stream()
-            .map(view -> filing(view, companyName(view, names)))
+            .map(view -> filing(view, companyName(view, names), List.of()))
             .toList();
     return new Page<>(items, page, size, documents.count(false, filter));
   }
@@ -117,7 +145,7 @@ public class OfferingDocumentService {
   public Filing filing(String actor, UUID id) {
     staff.requireActiveStaff(actor);
     var view = view(id);
-    return filing(view, companyName(view, new HashMap<>()));
+    return filing(view, companyName(view, new HashMap<>()), attachments(view));
   }
 
   public Page<Publication> publications(String actor, String filter, int page, int size) {
@@ -149,7 +177,23 @@ public class OfferingDocumentService {
     return names.get(id);
   }
 
-  private Filing filing(View view, String companyName) {
+  private List<Attachment> attachments(View view) {
+    if (view.filingId() == null) {
+      return List.of();
+    }
+    String base = Kind.FILING.path(view.id());
+    var attachments =
+        documents.attachmentTypes(view.filingId()).stream()
+            .map(AttachmentType::valueOf)
+            .map(type -> new Attachment(type, type.fileName(), base + "/attachments/" + type))
+            .toList();
+    if (attachments.isEmpty() && view.filingFile()) {
+      return List.of(new Attachment(AttachmentType.FILING, Kind.FILING.fileName(), base + "/file"));
+    }
+    return attachments;
+  }
+
+  private Filing filing(View view, String companyName, List<Attachment> attachments) {
     String effect =
         view.effectiveAt() == null
             ? null
@@ -165,6 +209,7 @@ public class OfferingDocumentService {
         effect,
         view.effectiveAt(),
         view.filingFile() ? Kind.FILING.path(view.id()) + "/file" : null,
+        attachments,
         view.submittedAt() == null
             ? List.of()
             : List.of(new History("FILING_SUBMITTED", view.submittedAt())));
@@ -208,36 +253,69 @@ public class OfferingDocumentService {
     }
   }
 
-  public Saved upload(String actor, String key, UUID id, DocumentFile file) {
-    if (key == null || key.isBlank() || key.length() > 255) {
+  public Saved upload(String actor, String key, UUID id, Map<AttachmentType, DocumentFile> files) {
+    if (key == null
+        || key.isBlank()
+        || key.length() > 255
+        || !files.containsKey(AttachmentType.FILING)
+        || !files.containsKey(AttachmentType.DISCLOSURE)
+        || files.values().stream().mapToLong(DocumentFile::size).sum() > DocumentFile.MAX_SIZE) {
       throw new BusinessException(CommonErrorCode.INVALID_INPUT);
     }
     staff.requireActiveStaff(actor);
     Kind kind = Kind.FILING;
     var transaction = new TransactionTemplate(transactionManager);
-    return uploader.upload(
-        "offerings/" + id,
-        file,
-        object ->
+    var request =
+        files.entrySet().stream()
+            .sorted(Map.Entry.comparingByKey())
+            .map(entry -> DocumentFingerprint.of(id, entry.getKey(), entry.getValue()))
+            .toList();
+    return uploadAttachments(
+        id,
+        files.entrySet().stream().sorted(Map.Entry.comparingByKey()).toList(),
+        0,
+        new EnumMap<>(AttachmentType.class),
+        uploaded ->
             transaction.execute(status -> {
               staff.lockActiveStaff(actor);
               return idempotency.execute(
                   actor,
                   kind.path(id),
                   key,
-                  DocumentFingerprint.of(id, kind, file),
+                  request,
                   HttpStatus.OK,
                   Saved.class,
                   () -> {
-                    var saved = save(id, object.key());
-                    object.markSaved();
+                    Map<String, String> keys = new LinkedHashMap<>();
+                    uploaded.forEach((type, object) -> keys.put(type.name(), object.key()));
+                    var saved = save(id, keys);
+                    uploaded.values().forEach(UploadedObject::markSaved);
                     return saved;
                   });
-            }),
+            }));
+  }
+
+  private Saved uploadAttachments(
+      UUID id,
+      List<Map.Entry<AttachmentType, DocumentFile>> files,
+      int index,
+      Map<AttachmentType, UploadedObject> uploaded,
+      java.util.function.Function<Map<AttachmentType, UploadedObject>, Saved> save) {
+    if (index == files.size()) {
+      return save.apply(uploaded);
+    }
+    var file = files.get(index);
+    return uploader.upload(
+        "offerings/" + id,
+        file.getValue(),
+        object -> {
+          uploaded.put(file.getKey(), object);
+          return uploadAttachments(id, files, index + 1, uploaded, save);
+        },
         documents::references);
   }
 
-  private Saved save(UUID id, String key) {
+  private Saved save(UUID id, Map<String, String> keys) {
     var offering =
         offerings
             .lockForPublication(id)
@@ -251,7 +329,7 @@ public class OfferingDocumentService {
     return new Saved(
         id,
         "FILING_APPROVED",
-        documents.submitFiling(id, key, at),
+        documents.submitFiling(id, keys, at),
         at,
         at,
         at,
@@ -274,5 +352,17 @@ public class OfferingDocumentService {
         (kind == Kind.FILING ? documents.filingDocument(id) : documents.disclosureDocument(id))
             .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
     return storage.get(key);
+  }
+
+  public byte[] downloadAttachment(String actor, UUID id, AttachmentType type) {
+    staff.requireActiveStaff(actor);
+    var view = view(id);
+    if (view.filingId() == null) {
+      throw new BusinessException(CommonErrorCode.NOT_FOUND);
+    }
+    return storage.get(
+        documents
+            .attachment(view.filingId(), type.name())
+            .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND)));
   }
 }

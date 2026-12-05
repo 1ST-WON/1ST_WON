@@ -1,5 +1,6 @@
 package com.woncoin.broker.offering.controller;
 
+import com.woncoin.broker.global.storage.DocumentFile;
 import com.woncoin.broker.global.storage.DocumentParts;
 import com.woncoin.broker.offering.dto.OfferingRequests.Create;
 import com.woncoin.broker.offering.dto.OfferingRequests.Publish;
@@ -8,10 +9,14 @@ import com.woncoin.broker.offering.dto.OfferingResponses.Created;
 import com.woncoin.broker.offering.dto.OfferingResponses.Published;
 import com.woncoin.broker.offering.dto.OfferingResponses.Subscriptions;
 import com.woncoin.broker.offering.service.OfferingDocumentService;
+import com.woncoin.broker.offering.service.OfferingDocumentService.AttachmentType;
 import com.woncoin.broker.offering.service.OfferingDocumentService.Kind;
 import com.woncoin.broker.offering.service.OfferingDocumentService.Saved;
 import com.woncoin.broker.offering.service.OfferingService;
+import com.woncoin.common.exception.BusinessException;
+import com.woncoin.common.exception.CommonErrorCode;
 import jakarta.validation.Valid;
+import java.util.EnumMap;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
@@ -65,14 +70,29 @@ public class OfferingController {
       @PathVariable UUID id,
       @RequestHeader(value = "Idempotency-Key", required = false) String key,
       MultipartHttpServletRequest request) {
-    return documents.upload(
-        jwt.getSubject(), key, id, DocumentParts.singleFile(request.getFiles("file")));
+    var files = new EnumMap<AttachmentType, DocumentFile>(AttachmentType.class);
+    for (AttachmentType type : AttachmentType.values()) {
+      var parts = request.getFiles(type.part());
+      if (type != AttachmentType.IP_VALUATION || !parts.isEmpty()) {
+        files.put(type, DocumentParts.singleFile(parts));
+      }
+    }
+    if (files.size() != request.getMultiFileMap().size()) {
+      throw new BusinessException(CommonErrorCode.INVALID_INPUT);
+    }
+    return documents.upload(jwt.getSubject(), key, id, files);
   }
 
   @GetMapping("/{id}/filing-results/file")
   public ResponseEntity<byte[]> filingFile(
       @AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
     return file(jwt, id, Kind.FILING);
+  }
+
+  @GetMapping("/{id}/filing-results/attachments/{type}")
+  public ResponseEntity<byte[]> filingAttachment(
+      @AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @PathVariable AttachmentType type) {
+    return pdf(type.fileName(), documents.downloadAttachment(jwt.getSubject(), id, type));
   }
 
   @GetMapping("/filing-results")
@@ -112,13 +132,17 @@ public class OfferingController {
   }
 
   private ResponseEntity<byte[]> file(Jwt jwt, UUID id, Kind kind) {
+    return pdf(kind.fileName(), documents.download(jwt.getSubject(), id, kind));
+  }
+
+  private ResponseEntity<byte[]> pdf(String fileName, byte[] contents) {
     return ResponseEntity.ok()
         .contentType(MediaType.APPLICATION_PDF)
         .cacheControl(CacheControl.noStore())
         .headers(headers ->
             headers.setContentDisposition(
-                ContentDisposition.attachment().filename(kind.fileName()).build()))
-        .body(documents.download(jwt.getSubject(), id, kind));
+                ContentDisposition.attachment().filename(fileName).build()))
+        .body(contents);
   }
 
   @GetMapping("/{id}/subscriptions")

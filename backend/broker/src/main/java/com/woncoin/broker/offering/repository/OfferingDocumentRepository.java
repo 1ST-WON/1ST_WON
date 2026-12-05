@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -26,12 +27,12 @@ public class OfferingDocumentRepository {
       SELECT o.id, o.title, r.company_id, o.status, o.version, o.target_quantity * o.unit_price AS amount,
              o.opens_at, o.closes_at, o.risk_summary, o.published_at,
              o.disclosure_version, o.disclosure_registered_at,
-             f.external_reference, f.submitted_at, f.effective_at, f.document_ref
+             f.id AS filing_id, f.external_reference, f.submitted_at, f.effective_at, f.document_ref
       """
           + FROM
           + """
           LEFT JOIN LATERAL (
-            SELECT external_reference, submitted_at, effective_at, document_ref
+            SELECT id, external_reference, submitted_at, effective_at, document_ref
             FROM broker.offering_filings WHERE offering_id=o.id AND decision='APPROVED'
             ORDER BY effective_at DESC NULLS FIRST, id LIMIT 1
           ) f ON true
@@ -50,6 +51,7 @@ public class OfferingDocumentRepository {
       Instant publishedAt,
       int disclosureVersion,
       Instant disclosureAt,
+      UUID filingId,
       String filingReference,
       Instant submittedAt,
       Instant effectiveAt,
@@ -104,6 +106,7 @@ public class OfferingDocumentRepository {
         instant(row, "published_at"),
         row.getInt("disclosure_version"),
         instant(row, "disclosure_registered_at"),
+        row.getObject("filing_id", UUID.class),
         row.getString("external_reference"),
         instant(row, "submitted_at"),
         instant(row, "effective_at"),
@@ -115,18 +118,31 @@ public class OfferingDocumentRepository {
     return timestamp == null ? null : timestamp.toInstant();
   }
 
-  public long submitFiling(UUID id, String key, Instant at) {
-    jdbc.sql(
-            """
-            INSERT INTO broker.offering_filings
-              (offering_id, external_reference, decision, effective_at, submitted_at, document_ref)
-            VALUES (:id, :reference, 'APPROVED', :at, :at, :key)
-            """)
-        .param("id", id)
-        .param("reference", "MOCK-" + UUID.randomUUID())
-        .param("at", OffsetDateTime.ofInstant(at, ZoneOffset.UTC))
-        .param("key", key)
-        .update();
+  public long submitFiling(UUID id, Map<String, String> keys, Instant at) {
+    UUID filing =
+        jdbc.sql(
+                """
+                INSERT INTO broker.offering_filings
+                  (offering_id, external_reference, decision, effective_at, submitted_at, document_ref)
+                VALUES (:id, :reference, 'APPROVED', :at, :at, :key)
+                RETURNING id
+                """)
+            .param("id", id)
+            .param("reference", "MOCK-" + UUID.randomUUID())
+            .param("at", OffsetDateTime.ofInstant(at, ZoneOffset.UTC))
+            .param("key", keys.get("FILING"))
+            .query(UUID.class)
+            .single();
+    keys.forEach((type, key) ->
+        jdbc.sql(
+                """
+                INSERT INTO broker.offering_filing_attachments (filing_id, document_type, document_ref)
+                VALUES (:id, :type, :key)
+                """)
+            .param("id", filing)
+            .param("type", type)
+            .param("key", key)
+            .update());
     return jdbc.sql(
             """
             UPDATE broker.offerings SET status='FILING_APPROVED', disclosure_ref=:key,
@@ -134,7 +150,7 @@ public class OfferingDocumentRepository {
             WHERE id=:id RETURNING version
             """)
         .param("id", id)
-        .param("key", key)
+        .param("key", keys.get("DISCLOSURE"))
         .param("at", OffsetDateTime.ofInstant(at, ZoneOffset.UTC))
         .query(Long.class)
         .single();
@@ -163,6 +179,29 @@ public class OfferingDocumentRepository {
         .optional();
   }
 
+  public List<String> attachmentTypes(UUID filingId) {
+    return jdbc.sql(
+            """
+            SELECT document_type FROM broker.offering_filing_attachments WHERE filing_id=:id
+            ORDER BY CASE document_type WHEN 'FILING' THEN 1 WHEN 'DISCLOSURE' THEN 2 ELSE 3 END
+            """)
+        .param("id", filingId)
+        .query(String.class)
+        .list();
+  }
+
+  public Optional<String> attachment(UUID filingId, String type) {
+    return jdbc.sql(
+            """
+            SELECT document_ref FROM broker.offering_filing_attachments
+            WHERE filing_id=:id AND document_type=:type
+            """)
+        .param("id", filingId)
+        .param("type", type)
+        .query(String.class)
+        .optional();
+  }
+
   public Optional<String> publicDisclosureDocument(UUID id) {
     return jdbc.sql(
             """
@@ -171,8 +210,15 @@ public class OfferingDocumentRepository {
               AND o.published_at IS NOT NULL
               AND EXISTS (
                 SELECT 1 FROM broker.offering_filings f
-                WHERE f.offering_id=o.id AND f.document_ref=o.disclosure_ref
-                  AND f.decision='APPROVED'
+                WHERE f.offering_id=o.id AND f.decision='APPROVED'
+                  AND (
+                    EXISTS (SELECT 1 FROM broker.offering_filing_attachments a
+                            WHERE a.filing_id=f.id AND a.document_type='DISCLOSURE'
+                              AND a.document_ref=o.disclosure_ref)
+                    OR (f.document_ref=o.disclosure_ref AND NOT EXISTS (
+                      SELECT 1 FROM broker.offering_filing_attachments a WHERE a.filing_id=f.id
+                    ))
+                  )
               )
             """)
         .param("id", id)
@@ -185,6 +231,7 @@ public class OfferingDocumentRepository {
             """
             SELECT EXISTS (SELECT 1 FROM broker.offering_filings WHERE document_ref=:key)
                 OR EXISTS (SELECT 1 FROM broker.offerings WHERE disclosure_ref=:key)
+                OR EXISTS (SELECT 1 FROM broker.offering_filing_attachments WHERE document_ref=:key)
             """)
         .param("key", key)
         .query(Boolean.class)

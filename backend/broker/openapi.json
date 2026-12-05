@@ -16,6 +16,51 @@
     }
   ],
   "paths": {
+    "/api/v1/offerings/{id}/filing-results/attachments/{type}": {
+      "get": {
+        "summary": "증권신고 첨부 PDF 유형별 다운로드",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "type",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "FILING",
+                "DISCLOSURE",
+                "IP_VALUATION"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PDF",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "파일 없음"
+          }
+        }
+      }
+    },
     "/api/v1/internal/mts/offerings/{id}/disclosure": {
       "get": {
         "summary": "공개된 투자설명서 PDF 다운로드",
@@ -365,6 +410,33 @@
                         "string",
                         "null"
                       ]
+                    },
+                    "attachments": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "type",
+                          "fileName",
+                          "fileUrl"
+                        ],
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "FILING",
+                              "DISCLOSURE",
+                              "IP_VALUATION"
+                            ]
+                          },
+                          "fileName": {
+                            "type": "string"
+                          },
+                          "fileUrl": {
+                            "type": "string"
+                          }
+                        }
+                      }
                     }
                   }
                 }
@@ -408,14 +480,24 @@
               "schema": {
                 "type": "object",
                 "required": [
-                  "file"
+                  "filing",
+                  "disclosure"
                 ],
                 "properties": {
-                  "file": {
+                  "filing": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "disclosure": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "ipValuation": {
                     "type": "string",
                     "format": "binary"
                   }
-                }
+                },
+                "description": "PDF 유형별 한 개, 합계 최대 10 MiB"
               }
             }
           }
