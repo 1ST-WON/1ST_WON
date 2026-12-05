@@ -2,6 +2,8 @@ package com.woncoin.issuer.issuance.controller;
 
 import com.woncoin.issuer.issuance.dto.Contract;
 import com.woncoin.issuer.issuance.dto.ContractAcceptanceRequest;
+import com.woncoin.issuer.issuance.dto.ContractRejectionRequest;
+import com.woncoin.issuer.issuance.dto.ContractRejectionResponse;
 import com.woncoin.issuer.issuance.dto.IssuanceApplicationRequest;
 import com.woncoin.issuer.issuance.dto.IssuanceApplicationResponse;
 import com.woncoin.issuer.issuance.service.ContractService;
@@ -60,5 +62,15 @@ public class IssuanceController {
       @PathVariable UUID id,
       @Valid @RequestBody ContractAcceptanceRequest request) {
     return contractService.accept(Long.parseLong(jwt.getSubject()), key, id, request);
+  }
+
+  @PostMapping("/contracts/{id}/rejections")
+  @ResponseStatus(HttpStatus.ACCEPTED)
+  public ContractRejectionResponse reject(
+      @AuthenticationPrincipal Jwt jwt,
+      @RequestHeader(value = "Idempotency-Key", required = false) String key,
+      @PathVariable UUID id,
+      @Valid @RequestBody ContractRejectionRequest request) {
+    return contractService.reject(Long.parseLong(jwt.getSubject()), key, id, request);
   }
 }

@@ -299,6 +299,28 @@ class IssuanceApplicationIntegrationTest extends IssuerApiTestSupport {
   }
 
   @Test
+  void 취소_결과를_받으면_신청_ID가_비워지고_새_키로_다시_신청하면_201이고_새_신청_ID다() throws Exception {
+    // given
+    long me = createUser("ceo01", "ACTIVE");
+    UUID review = UUID.randomUUID();
+    UUID project = createProject(createCompany(me), "APPROVED", review);
+    UUID first = applicationOf(apply(me, project, "key-1", request(review, "100", "10000")));
+    receiveDecision(UUID.randomUUID(), project, first, "CANCELLED", "\"CONTRACT_REJECTED\"")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.outcome").value("APPLIED"));
+    assertThat(projectRow(project)).containsEntry("issuance_application_id", null);
+
+    // when
+    ResultActions result = apply(me, project, "key-2", request(review, "100", "10000"));
+
+    // then
+    result.andExpect(status().isCreated());
+    UUID second = applicationOf(result);
+    assertThat(second).isNotEqualTo(first);
+    assertThat(projectRow(project)).containsEntry("issuance_application_id", second);
+  }
+
+  @Test
   void 같은_eventId의_신청_결과가_두_번_오면_두_번째는_DUPLICATE다() throws Exception {
     // given
     long me = createUser("ceo01", "ACTIVE");
@@ -325,7 +347,7 @@ class IssuanceApplicationIntegrationTest extends IssuerApiTestSupport {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"APPROVED", "REJECTED"})
+  @ValueSource(strings = {"APPROVED", "REJECTED", "CANCELLED"})
   void 지금_신청이_아닌_applicationId의_결과는_IGNORED이고_지금_신청을_유지한다(String decision) throws Exception {
     // given
     long me = createUser("ceo01", "ACTIVE");
@@ -380,7 +402,15 @@ class IssuanceApplicationIntegrationTest extends IssuerApiTestSupport {
   @ParameterizedTest
   @CsvSource(
       delimiter = '|',
-      value = {"REJECTED|", "REJECTED|\"\"", "REJECTED|\"  \"", "HOLD|\"사유\"", "|\"사유\""})
+      value = {
+        "REJECTED|",
+        "REJECTED|\"\"",
+        "REJECTED|\"  \"",
+        "CANCELLED|",
+        "CANCELLED|\"  \"",
+        "HOLD|\"사유\"",
+        "|\"사유\""
+      })
   void 반려_사유가_없거나_decision이_틀리면_400_COMMON_001이고_inbox에_남지_않는다(String decision, String reason)
       throws Exception {
     // given

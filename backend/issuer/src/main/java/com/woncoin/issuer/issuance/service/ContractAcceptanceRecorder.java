@@ -43,14 +43,18 @@ public class ContractAcceptanceRecorder {
         Contract.class,
         () -> {
           Contract current = ContractService.currentContract(broker, projectId);
-          if (!current.isAcceptable(contractId, version)) {
+          if (!current.isCurrentProposal(contractId, version)) {
             throw new BusinessException(CommonErrorCode.STATE_CONFLICT);
           }
           outboxWriter.append(
               IssuerEventTypes.CONTRACT_ACCEPTED,
               projectId.toString(),
               new ContractAcceptedEvent(
-                  contractId.toString(), version, String.valueOf(userId), clock.instant()));
+                  contractId.toString(),
+                  projectId.toString(),
+                  version,
+                  String.valueOf(userId),
+                  clock.instant()));
           return new Contract(
               contractId, current.version(), current.terms(), current.status(), null);
         });

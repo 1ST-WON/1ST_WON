@@ -14,7 +14,7 @@ public record Contract(
 
   public static final String PROPOSED = "PROPOSED";
 
-  public boolean isAcceptable(UUID id, long expectedVersion) {
+  public boolean isCurrentProposal(UUID id, long expectedVersion) {
     return contractId.equals(id) && PROPOSED.equals(status) && version == expectedVersion;
   }
 }
