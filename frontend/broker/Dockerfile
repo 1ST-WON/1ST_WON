@@ -10,6 +10,7 @@ COPY contracts/package.json contracts/
 RUN pnpm --filter broker... install --frozen-lockfile --ignore-scripts
 
 COPY frontend/broker frontend/broker
+COPY backend/broker/openapi.json backend/broker/
 ARG VITE_BROKER_API_BASE_URL=/broker
 RUN pnpm --filter broker build --base /broker/
 

@@ -32,8 +32,8 @@ public class ProjectService {
 
   private static final String ROUTE = "/api/v1/projects";
 
-  // created_at이 생기면(ADR-92) 등록 순으로 바꾼다. id는 같은 이름끼리 순서를 고정하려고 붙인다.
-  private static final Sort LIST_SORT = Sort.by("name", "id");
+  // 최근 등록이 먼저다(ADR-92). 마이그레이션 전 행은 created_at이 모두 같아 id로 순서를 고정한다.
+  private static final Sort LIST_SORT = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id"));
 
   private final UserRepository userRepository;
   private final ProjectRepository projectRepository;

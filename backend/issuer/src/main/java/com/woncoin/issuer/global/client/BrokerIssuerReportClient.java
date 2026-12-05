@@ -4,17 +4,13 @@ import com.woncoin.common.exception.BusinessException;
 import com.woncoin.common.exception.CommonErrorCode;
 import jakarta.validation.Validator;
 import jakarta.validation.constraints.NotNull;
-import java.net.URI;
-import java.net.http.HttpClient;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.InvalidMediaTypeException;
 import org.springframework.http.MediaType;
-import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
@@ -30,7 +26,6 @@ import tools.jackson.databind.json.JsonMapper;
 @Slf4j
 public class BrokerIssuerReportClient {
 
-  private static final int MIN_TOKEN_LENGTH = 32;
   private static final String BASE_PATH = "/api/v1/internal/issuer";
   private static final String PROJECT_HEADER = "X-Issuer-Project-Id";
 
@@ -41,25 +36,9 @@ public class BrokerIssuerReportClient {
       JsonMapper.builder().disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
 
   public BrokerIssuerReportClient(BrokerClientProperties properties, Validator validator) {
-    URI endpoint = URI.create(properties.apiUrl());
-    if (!Set.of("http", "https").contains(endpoint.getScheme())
-        || endpoint.getHost() == null
-        || endpoint.getUserInfo() != null
-        || endpoint.getQuery() != null
-        || endpoint.getFragment() != null
-        || !Set.of("", "/").contains(endpoint.getPath())) {
-      throw new IllegalArgumentException("Invalid Broker API URL");
-    }
     this.token = properties.serviceToken();
     this.validator = validator;
-    JdkClientHttpRequestFactory factory =
-        new JdkClientHttpRequestFactory(
-            HttpClient.newBuilder()
-                .connectTimeout(properties.connectTimeout())
-                .followRedirects(HttpClient.Redirect.NEVER)
-                .build());
-    factory.setReadTimeout(properties.readTimeout());
-    this.broker = RestClient.builder().baseUrl(properties.apiUrl()).requestFactory(factory).build();
+    this.broker = BrokerRestClients.create(properties);
   }
 
   public UUID project(String resource, UUID id) {
@@ -134,11 +113,8 @@ public class BrokerIssuerReportClient {
     return body;
   }
 
-  // 길이만 보면 공백·제어 문자·비ASCII가 든 값이 헤더에 실리다 실패하고, 그 예외 메시지에 토큰이 그대로 들어간다.
   private void requireUsableToken(String path) {
-    if (token == null
-        || token.length() < MIN_TOKEN_LENGTH
-        || !token.chars().allMatch(c -> c >= 0x21 && c <= 0x7E)) {
+    if (!ServiceToken.usable(token)) {
       log.error("Broker 서비스 토큰이 없거나 32자 미만이거나 헤더에 쓸 수 없는 문자가 있어 호출하지 않는다: path={}", path);
       throw new BusinessException(
           CommonErrorCode.INTERNAL_ERROR, new BrokerCallFailure(path, "reason=unusable-token"));

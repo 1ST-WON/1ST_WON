@@ -83,8 +83,9 @@ class ExecutionIntegrationTest extends IntegrationTestSupport {
         SELLER);
     jdbc.update(
         """
+        WITH new_investor AS (INSERT INTO broker.investors DEFAULT VALUES RETURNING id)
         INSERT INTO broker.securities_accounts(id,investor_id,institution_id,status,trading_enabled)
-        SELECT ?,investor_id,institution_id,'ACTIVE',true FROM broker.securities_accounts WHERE id=?
+        SELECT ?,new_investor.id,institution_id,'ACTIVE',true FROM broker.securities_accounts CROSS JOIN new_investor WHERE securities_accounts.id=?
         """,
         BUYER,
         SELLER);
@@ -192,8 +193,9 @@ class ExecutionIntegrationTest extends IntegrationTestSupport {
         SELLER);
     jdbc.update(
         """
+        WITH new_investor AS (INSERT INTO broker.investors DEFAULT VALUES RETURNING id)
         INSERT INTO broker.securities_accounts(id,investor_id,institution_id,status,trading_enabled)
-        SELECT ?,investor_id,institution_id,'ACTIVE',true FROM broker.securities_accounts WHERE id=?
+        SELECT ?,new_investor.id,institution_id,'ACTIVE',true FROM broker.securities_accounts CROSS JOIN new_investor WHERE securities_accounts.id=?
         """,
         BUYER,
         SELLER);

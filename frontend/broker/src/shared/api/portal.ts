@@ -1,4 +1,4 @@
-import { decodePortalJson, encodePortalJson } from "./portal-json";
+import { hasBrokerAccess } from "./browser-auth";
 import { useSyncExternalStore } from "react";
 
 function revisionStore() {
@@ -20,16 +20,11 @@ function revisionStore() {
 }
 
 const portal = revisionStore();
-const session = revisionStore();
 
 export const refreshPortal = portal.notify;
 
 export function usePortalRevision() {
   return useSyncExternalStore(portal.subscribe, portal.getRevision);
-}
-
-export function useSessionRevision() {
-  return useSyncExternalStore(session.subscribe, session.getRevision);
 }
 
 export class PortalRequestError extends Error {
@@ -48,23 +43,18 @@ async function request<T>(
   name: string,
   args: unknown[],
 ): Promise<T> {
-  const body = new FormData();
-  const values = args.map((arg, index) => {
-    if (!(arg instanceof FormData)) return { value: arg };
-    for (const [key, value] of arg) body.append(`arg${index}:${key}`, value);
-    return { form: index };
-  });
-  body.set("payload", encodePortalJson({ name, args: values }));
-  const response = await fetch(`/api/portal/${kind}`, { method: "POST", body });
-  if (!response.ok) {
-    const error = await response.json().catch(() => null);
-    if (response.status === 401) session.notify();
-    throw new PortalRequestError(
-      response.status,
-      error?.detail ?? "포털 요청을 처리하지 못했습니다.",
-    );
-  }
-  return decodePortalJson(await response.text()).value;
+  if (!hasBrokerAccess())
+    throw new PortalRequestError(401, "로그인이 필요합니다.");
+  const operations =
+    kind === "read"
+      ? (await import("./mock-reads")).reads
+      : (await import("./mock-actions")).actions;
+  if (!Object.hasOwn(operations, name))
+    throw new PortalRequestError(404, "요청한 기능이 없습니다.");
+  const operation = operations[name as keyof typeof operations] as (
+    ...values: unknown[]
+  ) => T | Promise<T>;
+  return operation(...args);
 }
 
 export function read<T extends Operation>(

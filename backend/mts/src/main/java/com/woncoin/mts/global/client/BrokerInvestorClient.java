@@ -1,37 +1,53 @@
 package com.woncoin.mts.global.client;
 
 import com.woncoin.common.exception.BusinessException;
+import com.woncoin.common.exception.CommonErrorCode;
 import com.woncoin.common.exception.ErrorCode;
 import com.woncoin.common.mts.InvestorReadiness.*;
+import com.woncoin.common.mts.PublicOfferings;
+import com.woncoin.common.mts.PublicOfferings.Filter;
+import com.woncoin.common.mts.PublicOfferings.Offering;
 import com.woncoin.mts.subscription.dto.InvestorActivity.*;
 import com.woncoin.mts.trading.dto.Executions;
 import com.woncoin.mts.trading.dto.Orders;
 import com.woncoin.mts.trading.dto.TradingRead;
+import jakarta.validation.Validator;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.UUID;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.InvalidMediaTypeException;
+import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import tools.jackson.databind.ObjectMapper;
 
 @Component
+@Slf4j
 public class BrokerInvestorClient {
   private static final String PREFIX = "/api/v1/internal/mts";
   private final RestClient broker;
   private final String token;
+  private final ObjectMapper mapper;
+  private final Validator validator;
 
   public BrokerInvestorClient(
       @Value("${BROKER_API_URL:http://localhost:8082}") String url,
       @Value("${MTS_BROKER_SERVICE_TOKEN:}") String token,
-      ObjectMapper mapper) {
+      @Value("${MTS_BROKER_CONNECT_TIMEOUT:PT3S}") Duration connectTimeout,
+      @Value("${MTS_BROKER_READ_TIMEOUT:PT5S}") Duration readTimeout,
+      ObjectMapper mapper,
+      Validator validator) {
     URI endpoint = URI.create(url);
     if (!("http".equals(endpoint.getScheme()) || "https".equals(endpoint.getScheme()))
         || endpoint.getHost() == null
@@ -42,13 +58,15 @@ public class BrokerInvestorClient {
       throw new IllegalArgumentException("Invalid Broker API URL");
     }
     this.token = token;
+    this.mapper = mapper;
+    this.validator = validator;
     var factory =
         new JdkClientHttpRequestFactory(
             HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(3))
+                .connectTimeout(connectTimeout)
                 .followRedirects(HttpClient.Redirect.NEVER)
                 .build());
-    factory.setReadTimeout(Duration.ofSeconds(5));
+    factory.setReadTimeout(readTimeout);
     broker =
         RestClient.builder()
             .baseUrl(url)
@@ -71,6 +89,101 @@ public class BrokerInvestorClient {
                       new RemoteError(status, code, "Broker가 요청을 처리할 수 없습니다."));
                 })
             .build();
+  }
+
+  public PublicOfferings.Page publicOfferings(Filter filter) {
+    String path = PREFIX + "/offerings";
+    return readOffering(
+        path,
+        broker
+            .get()
+            .uri(builder ->
+                builder
+                    .path(path)
+                    .queryParamIfPresent("status", Optional.ofNullable(filter.status()))
+                    .queryParam("page", filter.page())
+                    .queryParam("size", filter.size())
+                    .build()),
+        PublicOfferings.Page.class);
+  }
+
+  public Offering publicOffering(UUID id) {
+    String path = PREFIX + "/offerings/{id}";
+    return readOffering(path, broker.get().uri(path, id), Offering.class);
+  }
+
+  private <T> T readOffering(String path, RestClient.RequestHeadersSpec<?> request, Class<T> type) {
+    if (token.length() < 32 || !token.chars().allMatch(c -> c >= 0x21 && c <= 0x7E)) {
+      throw offeringFailure(path, "unusable-token", CommonErrorCode.INTERNAL_ERROR);
+    }
+
+    OfferingResponse received;
+    try {
+      received =
+          request
+              .headers(headers -> headers.setBearerAuth(token))
+              .exchange((outbound, response) -> {
+                int status = response.getStatusCode().value();
+                if (!response.getStatusCode().is2xxSuccessful()) {
+                  if (status == 404) {
+                    throw new BusinessException(
+                        CommonErrorCode.NOT_FOUND, new BrokerOfferingFailure(path, "status=404"));
+                  }
+                  var code =
+                      status >= 500 && status <= 599 || status == 429
+                          ? CommonErrorCode.SERVICE_UNAVAILABLE
+                          : CommonErrorCode.INTERNAL_ERROR;
+                  throw offeringFailure(path, "status=" + status, code);
+                }
+                return new OfferingResponse(
+                    response.getHeaders().getFirst(HttpHeaders.CONTENT_TYPE),
+                    response.getBody().readAllBytes());
+              });
+    } catch (ResourceAccessException e) {
+      throw offeringFailure(
+          path, e.getClass().getSimpleName(), CommonErrorCode.SERVICE_UNAVAILABLE);
+    } catch (RestClientException e) {
+      throw offeringFailure(path, e.getClass().getSimpleName(), CommonErrorCode.INTERNAL_ERROR);
+    }
+    return decodeOffering(path, received, type);
+  }
+
+  private <T> T decodeOffering(String path, OfferingResponse received, Class<T> type) {
+    T result;
+    try {
+      if (received == null
+          || received.contentType() == null
+          || !MediaType.APPLICATION_JSON.isCompatibleWith(
+              MediaType.parseMediaType(received.contentType()))
+          || received.body().length == 0) {
+        throw offeringFailure(path, "missing-json-response", CommonErrorCode.INTERNAL_ERROR);
+      }
+      result = mapper.readValue(received.body(), type);
+    } catch (InvalidMediaTypeException | tools.jackson.core.JacksonException e) {
+      throw offeringFailure(path, e.getClass().getSimpleName(), CommonErrorCode.INTERNAL_ERROR);
+    }
+    if (result == null || !validator.validate(result).isEmpty()) {
+      throw offeringFailure(path, "invalid-response-fields", CommonErrorCode.INTERNAL_ERROR);
+    }
+    return result;
+  }
+
+  private static BusinessException offeringFailure(
+      String path, String reason, CommonErrorCode code) {
+    if (code == CommonErrorCode.SERVICE_UNAVAILABLE) {
+      log.warn("Broker 공모 조회 일시 장애: path={}, reason={}", path, reason);
+    } else {
+      log.error("Broker 공모 조회 실패: path={}, reason={}", path, reason);
+    }
+    return new BusinessException(code, new BrokerOfferingFailure(path, reason));
+  }
+
+  private record OfferingResponse(String contentType, byte[] body) {}
+
+  private static final class BrokerOfferingFailure extends RuntimeException {
+    private BrokerOfferingFailure(String path, String reason) {
+      super("path=" + path + ", reason=" + reason, null, false, true);
+    }
   }
 
   public Applied apply(String actor, String key, UUID offering, Apply data) {

@@ -27,6 +27,9 @@ public class MtsSecurityPolicyConfig {
         List.of(
             PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/api/v1/auth/me"),
             PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/api/v1/accounts"),
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/api/v1/offerings"),
+            PathPatternRequestMatcher.withDefaults()
+                .matcher(HttpMethod.GET, "/api/v1/offerings/{id}"),
             PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/v1/accounts"),
             PathPatternRequestMatcher.withDefaults()
                 .matcher(HttpMethod.POST, "/api/v1/offerings/{id}/disclosure-acknowledgments"),
@@ -42,6 +45,10 @@ public class MtsSecurityPolicyConfig {
                 .matcher(HttpMethod.GET, "/api/v1/rights-extinguishments"),
             PathPatternRequestMatcher.withDefaults()
                 .matcher(HttpMethod.GET, "/api/v1/accounts/{id}/cash-balances"),
+            PathPatternRequestMatcher.withDefaults()
+                .matcher(HttpMethod.GET, "/api/v1/distributions"),
+            PathPatternRequestMatcher.withDefaults()
+                .matcher(HttpMethod.GET, "/api/v1/distributions/{id}"),
             PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/api/v1/positions"),
             PathPatternRequestMatcher.withDefaults()
                 .matcher(HttpMethod.GET, "/api/v1/positions/{securityId}"),

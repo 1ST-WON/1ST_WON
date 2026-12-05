@@ -2,7 +2,7 @@
 
 ## 현재 실행 중인 Issuer·Broker·MTS 인증 API
 
-로컬 JWT 인증의 오류 응답은 아래 구현 기준을 따른다. 같은 코드라도 v2 세션 설계에서 뜻이 달라지는 항목이 있다.
+로컬 JWT 인증과 Broker #174의 갱신 오류에 아래 코드 체계를 적용한다. Refresh Token이 없거나 만료·폐기되면 401 AUTH-004, 활성 계정이 아니면 403 AUTH-002, 브라우저 인증 헤더가 없거나 올바르지 않으면 403 COMMON-003이다.
 
 | 코드 | HTTP | 현재 구현 |
 |---|---|---|
@@ -23,7 +23,11 @@
 
 [공통 오류](../../backend/common/src/main/java/com/woncoin/common/exception/CommonErrorCode.java) · [인증 오류](../../backend/common/src/main/java/com/woncoin/common/security/AuthErrorCode.java)
 
+Broker 편지 수신(`POST /api/v1/internal/broker/events`)은 서비스 토큰이 없거나 틀리면 401 AUTH-003, 봉투·내용 형식 오류나 모르는 eventType이면 400 COMMON-001(inbox에 기록하지 않음), 처리 중 DB 오류는 500 COMMON-999(inbox도 롤백)다. 새 오류 코드는 없다.
+
 ## v2 업무·세션 API 설계
+
+이 절의 세션 인증 오류 코드는 Broker #174의 갱신 계약에 적용하지 않는다.
 
 원본 `04_ERROR_CODE.pdf`의 오류 계약이다. HTTP 오류는 `application/problem+json`의 `type`, `title`, `status`, `detail`, `instance`, `code`로 표현한다. 동일 멱등 키와 동일 본문에는 이전 결과를 반환한다. 응답에서 민감한 RPC 상세와 개인정보를 제거하고, 인증 오류로 계정 존재 여부를 노출하지 않는다.
 

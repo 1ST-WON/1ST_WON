@@ -9,6 +9,7 @@
 | MTS 회원 | Broker 투자자 | `investors.mts_user_id → mts.users.id` |
 | Issuer 기업 | Broker 기업 판정·분배 지급 요청 | `company_decisions.company_id`와 `payout_requests.requested_by → issuer.companies.id` |
 | Issuer 사업 | Broker 심사·실적 접수 | `external_project_id → issuer.projects.id` |
+| Issuer 심사 요청 | Broker 심사 | Issuer가 만든 심사 ID를 `project_reviews.id`로 쓴다(`issuer.projects.current_review_id`) |
 | Issuer 문서·계약 동의 | Broker 문서 참조·투자계약 | 원본 문서 ID·버전·체크섬, `accepted_by → issuer.users.id` |
 
 ## 전송과 장부
@@ -62,6 +63,8 @@ nonce 조회나 초안 생성 실패는 거래 시도 행 없이 `broker.chain_o
 | `issuer.sessions` | `(user_id) → issuer.users(id)` |
 | `mts.sessions` | `(user_id) → mts.users(id)` |
 
+Broker의 Refresh Token 기록은 위 `broker.sessions`와 직원 관계를 재사용한다.
+
 ### create_service_integration_tables
 
 | 자식 테이블 | FK → 부모 |
@@ -69,6 +72,8 @@ nonce 조회나 초안 생성 실패는 거래 시도 행 없이 `broker.chain_o
 | `broker.idempotency_records` | 독립 테이블 또는 외부 논리 참조 |
 | `broker.integration_inboxes` | 독립 테이블 또는 외부 논리 참조 |
 | `broker.integration_outboxes` | 독립 테이블 또는 외부 논리 참조 |
+| `broker.company_registration_decisions` | 결정 직원 `decided_by` → `broker.users.id`; 기업 ID는 Issuer에 대한 논리 참조 |
+| `broker.company_registration_requests` | `company_id`는 Issuer 기업 ID의 논리 참조. Broker가 받은 최신 등록 요청 시각을 보관 |
 | `issuer.idempotency_records` | 독립 테이블 또는 외부 논리 참조 |
 | `issuer.integration_inboxes` | 독립 테이블 또는 외부 논리 참조 |
 | `issuer.integration_outboxes` | 독립 테이블 또는 외부 논리 참조 |
@@ -96,13 +101,15 @@ nonce 조회나 초안 생성 실패는 거래 시도 행 없이 `broker.chain_o
 | `broker.issuance_applications` | `(review_id) → broker.project_reviews(id)` |
 | `broker.offering_filings` | `(offering_id) → broker.offerings(id)` |
 | `broker.offerings` | `(application_id) → broker.issuance_applications(id)` |
-| `broker.project_reviews` | 독립 테이블 또는 외부 논리 참조 |
-| `broker.review_actions` | `(review_id) → broker.project_reviews(id)`<br>`(staff_id) → broker.users(id)` |
+| `broker.project_reviews` | `id`는 Issuer 심사 ID, `external_project_id`와 `company_id`는 Issuer 사업·기업 ID에 대한 논리 참조 |
+| `broker.review_actions` | `(review_id) → broker.project_reviews(id)`<br>`(staff_id) → broker.users(id)`. 보완 요청의 증빙 종류를 기록하며 심사 행의 상태 변경 순번과 함께 사용한다. |
 | `broker.review_document_refs` | `(review_id) → broker.project_reviews(id)` |
 | `broker.securities` | `(offering_id) → broker.offerings(id)` |
 | `broker.valuations` | `(review_id) → broker.project_reviews(id)` |
 
 ### create_broker_investors_and_accounts
+
+투자자와 모의 증권계좌는 `1 → 0..1` 관계다. 폐쇄 계좌도 포함하며 [투자자 ID 유일성 제약](../flyway/sql/V20261204080840__enforce_single_securities_account_per_investor.sql)을 적용한다.
 
 | 자식 테이블 | FK → 부모 |
 |---|---|
@@ -209,3 +216,7 @@ nonce 조회나 초안 생성 실패는 거래 시도 행 없이 `broker.chain_o
 ## Issuer 심사 결과·생성 시각 (#131, ADR-92)
 
 `issuer.companies`에 심사 결과 사유 `review_reason`(NULL 허용)과 상태 변경 시각 `status_changed_at`, `issuer.projects`에 등록 시각 `created_at`을 추가했다. 컬럼 추가만 했으며 FK·제약 변경은 없다. 기존 행의 두 시각은 마이그레이션 실행 시각으로 채웠다. [변경 DDL](../flyway/sql/V20261203103310__add_issuer_review_and_created_at_columns.sql)
+
+## Issuer 우편함 재시도·심사 ID (#147, ADR-93)
+
+`issuer.integration_outboxes`에 재시도 컬럼 `attempt_count`·`next_attempt_at`·`last_error_code`와 저장 순서 번호 `delivery_order`(BIGINT 자동 증가)를 추가하고 `status`에 FAILED를 허용했다. `issuer.projects`에 지금 심사의 ID `current_review_id`(NULL 허용, Broker `project_reviews.id`와 같은 값을 쓰는 논리 참조)와 마지막으로 반영한 심사 결과 순번 `current_review_sequence`(BIGINT, 기본 0, 0 이상 CHECK)를 추가했다. 전달기 실행 잠금 `issuer.shedlock`을 새로 만들었다(독립 테이블). FK 추가는 없다. [변경 DDL](../flyway/sql/V20261204011850__add_issuer_outbox_retry_shedlock_and_current_review.sql)
