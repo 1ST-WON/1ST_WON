@@ -18,7 +18,7 @@ export function Header() {
         </div>
         <Link href="/dashboard" className="flex shrink-0 items-center gap-2.5">
           <Image
-            src="/images/symbol.png"
+            src={`${import.meta.env.BASE_URL}images/symbol.png`}
             alt=""
             width={32}
             height={32}

@@ -12,7 +12,7 @@ export function UserMenu() {
 
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
-    window.location.replace("/");
+    window.location.replace(import.meta.env.BASE_URL);
   }
 
   useEffect(() => {

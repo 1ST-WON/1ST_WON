@@ -62,7 +62,7 @@ export function LoginForm({ glass = false }: { glass?: boolean }) {
       });
       if (response.ok) {
         // 로그인하면 업무 현황으로 바로 간다.
-        window.location.replace("/dashboard");
+        window.location.replace(`${import.meta.env.BASE_URL}dashboard`);
         return;
       }
       const problem = (await response.json().catch(() => null)) as {

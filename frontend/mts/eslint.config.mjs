@@ -1,13 +1,13 @@
 import { defineConfig, globalIgnores } from "eslint/config";
-import nextVitals from "eslint-config-next/core-web-vitals";
-import nextTs from "eslint-config-next/typescript";
+import reactHooks from "eslint-plugin-react-hooks";
+import tseslint from "typescript-eslint";
 
 const moneyMessage =
   "금액·수량은 shared/lib/money.ts에서 bigint로만 다룬다 (ADR-38).";
 
 const eslintConfig = defineConfig([
-  ...nextVitals,
-  ...nextTs,
+  ...tseslint.configs.recommended,
+  reactHooks.configs.flat.recommended,
   {
     files: ["**/*.{ts,tsx}"],
     rules: {
@@ -47,16 +47,7 @@ const eslintConfig = defineConfig([
       ],
     },
   },
-  // Override default ignores of eslint-config-next.
-  globalIgnores([
-    // Default ignores of eslint-config-next:
-    ".next/**",
-    "out/**",
-    "build/**",
-    "next-env.d.ts",
-    // openapi-typescript 생성 파일 (ADR-48)
-    "src/shared/api/schema.d.ts",
-  ]),
+  globalIgnores(["dist/**", "src/shared/api/schema.d.ts"]),
 ]);
 
 export default eslintConfig;

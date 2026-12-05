@@ -30,6 +30,22 @@ pnpm db:info
 
 처음에는 기존 인증 SQL부터 순서대로 실행한다. 기존 환경은 미적용 버전부터 시작한다. 최종 버전은 `20261201133256`이며 이슈 #92 기준 이력은 15개다. `pnpm db:migrate` 재실행 결과가 `No migration necessary`인지 확인한다. 종료는 `pnpm infra:down`을 사용한다.
 
+## 프런트엔드 통합 배포
+
+개발 중에는 `pnpm fe:dev`로 Issuer(`http://localhost:3001/issuer/`), Broker(`http://localhost:3002/`), MTS(`http://localhost:3003/mts/`)를 실행한다. `pnpm fe:build`는 각 앱의 `dist`를 생성한다.
+
+각 앱의 Dockerfile이 자체 `dist`를 빌드한다. Docker Buildx Bake가 세 빌드 결과물을 공용 Nginx 이미지에 모은다. `pnpm deploy:web:build`는 이 이미지와 의존하는 프런트 빌드만 실행한다. 전체 구성은 `pnpm deploy:build`로 빌드하고 `pnpm deploy:up`으로 실행한다. 기본 로컬 진입점은 `http://localhost:8080`이다.
+
+| 화면 | 브라우저의 API 요청 경로 | Nginx 전달 대상 |
+| --- | --- | --- |
+| `/issuer/` | `/issuer/api/*` | Issuer `:8081/api/*` |
+| `/broker/` | `/broker/api/*` | Broker `:8082/api/*` |
+| `/mts/` | `/mts/api/*` | MTS `:8083/api/*` |
+
+세 앱의 OpenAPI 경로에는 이미 `/api/v1`이 포함돼 있으므로 브라우저 API 기본 주소는 `/issuer`, `/broker`, `/mts`를 사용한다. Nginx는 앱 접두어를 제거해 각 Spring Boot 서버로 전달한다. Issuer·MTS의 로컬 Vite도 같은 규칙을 쓴다.
+
+Nginx의 호스트 바인딩 주소와 포트는 `WEB_BIND_ADDRESS`, `WEB_PORT`로 설정한다. 통합 배포 전에 Broker 화면의 JWT 인증과 업무 조회·변경이 Spring Boot API에 연결된 버전을 합친다.
+
 ## 적용 순서
 
 기존 `V20261130070311`이 `issuer.users`를 만들고 `V20261201035127`이 `broker.users`를 만든다. dev의 V20261201081756이 만든 mts.users와 mts.investors 및 bigint 회원 키도 재사용한다. Broker의 `created_at`은 업그레이드 전 직원에게 NULL, 이후 신규 직원에게 현재 시각을 기본값으로 적용한다.

@@ -18,7 +18,7 @@
    - Identity Registry 국가 칸은 0. 클레임은 "본인확인 통과" 하나, 내용 칸은 비운다.
 3. 비밀값
    - .env, 개인키, 니모닉, 시드, DB 비밀번호를 커밋하거나 로그에 찍지 않는다.
-   - NEXT_PUBLIC_ 변수에 비밀값을 넣지 않는다.
+   - VITE\_ 변수에 비밀값을 넣지 않는다.
    - 실제 키를 요청하거나 출력하지 않는다. 로컬·테스트는 테스트 키만.
 4. 되돌릴 수 없는 작업
    - 운영 배포, 컨트랙트 배포, 이미 적용된 마이그레이션 파일 수정을 하지 않는다.
@@ -50,7 +50,7 @@
 
 ## 저장소 지도
 
-- frontend/   Issuer·MTS는 Next.js 16, Broker는 React·Vite(issuer 3001, broker 3002, mts 3003), TypeScript strict, pnpm
+- frontend/   Issuer·Broker·MTS 모두 React·Vite(issuer 3001, broker 3002, mts 3003), TypeScript strict, pnpm. 각 앱은 독립적으로 개발·빌드하며, 배포 시 하나의 Nginx에서 정적 빌드 결과물을 제공한다.
 - backend/    Spring Boot 4.1 서비스 3개(issuer 8081, broker 8082, mts 8083), Java 21, Gradle Kotlin DSL, PostgreSQL 18
 - backend/common  issuer·broker가 함께 쓰는 인증·예외 Gradle 모듈(com.woncoin.common), 테스트 도우미는 testFixtures
 - contracts/  Solidity 0.8.17, Hardhat, ERC-3643(T-REX) 공식 라이브러리, Ethereum Sepolia(외부 RPC)
@@ -62,14 +62,14 @@
 - 아래 pnpm 명령만 쓴다. gradlew, docker compose, npx를 직접 부르지 않는다.
 - git 명령(switch, commit, push)은 사람이 일반 터미널에서 한다.
 - 설치: pnpm install (저장소 루트, 커밋 검사 도구 포함)
-- 로컬 DB: pnpm infra:up / pnpm infra:down, 스키마 적용 pnpm db:migrate (루트 .env 필요)
-- 로컬 파일 저장소(MinIO, 필요할 때만): pnpm storage:up / pnpm storage:down (.env의 MINIO_*·ISSUER_STORAGE_* 필요)
-- 프런트: pnpm fe:dev / pnpm fe:lint / pnpm fe:typecheck / pnpm fe:build
-- 백엔드: pnpm be:issuer:run / be:broker:run / be:mts:run, pnpm be:build / be:test / be:lint
-- 컨트랙트: pnpm ct:compile / ct:test / ct:lint. Sepolia 연결 확인 pnpm ct:rpc
-- pnpm ct:account / ct:sign 은 키스토어 비밀번호가 필요해 사람이 한다.
-- 포맷: pnpm format / pnpm format:check
-- 마이그레이션 파일 생성: pnpm db:new (infra/flyway/sql/ 에 만든다)
+- 로컬 DB: pnpm infra\:up / pnpm infra\:down, 스키마 적용 pnpm db\:migrate (루트 .env 필요)
+- 로컬 파일 저장소(MinIO, 필요할 때만): pnpm storage\:up / pnpm storage\:down (.env의 MINIO\_*·ISSUER_STORAGE\_* 필요)
+- 프런트: pnpm fe\:dev / pnpm fe\:lint / pnpm fe\:typecheck / pnpm fe\:build
+- 백엔드: pnpm be\:issuer\:run / be\:broker\:run / be\:mts\:run, pnpm be\:build / be\:test / be\:lint
+- 컨트랙트: pnpm ct\:compile / ct\:test / ct\:lint. Sepolia 연결 확인 pnpm ct\:rpc
+- pnpm ct\:account / ct\:sign 은 키스토어 비밀번호가 필요해 사람이 한다.
+- 포맷: pnpm format / pnpm format\:check
+- 마이그레이션 파일 생성: pnpm db\:new (infra/flyway/sql/ 에 만든다)
 
 ## 커밋·PR
 

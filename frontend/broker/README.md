@@ -1,6 +1,6 @@
 # Broker 포털
 
-`o2minga/broker-web`의 현업 화면과 모의 업무 흐름을 React, React Router, Vite로 이관했다. 기준 커밋은 `4f6bbc0`이다. Issuer·MTS 프론트는 기존 실행 방식을 사용한다.
+`o2minga/broker-web`의 현업 화면과 모의 업무 흐름을 React, React Router, Vite로 이관했다. 기준 커밋은 `4f6bbc0`이다. Issuer·MTS도 React와 Vite로 독립 빌드한다.
 
 ## 로컬 실행
 
@@ -26,8 +26,10 @@ pnpm --filter broker build
 - 기존 모의 `/api/v1/*` 수신 API는 포털 API 프로세스에 있다. Issuer·MTS의 실제 서비스 간 호출은 각 백엔드의 기존 내부 경로를 사용한다. 실서비스 API 매핑은 화면별로 진행한다.
 - `PORTAL_ORIGIN`은 브라우저에서 접속하는 정확한 출처를 사용한다. TLS 배포 시 `PORTAL_SECURE_COOKIE=true`를 설정한다.
 
-## Nginx 실행
+## 통합 배포
 
-루트에서 `docker compose -f infra/docker-compose.broker-portal.yml up --build`로 실행한다. 배포 예시는 별도 호스트의 루트 경로에 Broker 앱을 서빙한다. Nginx가 화면 URL을 `index.html`로 넘기고 로그인·포털 API만 내부 API 컨테이너로 프록시한다. Spring Boot 인증을 연결할 경우 포털 API 컨테이너에서 접근 가능한 주소를 `BROKER_PORTAL_BACKEND_API_URL`에 지정한다.
+[인프라 배포 절차](../../infra/README.md#프런트엔드-통합-배포)를 따른다. Broker Dockerfile은 `/broker/`용 정적 파일을 빌드한다. 공용 Nginx는 화면을 `/broker/`에서 제공하고 `/broker/api/*`를 Broker Spring Boot의 `/api/*`로 전달한다.
+
+통합 배포에는 JWT 인증과 업무 API 연결을 완료한 Broker 화면이 필요하다. 위 포털 API 실행 방법은 현재 로컬 개발용이다.
 
 모노레포 CI의 `pnpm fe:lint`, `pnpm fe:typecheck`, `pnpm fe:build`에 Broker도 포함된다.

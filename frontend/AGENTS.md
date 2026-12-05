@@ -3,14 +3,11 @@
 루트 AGENTS.md를 먼저 따른다. 아래는 프런트에만 해당한다.
 
 ## 구조
-- src/app 은 얇게(주소별 화면 조립만). 기능은 src/features/{기능}/(components, hooks, api).
+- src/pages 는 얇게(주소별 화면 조립만). 기능은 src/features/{기능}/(components, hooks, api).
 - 공통은 src/shared (UI, lib/money.ts).
 - 화면 3개는 앱 3개다: frontend/issuer(사장님·발행사, 3001), frontend/broker(증권사, 3002), frontend/mts(투자자, 반응형 웹, 3003). 각 앱이 위 src/ 구조를 따로 가진다. 작업하는 앱 폴더 밖을 고치지 않는다. 모바일 앱은 없다(ADR-79, ADR-85).
-- Issuer·MTS 백엔드 주소는 앱마다 NEXT_PUBLIC_{ISSUER,BROKER,MTS}_API_BASE_URL 중 자기 것만 쓴다.
-
-## 서버 컴포넌트 (Issuer·MTS)
-- 기본은 서버 컴포넌트. 'use client'는 클릭·입력이 필요한 가장 작은 컴포넌트에만.
-- 에러를 없애려고 페이지 맨 위에 'use client'를 붙이지 않는다.
+- Issuer·Broker·MTS 모두 React·Vite를 사용한다. 각 앱은 독립적으로 개발·빌드하며, 배포 시 하나의 Nginx에서 정적 빌드 결과물을 제공한다.
+- 백엔드 주소는 앱마다 VITE_{ISSUER,BROKER,MTS}_API_BASE_URL 중 자기 것만 쓴다.
 
 ## 데이터
 - API 호출은 openapi-fetch + 자동 생성 타입. API 타입을 손으로 쓰지 않는다. 생성 파일은 수정 금지.
