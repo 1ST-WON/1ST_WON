@@ -4,10 +4,10 @@
   "private": true,
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "pnpm api && vite build",
     "preview": "vite preview",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "pnpm api && tsc --noEmit",
     "api": "openapi-typescript ../../backend/issuer/openapi.json -o src/shared/api/schema.d.ts"
   },
   "dependencies": {
