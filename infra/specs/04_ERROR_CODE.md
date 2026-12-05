@@ -10,6 +10,7 @@
 | COMMON-002 | 415 | 지원하지 않는 요청 형식 |
 | COMMON-003 | 403 | 접근 권한 부족 |
 | COMMON-004 | 404 | 리소스 없음(접근할 수 없는 리소스도 같은 응답으로 숨김) |
+| COMMON-005 | 409 | 상태 또는 버전 충돌(대상이 확인한 상태·버전에서 바뀜. 최신 상태를 보고 새 멱등 키로 다시 요청) |
 | COMMON-006 | 409 | 같은 멱등 키에 다른 본문 |
 | COMMON-007 | 422 | 업무 조건 미충족 |
 | COMMON-009 | 503 | 일시 장애(외부 저장소·Broker 등 의존 서비스의 5xx·429·연결 실패·시간 초과. 다시 시도 가능) |
@@ -22,6 +23,8 @@
 | AUTH-006 | 409 | 로그인 ID 중복 |
 
 [공통 오류](../../backend/common/src/main/java/com/woncoin/common/exception/CommonErrorCode.java) · [인증 오류](../../backend/common/src/main/java/com/woncoin/common/security/AuthErrorCode.java)
+
+COMMON-005는 Issuer 계약 동의(CEO-011)와 분배 지급 요청(CEO-024)이 보내기 전 Broker 확인에서 상태·버전이 다를 때 쓴다.
 
 Broker 편지 수신(`POST /api/v1/internal/broker/events`)은 서비스 토큰이 없거나 틀리면 401 AUTH-003, 봉투·내용 형식 오류나 모르는 eventType이면 400 COMMON-001(inbox에 기록하지 않음), 처리 중 DB 오류는 500 COMMON-999(inbox도 롤백)다. 새 오류 코드는 없다.
 
