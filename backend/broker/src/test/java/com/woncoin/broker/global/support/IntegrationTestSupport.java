@@ -22,6 +22,8 @@ public abstract class IntegrationTestSupport extends PostgresIntegrationSupport 
     registry.add("spring.datasource.url", () -> jdbcUrl() + "?currentSchema=broker");
     registry.add("spring.datasource.username", () -> BROKER_USER);
     registry.add("spring.datasource.password", () -> BROKER_PASSWORD);
+    // 여러 테스트 컨텍스트가 PostgreSQL 컨테이너 하나를 공유해 연결 한도를 넘길 수 있다.
+    registry.add("spring.datasource.hikari.maximum-pool-size", () -> 5);
     registry.add(
         "spring.datasource.hikari.connection-init-sql",
         () -> "SET lock_timeout = '5s'; SET statement_timeout = '5s'");

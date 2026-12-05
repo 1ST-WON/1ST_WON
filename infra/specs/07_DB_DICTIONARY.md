@@ -22,7 +22,7 @@
 | P-04 | 계좌 개설과 함께 확정액·예약액 0원의 잔고 행을 생성한다. 시연 예수금은 별도 입력한다. |
 | P-05 | 신규 주문·청약을 막고 미체결 잔량은 취소 확인 후 해제한다. 기체결 예약, 보유 권리, 분배·정산은 유지한다. |
 | P-06 | 현재 필수값을 갖춰 CEO-002 호출 시 DRAFT를 생성한다. 기존 DDL을 유지한다. |
-| P-07 | Broker가 요청 이벤트를 정상 수신할 때 RECEIVED 심사 행을 한 번 생성한다. 담당자 착수 시 UNDER_REVIEW로 전환한다. |
+| P-07 | Broker는 요청 이벤트를 받을 때 Issuer가 만든 reviewId로 RECEIVED 심사와 증빙을 한 번 저장한다. 목록·상세는 상태를 변경하지 않는다. #158의 심사 흐름은 별도 착수 없이 진행한다. |
 | P-08 | 필수 조건이 갖춰진 SEC-011에서 공모 행을 만들고 신고·게시 전 상태를 DRAFT로 둔다. |
 | P-09 | CEO-011 성공 시 해당 버전의 accepted_by, accepted_at, ACCEPTED를 함께 기록한다. |
 | P-10 | 변경 시 새 버전을 추가하고 서비스에서 동의 완료본의 조건 수정을 차단한다. |
@@ -483,17 +483,20 @@ Issuer 전달기(`issuer-outbox-relay`)를 서버 한 곳에서만 실행하는 
 
 ## `broker.project_reviews`
 
-[DDL](../flyway/sql/V20261201133245__create_broker_reviews_and_offerings.sql)
+[DDL](../flyway/sql/V20261201133245__create_broker_reviews_and_offerings.sql) · [접수 정보 DDL](../flyway/sql/V20261205032029__add_broker_project_review_intake_metadata.sql)
 
 | 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
 |---|---|---|---|---|
 | `id` | uuid | 아니오 | `gen_random_uuid()` | PK |
 | `external_project_id` | uuid | 아니오 | — |  |
+| `company_id` | uuid | 예(기존 행) | — | Issuer 기업 ID |
+| `received_at` | timestamp with time zone | 예(기존 행) | — | 접수 이벤트 시각 |
+| `status_sequence` | bigint | 아니오 | `0` | Issuer로 보내는 상태 변경 순번. 같은 심사 재접수 시 유지 |
 | `status` | text | 아니오 | `'RECEIVED'::text` |  |
 
 ## `broker.review_actions`
 
-[DDL](../flyway/sql/V20261201133245__create_broker_reviews_and_offerings.sql)
+[DDL](../flyway/sql/V20261201133245__create_broker_reviews_and_offerings.sql) · [보완 요청 DDL](../flyway/sql/V20261205034409__add_broker_project_review_supplements.sql)
 
 | 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
 |---|---|---|---|---|
@@ -502,16 +505,18 @@ Issuer 전달기(`issuer-outbox-relay`)를 서버 한 곳에서만 실행하는 
 | `staff_id` | bigint | 아니오 | — | FK |
 | `action_type` | text | 아니오 | — |  |
 | `reason` | text | 예 | — |  |
+| `missing_document_types` | jsonb | 예 | — | 보완에 필요한 증빙 종류 배열 |
 | `occurred_at` | timestamp with time zone | 아니오 | `now()` |  |
 
 ## `broker.review_document_refs`
 
-[DDL](../flyway/sql/V20261201133245__create_broker_reviews_and_offerings.sql)
+[DDL](../flyway/sql/V20261201133245__create_broker_reviews_and_offerings.sql) · [접수 정보 DDL](../flyway/sql/V20261205032029__add_broker_project_review_intake_metadata.sql)
 
 | 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
 |---|---|---|---|---|
 | `review_id` | uuid | 아니오 | — | PK, FK |
 | `external_document_id` | uuid | 아니오 | — | PK |
+| `document_type` | text | 예(기존 행) | — | 증빙 종류 |
 | `version` | integer | 아니오 | `0` |  |
 | `object_ref` | text | 아니오 | — |  |
 | `checksum` | text | 아니오 | — |  |
