@@ -1411,3 +1411,7 @@ CORRECTION_APPROVED에는 원 기재와 승인량, CORRECTION_APPLIED에는 승�
 ## 이슈 #161 실적보고 심사 메타데이터
 
 `broker.performance_reports`에 company_id(UUID), security_id(UUID, 종목 FK), decided_by(bigint, Broker 사용자 FK), decided_at(timestamptz)을 추가했다. `broker.report_document_refs.document_type`에는 Issuer 증빙 유형을 저장한다. 신규 컬럼은 기존 행과 호환되도록 NULL을 허용한다.
+
+## 이슈 #162 분배 회차 시각
+
+`broker.distribution_rounds.confirmed_at`, `completed_at`, `broker.payout_requests.requested_at`은 TIMESTAMPTZ이며, 기존 행 호환을 위해 NULL을 허용한다.

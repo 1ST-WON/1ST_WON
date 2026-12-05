@@ -888,22 +888,30 @@ SEC-012는 DRAFT 또는 기존 FILING_PENDING에서 FILING_APPROVED로 전환한
 ### SEC-032 · POST /api/v1/distributions/{id}/payments
 
 - 서비스/담당: Broker / Broker · P2 · v1
-- 목적: 승인된 지급
-- 요청: 에 따라 모의 분배금 지급을 처리합니다. 요청 payoutRequestId
+- 목적: 활성 증권사 직원이 접수된 요청을 사용해 투자자별 모의 지급을 기록한다.
+- 요청: payoutRequestId(UUID), Idempotency-Key 필수.
 - 응답: roundId, status, totalPaidAmount, lines[]
 - 성공 HTTP: 202
-- 처리/요구사항 근거: 요청 확인 및 모의 지급, 0원 회차 포함 · SEC-028·029
+- 처리: 회차를 잠그고 CONFIRMED 상태와 발행 기업의 REQUESTED 요청을 확인한다. 지급 예정액이 양수인 행만 지급 기록을 만들고 지급 행·요청·회차를 한 트랜잭션에서 완료한다. 원화 잔고·원장 반영은 시연 범위에서 보류한다. 같은 멱등 키와 요청은 최초 결과를 반환한다.
 - 오류: 공통 + COMMON 해당 코드 (04 참조)
 
 ### SEC-033 · GET /api/v1/distributions/{id}/payments
 
 - 서비스/담당: Broker / Broker · P2 · v1
 - 목적: 회차별 지급 결과와 지급 대기·실패 건을 조회합니다.
-- 요청: status?
-- 응답: roundId, status, totalPaidAmount, lines[]
+- 요청: status?(PENDING·PAID·ZERO_AMOUNT·FAILED, 계좌별 지급 상태 필터)
+- 응답: roundId, status(회차 상태), totalPaidAmount(회차 전체 지급액), lines[{accountId, eligibleQuantity, payableAmount, paidAmount, status, paymentReference?}]. 금액·좌수는 정수 문자열이다.
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 요청 확인 및 모의 지급, 0원 회차 포함 · SEC-028·029
 - 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### 이슈 #162 · 증권사 분배 회차 조회·확정
+
+- `GET /api/v1/distributions`: 활성 증권사 직원용. status?(회차 상태), productName?·companyName?(대소문자 구분 없이 부분 일치), confirmedDate?(YYYY-MM-DD, Asia/Seoul), page?(기본 0), size?(기본 20, 최대 100). recordAt 내림차순·roundId 오름차순. 응답 {items, page, size, totalCount, counts}. counts는 검색 조건 적용 후 상태 필터 적용 전의 {total, calculated, confirmed, completed}다.
+- 목록 항목: roundId(분배번호), securityId, companyId?, productName, companyName?, status, version, recordAt, confirmedAt?, payoutRequestId?, recipientCount(지급 예정액이 양수인 계좌 수), totalPayableAmount, totalPaidAmount, outstandingAmount.
+- `GET /api/v1/distributions/{id}`: 목록 항목에 rightsHolderCount, eligibleQuantity, distributableAmount, issuerAmount?, history[{action, at}]를 추가한다. 이력 action은 CONFIRMED, PAYOUT_REQUESTED, COMPLETED다. 이미 생성된 회차의 시각이 없으면 해당 이력을 생략한다. 금액·좌수는 정수 문자열이다.
+- `POST /api/v1/distributions/{id}/confirmations`: {expectedVersion(0 이상 JSON 정수)}, Idempotency-Key 필수. CALCULATED인 양수 지급 회차를 잠그고 버전을 확인해 CONFIRMED로 전환한다. 200 {roundId, status, version, confirmedAt}. 상태·버전 불일치는 409다.
+- 투자자 지급 예정액이 0원인 회차는 산정 시 COMPLETED가 된다. 화면에는 지급 대상 없음으로 표시하고 확정·지급 버튼을 표시하지 않는다.
 
 ### SEC-034 · POST /api/v1/securities/{id}/closeouts
 
@@ -1766,7 +1774,7 @@ Issuer 쪽은 구현을 마쳤고 Broker가 맞춰야 할 부분이다. 형식�
 | `CONTRACT_ACCEPTED` (#171, 아직) | `broker.investment_contracts` | contractId | 그 계약이 PROPOSED이고 version이 같을 때만 ACCEPTED·accepted_at=acceptedAt·accepted_by=acceptedBy. 다르면 기록만 하고 무시. projectId는 aggregateId와 같은 값이다 |
 | `CONTRACT_REJECTED` (#159, 구현됨) | `broker.investment_contracts`·`broker.issuance_applications` | contractId | 동의와 같은 조건에서 계약 REJECTED와 거절 이력을 기록하고, 신청을 CANCELLED로 변경하며, `ISSUANCE_APPLICATION_DECIDED`(CANCELLED, reason `CONTRACT_REJECTED`)를 같은 트랜잭션에 저장한다. 동일 신청 행 잠금으로 먼저 반영된 결정이 확정되며 늦게 온 결정은 IGNORED다. |
 | `PERFORMANCE_REPORT_SUBMITTED` (#161, 구현됨) | `broker.performance_reports`·`report_document_refs` | reportId → id, projectId → external_project_id, documentId → external_document_id | 최초 발행과 계좌부 반영을 완료한 종목이 해당 기업·사업의 종목인지 검증한다. review_status=SUBMITTED, submitted_at=submittedAt. 기존 reportId 또는 사업·종목 관계가 맞지 않으면 IGNORED다. |
-| `PAYOUT_REQUESTED` (#171, 아직) | `broker.payout_requests` | payoutRequestId → id, roundId → round_id, requestedBy(발행 기업 ID) → requested_by | 회차 행을 잠그고 상태·버전을 다시 검사한다. CONFIRMED이고 version = expectedVersion이며 그 회차에 지급 요청이 아직 없을 때만 REQUESTED 행을 만든다. 이미 지급 요청이 있으면 새 요청은 무시한다(inbox만 기록). 같은 payoutRequestId가 다시 오면(재전달) 아무 일도 하지 않는다. 상태·버전이 다르면(드문 경합) 행을 만들지 않고 inbox만 기록한다(`payout_requests`가 회차마다 하나라 거절 행이 재요청을 막지 않게). CEO-023에는 먼저 반영된 지급 요청 ID가 보인다. Issuer는 같은 회차·버전의 요청을 한 번만 보낸다(`issuer.payout_requests` UNIQUE) |
+| `PAYOUT_REQUESTED` (#162, 구현됨) | `broker.payout_requests` | payoutRequestId → id, roundId → round_id, requestedBy(발행 기업 ID) → requested_by | 회차를 잠그고 사업·발행 기업, CONFIRMED, expectedVersion을 검증한다. 조건이 맞고 해당 회차에 기존 요청이 없으면 REQUESTED로 접수한다. 불일치 또는 기존 요청이 있으면 IGNORED, 같은 eventId 재전송은 DUPLICATE다. CEO-023에는 Broker에 접수된 요청 ID가 보인다. |
 
 - 계약 이벤트는 aggregateId와 payload의 projectId가 일치해야 한다. version은 0 이상 int 범위의 JSON 정수, acceptedBy·rejectedBy는 양의 bigint 문자열, acceptedAt·rejectedAt은 ISO 8601 UTC다. 거절 사유는 선택이며 500자 이하로 받은 값을 저장한다.
 

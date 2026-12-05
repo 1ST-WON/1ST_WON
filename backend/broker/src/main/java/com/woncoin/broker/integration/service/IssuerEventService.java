@@ -1,6 +1,8 @@
 package com.woncoin.broker.integration.service;
 
 import com.woncoin.broker.company.repository.CompanyDecisionRepository;
+import com.woncoin.broker.distribution.dto.DistributionPayments.Requested;
+import com.woncoin.broker.distribution.service.DistributionPaymentService;
 import com.woncoin.broker.integration.dto.IssuerEvents.CompanyRegistration;
 import com.woncoin.broker.integration.dto.IssuerEvents.Outcome;
 import com.woncoin.broker.integration.dto.IssuerEvents.Request;
@@ -36,6 +38,7 @@ public class IssuerEventService {
   private final IssuanceApplicationRepository applications;
   private final IssuanceApplicationService issuance;
   private final PerformanceReviewRepository performanceReviews;
+  private final DistributionPaymentService distributionPayments;
   private final Validator validator;
   private final ObjectMapper mapper;
 
@@ -121,6 +124,17 @@ public class IssuerEventService {
           throw new BusinessException(CommonErrorCode.INVALID_INPUT);
         }
         yield () -> performanceReviews.receive(request);
+      }
+      case "PAYOUT_REQUESTED" -> {
+        var version = event.payload().path("expectedVersion");
+        if (!version.isIntegralNumber() || !version.canConvertToLong()) {
+          throw new BusinessException(CommonErrorCode.INVALID_INPUT);
+        }
+        var request = payload(event, Requested.class);
+        if (!request.projectId().toString().equals(event.aggregateId())) {
+          throw new BusinessException(CommonErrorCode.INVALID_INPUT);
+        }
+        yield () -> distributionPayments.receive(request);
       }
       default -> throw new BusinessException(CommonErrorCode.INVALID_INPUT);
     };

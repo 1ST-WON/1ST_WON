@@ -247,3 +247,7 @@ Broker의 Refresh Token 기록은 위 `broker.sessions`와 직원 관계를 재�
 ## 실적보고 심사
 
 `broker.performance_reports.security_id`는 발행 종목, `decided_by`는 심사한 Broker 직원을 참조한다. 기업 ID는 Issuer 논리 참조다. 기존 보고서에는 새 참조가 없을 수 있다.
+
+## 분배 회차 지급 이력
+
+회차 확정·완료 시각은 `broker.distribution_rounds`, 요청 접수 시각은 `broker.payout_requests`에 기록한다. 기존 FK와 지급 행별 PAID 유일 인덱스를 재사용한다.
