@@ -21,6 +21,7 @@ import com.woncoin.broker.auth.dto.MeResponse;
 import com.woncoin.broker.auth.entity.UserRole;
 import com.woncoin.broker.auth.entity.UserStatus;
 import com.woncoin.broker.auth.service.AuthService;
+import com.woncoin.broker.auth.service.RefreshTokenService;
 import com.woncoin.broker.global.security.SecurityTestConfig;
 import com.woncoin.broker.global.security.TestTokens;
 import com.woncoin.common.exception.BusinessException;
@@ -53,6 +54,7 @@ class AuthControllerTest {
   @Autowired private MockMvc mockMvc;
 
   @MockitoBean private AuthService authService;
+  @MockitoBean private RefreshTokenService refreshTokens;
 
   @Test
   void 인증된_직원의_본인_정보만_반환한다() throws Exception {

@@ -1,24 +1,43 @@
 # 전체 API 명세
 
-첨부 v2의 API 및 업무 분담에 #92 전송 정책을 반영했다. 인증 부분의 세션 API는 설계안이다. 기존 Issuer·Broker·MTS JWT 구현은 이번 Flyway 적용 이후에도 유지된다.
+첨부 v2의 API 및 업무 분담에 #92 전송 정책을 반영했다. 실행 중인 인증 계약은 아래 표를, Broker 인증의 전환 목표는 #174 절을 따른다.
 
 ## 현재 구현된 인증 API
 
-아래 표는 현재 로컬 서버에서 호출할 수 있는 경로다. 뒤의 CEO·SEC·MTS 인증 항목 중 구현 경로가 명시되지 않은 항목은 v2 세션 설계다.
+아래 표는 현재 로컬 서버에서 호출할 수 있는 경로다. Issuer·MTS의 일부 상세 항목에 남은 v2 세션 방식은 별도 설계안이다.
 
 | 서비스 (기본 포트) | 실제 경로 | 성공 응답 |
 |---|---|---|
 | Issuer (8081) | `POST /api/v1/issuer/auth/register` | 201 · `userId`(문자열), `loginId` |
 | Issuer (8081) | `POST /api/v1/issuer/auth/login` | 200 · `accessToken`, `expiresAt` |
 | Issuer (8081) | `GET /api/v1/issuer/auth/me` | 200 · `userId`(문자열), `role`, `status` |
-| Broker (8082) | `POST /api/v1/broker/auth/login` | 200 · `accessToken`, `expiresAt` |
+| Broker (8082) | `POST /api/v1/broker/auth/login` | 200 · `accessToken`, `expiresAt`. 브라우저 요청에는 Refresh Token 쿠키 발급 |
+| Broker (8082) | `POST /api/v1/broker/auth/refresh` | 200 · 새 `accessToken`, `expiresAt` 및 Refresh Token 쿠키 교체 |
 | Broker (8082) | `GET /api/v1/broker/auth/me` | 200 · `userId`(문자열), `role`, `status` |
-| Issuer / Broker | `POST /api/v1/issuer/auth/logout` / `POST /api/v1/broker/auth/logout` | 204 · 클라이언트가 JWT를 폐기 |
+| Issuer | `POST /api/v1/issuer/auth/logout` | 204 · 클라이언트가 JWT를 폐기 |
+| Broker (8082) | `POST /api/v1/broker/auth/logout` | 204 · 클라이언트가 Access Token을 비우고 백엔드가 브라우저 Refresh Token을 폐기 |
 | MTS (8083) | `POST /api/v1/mts/auth/register` | 201 · `userId`, `investorId`, `status` |
 | MTS (8083) | `POST /api/v1/mts/auth/login` · `POST /api/v1/mts/auth/logout` | 로그인 200 · `accessToken`, `expiresAt`. 로그아웃 204 |
 | MTS (8083) | `GET /api/v1/auth/me` | 200 · `userId`(문자열), `role`, `status` |
 
 로그인 본문은 `loginId`, `password`다. 보호 API에는 `Authorization: Bearer <accessToken>`을 사용한다. [Issuer 컨트롤러](../../backend/issuer/src/main/java/com/woncoin/issuer/auth/controller/AuthController.java) · [Broker 컨트롤러](../../backend/broker/src/main/java/com/woncoin/broker/auth/controller/AuthController.java) · [현재 인증 오류와 v2 오류 코드](04_ERROR_CODE.md)
+
+## Broker 토큰 갱신 전환 (#174)
+
+브라우저는 Broker 웹과 같은 출처의 `/api`를 호출하고 Vite 또는 Nginx가 Spring Boot(8082)로 전달한다. 이 구성은 3102 포털 서버와 `portal_session` 쿠키를 사용하지 않는다.
+
+| 동작 | 전환 계약 |
+| --- | --- |
+| 로그인 | `POST /api/v1/broker/auth/login`은 기존 요청 필드를 받고 `accessToken`, `expiresAt`을 반환한다. 백엔드는 Refresh Token을 `HttpOnly` 쿠키로 발급한다. |
+| 갱신 | `POST /api/v1/broker/auth/refresh`는 Refresh Token 쿠키로 새 Access Token과 만료 시각을 발급하고 쿠키를 교체한다. 이전 Refresh Token은 무효화한다. |
+| 보호 요청 | 프런트는 Access Token을 메모리에 보관하고 `Authorization: Bearer`로 전송한다. `GET /api/v1/broker/auth/me`도 같은 방식으로 호출한다. |
+| 로그아웃 | `POST /api/v1/broker/auth/logout`은 Refresh Token을 폐기하고 쿠키를 지운다. 프런트는 메모리의 Access Token을 비운다. |
+
+- 두 토큰을 `sessionStorage` 또는 `localStorage`에 보관하지 않는다. 화면 초기 진입과 새로고침 시 갱신 요청으로 인증을 복원한다.
+- Access Token 만료 시 프런트는 동시에 실패한 요청을 한 번의 갱신으로 모은다. 갱신 성공 후 만료로 거절된 요청을 한 번 재시도하며 기존 `Idempotency-Key`, 화면과 입력을 유지한다. Refresh Token이 만료·폐기되면 재로그인을 안내한다.
+- Access Token 수명은 1시간이다. Refresh Token은 최초 로그인부터 최대 8시간 유효하며 갱신 시 최초 만료 시각을 유지한다.
+- 브라우저 인증은 `X-Broker-Auth: browser` 헤더를 사용한다. 갱신과 Refresh Token 쿠키를 사용하는 로그아웃에는 이 헤더가 필요하다. 쿠키는 `Secure`, `HttpOnly`, `SameSite=Strict`이며 경로는 `/api/v1/broker/auth`다.
+- Broker OpenAPI에 갱신 경로를 별도 등록한다. 아래 Broker 60개 집계는 v2 업무 목록 기준이다.
 
 ## 서명과 재처리
 
@@ -35,7 +54,7 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 ## v2 설계 공통 계약
 
 - 모든 경로는 /api/v1 포함, 서비스별 호스트 구분. Blockchain은 broker 내부 Java 인터페이스이며 분리 배포 시에만 내부 HTTP로 노출. JSON camelCase, UUID/ID·좌수·원 화·주소·해시는 문자열(세 서비스의 사용자 ID는 bigint의 문자열 표현), 시각 ISO 8601 UTC, boolean/페이지 정수는 JSON 원시 타입. ?는 선택/미산출 nullable, []는 배열. 목록 GET은 page(0 이상), size(1~100)와 items,page,size,totalCount. 단건 GET은 path ID만 사용하며 원본의 status? 등은 목록 필터로 제한.
-- 인증 설계 제안: 서비스별 서버 세션, Secure/HttpOnly/SameSite=Lax 쿠키, 세션 만료 30분 유휴(정책 확정 필요), 상태 변경 CSRF 검증, 로그인 요청 rate limit. 로그인/가입/ 로그아웃은 일반 업무 멱등 키 예외(가입 ID UNIQUE, 로그아웃 반복 안전). Broker 직원 사전 생성; 공개 가입 없음. 로그인 시 세션 회전. 로컬 HTTP 개발 환경만 Secure 예외 허용. 내부 호출은 서비스 인증+호출자 권한 전달.
+- Broker 인증 전환은 [#174 설계](#broker-토큰-갱신-전환-174)를 따른다. Issuer·MTS의 별도 v2 세션 설계안에는 쿠키, 유휴 만료, CSRF 검증, 로그인 시 세션 회전이 포함된다. 로그인·가입·로그아웃과 Broker 토큰 갱신에는 업무 멱등 키를 적용하지 않는다. Broker 직원은 사전 등록하며 공개 가입은 없다. 내부 호출은 서비스 인증과 호출자 권한을 사용한다.
 - 업무 상태 변경 POST는 Idempotency-Key 필요. 동일 주체·route·key·본문은 기존 결과 반환; 변경 본문 409. 업무 고유 제약 별도. 202는 작업 영속화 완료, Location으로 조회. 신규 리소스 201, GET/동기 명령 200, logout 204. 공통 실패 400/401/403/404/409/422/429/500/503(상세는 [오류 코드](04_ERROR_CODE.md)). 비동기 실패는 failureCode. 업무 상태는 03_STATUS_CODE.md.
 - 서버는 수량·가격·상태·계좌 소유권을 재검증; 본문에서 임의 주소/키/역할을 받지 않는다. 원화는 PostgreSQL, 좌수 권리는 Sepolia(11155111), Owner 수동 배포·승인, Operator 업무 실행. Owner 개인키 서버 전달 금지. 투자자 데모 키는 서버 보안 설정으로 제한하고 고객 지갑 UI 없음. OCR/실제 거래소 매칭 엔진 제외.
 - 개별 API 성공 코드는 제안이며 비동기 처리 여부가 실제 구현과 다르면 문서와 함께 변경. 공통 오류 외 업무 오류는 도메인 코드 적용. 목록 필드는 items 요소 기준. 배열 객체 세부 DTO 및 실제 ABI 검증은 착수 전 확인.
@@ -1648,7 +1667,7 @@ MTS-007·022 목록 기본값은 `page=0`과 `size=20`이다. MTS-008은 경로 
 - 편지에는 대표자 이름·연락처 같은 개인정보, 원본 파일명, 올린 사용자 ID를 넣지 않는다. 사업자등록번호는 기업 식별자라 넣는다. objectRef는 저장소 키(`project-documents/{uuid}.{pdf|jpg|png}`)다.
 - 보내기(Issuer 전달기): 보낼 종류(위 Issuer → Broker 3종)의 PENDING 행 중 next_attempt_at이 지났고 같은 aggregate에 앞선 PENDING이 없는 행만 저장 순서(`delivery_order`, 자동 증가 번호)로 최대 20통씩 보낸다. 생성 시각이 같거나 UUID 순서가 달라도 저장 순서를 따른다. 한 번 실행은 `ISSUER_OUTBOX_RELAY_BATCH_TIME_LIMIT`(기본 2분)을 넘기면 남은 편지를 보내지 않고 다음 주기로 미룬다(시도 횟수도 그대로). 전달기의 조회·결과 기록 트랜잭션은 `ISSUER_OUTBOX_RELAY_DB_TIMEOUT`(기본 5초)으로 lock_timeout·statement_timeout을 건다. 결과 기록이 시간 초과로 실패하면 그 실행은 끝나고 행은 PENDING 그대로라 다음 주기에 같은 eventId로 다시 보낸다. 시간 설정은 모두 0보다 커야 하고, `ISSUER_OUTBOX_RELAY_LOCK_AT_MOST`(기본 5분) > 배치 상한 + Broker 연결·읽기 타임아웃 + DB 대기 상한 × 2(조회 1 + 결과 기록 1) + `ISSUER_OUTBOX_RELAY_LOCK_MARGIN`(기본 30초)이 아니면 앱이 뜨지 않는다. 주기는 `ISSUER_OUTBOX_RELAY_POLL_DELAY`(기본 5초), 첫 재시도 대기는 `ISSUER_OUTBOX_RELAY_INITIAL_BACKOFF`(기본 5초)다. 2xx는 DELIVERED. 5xx·429·연결 실패·시간 초과는 재시도(5초부터 두 배씩, 상한 `ISSUER_OUTBOX_RELAY_MAX_BACKOFF` 기본 10분), 10회째도 실패하면 FAILED. 그 밖의 응답(400·401·403·404·3xx 등)은 바로 FAILED이고 401·403은 error 로그를 남긴다. 실패 코드는 `HTTP_<상태>` 또는 `IO_<원인 예외 클래스>`이며 토큰·편지 내용·응답 원문은 남기지 않는다. 보내는 토큰이 없거나 쓸 수 없으면 보내지 않고 시도 횟수도 쓰지 않는다. 결과 기록은 행마다 짧은 별도 트랜잭션이다. 전달기는 기본으로 꺼져 있고 `ISSUER_OUTBOX_RELAY_ENABLED=true`일 때만 주기 실행한다(꺼져 있으면 시작 때 info 로그 한 줄). Broker 수신 경로가 생기기 전에 켜면 편지가 401·403으로 FAILED가 된다.
 - 처음 켤 때(일회성): 전달기를 처음 켜기 전에, 이 기능 배포 전에 등록되어 `COMPANY_REGISTRATION_REQUESTED` 편지가 없는 PENDING 기업에 편지를 보완한다. 기업 ID 기준으로 이미 편지가 있으면 넣지 않아 여러 번 실행해도 중복이 없다. 앱 계정(issuer_user)으로 실행한다.
-  ```sql
+  ```text
   INSERT INTO issuer.integration_outboxes (event_type, aggregate_id, payload)
   SELECT 'COMPANY_REGISTRATION_REQUESTED', c.id::text,
          jsonb_build_object('companyId', c.id::text, 'name', c.name, 'businessNumber', c.business_number,

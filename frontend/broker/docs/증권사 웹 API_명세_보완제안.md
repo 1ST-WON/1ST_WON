@@ -2,6 +2,8 @@
 
 ## v9 확인 결과 (2026.11.30)
 
+Broker 인증의 현재 경로와 #174 토큰 갱신 계약은 [API 명세](../../../infra/specs/02_API_SPEC.md#broker-토큰-갱신-전환-174)를 따른다. 아래 로그인 직원 정보 항목은 초기 제안이다. 현재 `GET /api/v1/broker/auth/me`는 `userId`, `role`, `status`를 반환한다.
+
 v9(158개 API)에서 아래 요청이 **반영**되었다.
 
 | 요청 | v9 |

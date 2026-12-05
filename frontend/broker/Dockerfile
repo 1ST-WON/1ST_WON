@@ -11,19 +11,9 @@ COPY contracts/package.json contracts/
 FROM deps AS builder
 RUN pnpm --filter broker... install --frozen-lockfile --ignore-scripts
 COPY frontend/broker frontend/broker
+COPY backend/broker/openapi.json backend/broker/
 RUN pnpm --filter broker build
 
-FROM deps AS portal-api
-ENV NODE_ENV=production PORTAL_API_HOST=0.0.0.0
-RUN pnpm --filter broker... install --prod --frozen-lockfile --ignore-scripts
-COPY --chown=node:node frontend/broker/server frontend/broker/server
-COPY --chown=node:node frontend/broker/src frontend/broker/src
-COPY --chown=node:node frontend/broker/tsconfig.json frontend/broker/
-WORKDIR /app/frontend/broker
-USER node
-EXPOSE 3102
-CMD ["node", "--import", "tsx", "server/start.ts"]
-
 FROM nginx:1.28-alpine AS web
-COPY frontend/broker/nginx.conf /etc/nginx/conf.d/default.conf
+COPY frontend/broker/nginx.conf /etc/nginx/templates/default.conf.template
 COPY --from=builder /app/frontend/broker/dist /usr/share/nginx/html

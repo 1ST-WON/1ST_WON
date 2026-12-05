@@ -63,6 +63,8 @@ nonce 조회나 초안 생성 실패는 거래 시도 행 없이 `broker.chain_o
 | `issuer.sessions` | `(user_id) → issuer.users(id)` |
 | `mts.sessions` | `(user_id) → mts.users(id)` |
 
+Broker의 Refresh Token 기록은 위 `broker.sessions`와 직원 관계를 재사용한다.
+
 ### create_service_integration_tables
 
 | 자식 테이블 | FK → 부모 |

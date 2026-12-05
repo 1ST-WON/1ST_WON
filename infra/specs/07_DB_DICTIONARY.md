@@ -94,6 +94,8 @@
 
 [DDL](../flyway/sql/V20261201133239__extend_service_accounts.sql)
 
+Broker는 이 테이블에 Refresh Token의 SHA-256 해시와 최초 만료 시각을 저장한다. 갱신은 기존 해시를 새 해시로 교체하고, 로그아웃은 상태를 `REVOKED`로 바꾼다.
+
 | 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
 |---|---|---|---|---|
 | `id` | uuid | 아니오 | `gen_random_uuid()` | PK |
@@ -248,7 +250,7 @@ Broker로 보낼 편지(ADR-93)다. `status`는 PENDING·DELIVERED·FAILED다. `
 전달기 시간 관계(시작 때 검사, 모든 값 0 초과): `lock-at-most > batch-time-limit + connect + read + db-timeout × 2(조회 1 + 결과 기록 1) + lock-margin`. 전달기의 조회·결과 기록은 트랜잭션마다 `SET LOCAL lock_timeout`·`statement_timeout`을 db-timeout으로 건다.
 
 FAILED 재처리 절차: 원인(토큰·Broker 경로 등)을 고친 뒤 대상 행을 PENDING으로 되돌리면서 `attempt_count = 0`, `next_attempt_at = now()`, `last_error_code = NULL`로 함께 초기화한다. `attempt_count`를 그대로 두면 다음 실패 한 번에 다시 FAILED가 된다. `delivered_at`은 NULL 그대로다.
-```sql
+```text
 UPDATE issuer.integration_outboxes
 SET status = 'PENDING', attempt_count = 0, next_attempt_at = now(), last_error_code = NULL
 WHERE status = 'FAILED' AND id = :id;

@@ -13423,6 +13423,44 @@
         ]
       }
     },
+    "/api/v1/broker/auth/refresh": {
+      "post": {
+        "operationId": "refreshBrokerAuth",
+        "summary": "Broker Access Token 갱신",
+        "description": "Refresh Token 쿠키를 검증하고 새 Access Token을 반환한다. 쿠키를 교체하며 최초 로그인 기준 8시간 만료는 연장하지 않는다.",
+        "parameters": [
+          {
+            "name": "X-Broker-Auth",
+            "in": "header",
+            "required": true,
+            "schema": { "type": "string", "enum": ["browser"] }
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "토큰 갱신 및 Refresh Token 쿠키 교체",
+            "headers": {
+              "Set-Cookie": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["accessToken", "expiresAt"],
+                  "properties": {
+                    "accessToken": { "type": "string" },
+                    "expiresAt": { "type": "string", "format": "date-time" }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "유효하지 않거나 만료된 Refresh Token" },
+          "403": { "description": "요청 출처 보호 검증 실패 또는 비활성 계정" }
+        }
+      }
+    },
     "/api/v1/broker/auth/login": {
       "post": {
         "operationId": "postBrokerAuthLogin",
@@ -13433,7 +13471,15 @@
         "x-api-id": "API-113",
         "x-priority": "하",
         "x-requirements": "SEC001",
-        "description": "검증·처리: broker.users의 login_id와 password_hash(BCrypt)를 검증하고 status=ACTIVE 계정만 토큰을 발급한다 (ADR-89)\n토큰: JWT(HS256) access token만 발급한다. 만료 1시간, refresh 없음. 클레임 sub=userId, aud=broker, role(STAFF)\n실패: 없는 아이디·비밀번호 불일치·비밀번호 미설정 계정은 모두 AUTH-001. 비활성 계정은 비밀번호가 맞을 때만 AUTH-002\n인증·접근: 공개 API(인증 없음). Authorization 헤더가 있어도 검증하지 않는다. Idempotency-Key 대상 아님\n참조 테이블: broker.users",
+        "description": "활성 Broker 직원에게 유효 기간 1시간의 Access Token을 발급한다. X-Broker-Auth: browser 요청에는 최초 로그인부터 최대 8시간 유효한 HttpOnly Refresh Token 쿠키를 추가로 발급한다. 로그인 및 비밀번호 오류는 AUTH-001, 비활성 계정은 AUTH-002다.",
+        "parameters": [
+          {
+            "name": "X-Broker-Auth",
+            "in": "header",
+            "required": false,
+            "schema": { "type": "string", "enum": ["browser"] }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -13591,7 +13637,15 @@
         "x-api-id": "API-114",
         "x-priority": "하",
         "x-requirements": "SEC001",
-        "description": "검증·처리: 서버에 토큰 상태가 없어 무효화하지 않는다 (ADR-89). 클라이언트가 토큰을 버린다. 발급된 토큰은 만료 전까지 유효하다\n인증·접근: aud=broker 토큰 필요. Idempotency-Key 대상 아님\n참조 테이블: 없음",
+        "description": "Broker Access Token으로 인증한다. X-Broker-Auth: browser 요청의 Refresh Token을 폐기하고 쿠키를 삭제한다. 프런트는 메모리의 Access Token을 비운다.",
+        "parameters": [
+          {
+            "name": "X-Broker-Auth",
+            "in": "header",
+            "required": false,
+            "schema": { "type": "string", "enum": ["browser"] }
+          }
+        ],
         "responses": {
           "204": {
             "description": "No Content"
