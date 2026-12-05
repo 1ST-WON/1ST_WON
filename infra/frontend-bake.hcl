@@ -13,9 +13,9 @@ target "mts" {
 target "nginx" {
   dockerfile = "frontend/Dockerfile"
   contexts = {
-    issuer-dist = "target:issuer"
-    broker-dist = "target:broker"
-    mts-dist = "target:mts"
+    "issuer-dist:build" = "target:issuer"
+    "broker-dist:build" = "target:broker"
+    "mts-dist:build"    = "target:mts"
   }
   tags = ["won-frontend-nginx:local"]
 }
