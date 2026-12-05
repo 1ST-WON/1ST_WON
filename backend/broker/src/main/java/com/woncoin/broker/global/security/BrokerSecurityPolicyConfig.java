@@ -28,6 +28,9 @@ public class BrokerSecurityPolicyConfig {
             paths.matcher(HttpMethod.GET, "/api/v1/project-reviews"),
             paths.matcher(HttpMethod.GET, "/api/v1/project-reviews/{id}"),
             paths.matcher(HttpMethod.GET, "/api/v1/issuance-applications"),
+            paths.matcher(HttpMethod.GET, "/api/v1/performance-reports"),
+            paths.matcher(HttpMethod.GET, "/api/v1/performance-reports/{id}"),
+            paths.matcher(HttpMethod.POST, "/api/v1/performance-reports/{id}/decisions"),
             paths.matcher(HttpMethod.POST, "/api/v1/issuance-applications/{id}/decisions"),
             paths.matcher(HttpMethod.POST, "/api/v1/issuance-applications/{id}/contracts"),
             paths.matcher(HttpMethod.POST, "/api/v1/project-reviews/{id}/supplement-requests"),
@@ -36,6 +39,8 @@ public class BrokerSecurityPolicyConfig {
             paths.matcher(HttpMethod.POST, "/api/v1/offerings"),
             paths.matcher(HttpMethod.POST, "/api/v1/offerings/{id}/filing-results"),
             paths.matcher(HttpMethod.GET, "/api/v1/offerings/{id}/filing-results/file"),
+            paths.matcher(
+                HttpMethod.GET, "/api/v1/offerings/{id}/filing-results/attachments/{type}"),
             paths.matcher(HttpMethod.GET, "/api/v1/offerings/{id}/disclosures/file"),
             paths.matcher(HttpMethod.GET, "/api/v1/offerings/filing-results"),
             paths.matcher(HttpMethod.GET, "/api/v1/offerings/{id}/filing-results"),

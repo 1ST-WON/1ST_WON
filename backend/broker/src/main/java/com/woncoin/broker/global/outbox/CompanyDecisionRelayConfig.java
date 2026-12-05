@@ -22,6 +22,7 @@ public class CompanyDecisionRelayConfig {
   public static final String PROJECT_REVIEW_STATUS_CHANGED = "PROJECT_REVIEW_STATUS_CHANGED";
   public static final String ISSUANCE_APPLICATION_DECIDED = "ISSUANCE_APPLICATION_DECIDED";
   public static final String PROJECT_OFFERING_LINKED = "PROJECT_OFFERING_LINKED";
+  public static final String PROJECT_SECURITY_ISSUED = "PROJECT_SECURITY_ISSUED";
 
   @Bean
   InboxRecorder brokerInboxRecorder(JdbcClient jdbc) {
@@ -56,7 +57,8 @@ public class CompanyDecisionRelayConfig {
             EVENT_TYPE,
             PROJECT_REVIEW_STATUS_CHANGED,
             ISSUANCE_APPLICATION_DECIDED,
-            PROJECT_OFFERING_LINKED),
+            PROJECT_OFFERING_LINKED,
+            PROJECT_SECURITY_ISSUED),
         new ReviewApplyingSender(client, reviews));
   }
 }
