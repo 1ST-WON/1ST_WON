@@ -96,7 +96,7 @@ nonce 조회나 초안 생성 실패는 거래 시도 행 없이 `broker.chain_o
 |---|---|
 | `broker.company_decisions` | `(staff_id) → broker.users(id)` |
 | `broker.investment_contracts` | `(application_id) → broker.issuance_applications(id)` |
-| `broker.issuance_applications` | `(review_id) → broker.project_reviews(id)` |
+| `broker.issuance_applications` | `(review_id) → broker.project_reviews(id)`<br>`(decided_by) → broker.users(id)` |
 | `broker.offering_filings` | `(offering_id) → broker.offerings(id)` |
 | `broker.offerings` | `(application_id) → broker.issuance_applications(id)` |
 | `broker.project_reviews` | `id`는 Issuer 심사 ID, `external_project_id`와 `company_id`는 Issuer 사업·기업 ID에 대한 논리 참조 |

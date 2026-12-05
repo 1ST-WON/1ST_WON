@@ -179,7 +179,7 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 
 ### CEO-010 · GET /api/v1/projects/{id}/contracts
 
-- 보류: Broker에는 조건 본문 없이 참조 키(terms_ref)만 있고, 계약을 쓰는 Broker 기능이 없다.
+- Broker는 SEC-010에서 문서 참조와 선택 계약 조건 본문을 저장한다. Issuer 공개 조회와 계약 동의 이벤트의 연결은 서비스 간 계약을 따른다.
 - 서비스/담당: Issuer / Issuer · P2 · v1
 - 목적: 증권사가 제시한 투자계약 조건과 현재 버전을 확인합니다.
 - 요청: —
@@ -589,30 +589,30 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 
 - 서비스/담당: Broker / Broker · P2 · v1
 - 목적: 승인된 사업이 제출한 발행 신청을 확인합니다.
-- 요청: status?
-- 응답: applicationId, projectId, status
+- 요청: status?, page?(기본 0), size?(기본 20, 최대 100)
+- 응답: items[{applicationId, projectId, status}], page, size, totalCount
 - 성공 HTTP: 200
-- 처리/요구사항 근거: 승인 사업의 발행 신청 심사 · SEC-009
+- 처리: 활성 Broker 직원이 Issuer 편지로 접수한 발행 신청을 조회한다.
 - 오류: 공통 + COMMON 해당 코드 (04 참조)
 
 ### SEC-009 · POST /api/v1/issuance-applications/{id}/decisions
 
 - 서비스/담당: Broker / Broker · P2 · v1
 - 목적: 증권 발행 신청의 승인·반려 여부를 확정합니다.
-- 요청: decision, reason?
+- 요청: decision(APPROVED·REJECTED), reason?(반려 시 필수, 최대 2000자), Idempotency-Key(필수)
 - 응답: applicationId, projectId, status
 - 성공 HTTP: 200
-- 처리/요구사항 근거: 승인 사업의 발행 신청 심사 · SEC-009
+- 처리: 활성 Broker 직원이 미확정 신청을 승인·반려한다. 신청 상태, 결정 사유·시각·직원, `ISSUANCE_APPLICATION_DECIDED` Outbox를 한 트랜잭션으로 저장한다. Issuer 반영은 비동기다.
 - 오류: 공통 + COMMON 해당 코드 (04 참조)
 
 ### SEC-010 · POST /api/v1/issuance-applications/{id}/contracts
 
 - 서비스/담당: Broker / Broker · P2 · v1
 - 목적: 발행인에게 제시할 투자계약의 조건과 버전을 등록합니다.
-- 요청: termsVersion, contractDocumentId
+- 요청: termsVersion(0 이상 정수), contractDocumentId(UUID), terms?(본문 문자열, 최대 20000자), Idempotency-Key(필수)
 - 응답: contractId, status, version
 - 성공 HTTP: 201
-- 처리/요구사항 근거: 계약 제시·동의 결과 연동 · SEC-010
+- 처리: 활성 Broker 직원은 승인된 신청에 계약을 제시한다. 새 버전은 현재 버전보다 커야 하고 직전 미동의 제안은 SUPERSEDED로 전환한다. 동의가 완료된 계약의 새 제안은 차단한다.
 - 오류: 공통 + COMMON 해당 코드 (04 참조)
 
 ### SEC-011 · POST /api/v1/offerings
@@ -1622,10 +1622,10 @@ MTS-007·022 목록 기본값은 `page=0`과 `size=20`이다. MTS-008은 경로 
 
 ## Issuer↔Broker 우편함 (ADR-93)
 
-상대 서버의 업무 상태를 바꾸거나 상대가 알려 줘야 하는 결과는 outbox·inbox 편지로 주고받는다. 보낼 때는 업무 저장과 편지 저장을 한 트랜잭션에 하고, ShedLock으로 한 서버의 전달기만 상대 내부 경로로 POST한다. 받는 쪽은 (보낸 서비스, eventId)로 중복을 거른다. Broker는 `COMPANY_REGISTRATION_REQUESTED`, `PROJECT_REVIEW_REQUESTED`를 수신하고 `COMPANY_REGISTRATION_DECIDED`를 발신한다.
+상대 서버의 업무 상태를 바꾸거나 상대가 알려 줘야 하는 결과는 outbox·inbox 편지로 주고받는다. 보낼 때는 업무 저장과 편지 저장을 한 트랜잭션에 하고, ShedLock으로 한 서버의 전달기만 상대 내부 경로로 POST한다. 받는 쪽은 (보낸 서비스, eventId)로 중복을 거른다. 수신·발신 종류와 조건은 아래 표를 따른다.
 
 - 기업 등록 조회는 Broker 서비스 토큰으로 Issuer의 `GET /api/v1/internal/broker/company-registrations`와 `GET /api/v1/internal/broker/company-registrations/{id}`를 호출한다. 내부 조회 항목은 companyId, status, updatedAt이며 기업의 Issuer 상태를 반환한다.
-- Broker 수신은 `ISSUER_BROKER_SERVICE_TOKEN`으로 인증한다. 봉투와 payload, aggregateId 일치를 검사한 뒤 Inbox 기록과 최신 requestedAt 저장을 한 트랜잭션으로 처리한다. 응답은 200 `{eventId, outcome}`이다. 새 요청은 APPLIED, 같은 eventId는 DUPLICATE, 이전 요청 시각이거나 같은 시각이면 IGNORED다. 잘못된 입력이나 아직 지원하지 않는 종류는 400이며 Inbox에 기록하지 않는다. 반영 실패 시 Inbox 기록도 롤백한다.
+- Broker 수신은 `ISSUER_BROKER_SERVICE_TOKEN`으로 인증한다. 봉투와 payload, aggregateId 일치를 검사한 뒤 Inbox 기록과 업무 반영을 한 트랜잭션으로 처리한다. 응답은 200 `{eventId, outcome}`이다. 반영된 요청은 APPLIED, 같은 eventId는 DUPLICATE, 현재 업무 상태와 일치하지 않는 요청은 IGNORED다. 잘못된 입력이나 아직 지원하지 않는 종류는 400이며 Inbox에 기록하지 않는다. 반영 실패 시 Inbox 기록도 롤백한다.
 - Issuer 전달기가 전송할 다른 이벤트가 대기 중인 환경에서는 해당 종류의 Broker 수신까지 준비한 뒤 전달기를 켠다.
 - Broker 발신은 `BROKER_OUTBOX_RELAY_ENABLED=true`일 때 실행한다. `BROKER_ISSUER_SERVICE_TOKEN`과 `ISSUER_API_URL`을 사용한다. 연결·읽기 제한은 `BROKER_ISSUER_CONNECT_TIMEOUT_MS`(3000), `BROKER_ISSUER_READ_TIMEOUT_MS`(5000)로 설정한다. 전달기는 5초 간격, 최대 20개·10회 시도, 초기 대기 5초(최대 10분)로 처리한다. Broker의 `broker.shedlock` 잠금 이름은 `broker-company-decision-relay`다.
 
@@ -1644,6 +1644,8 @@ MTS-007·022 목록 기본값은 `page=0`과 `size=20`이다. MTS-008은 경로 
 | `PROJECT_REVIEW_SUPPLEMENTED` | Issuer → Broker | projectId | PROJECT_REVIEW_REQUESTED와 같은 모양 | CEO-032. 회사·사업·심사 ID가 일치하고 상태가 SUPPLEMENT_REQUIRED이면 이전 접수보다 새 이벤트를 반영해 같은 심사를 RECEIVED로 되돌린다. |
 | `COMPANY_REGISTRATION_DECIDED` | Broker → Issuer | companyId | companyId, decision(APPROVED·REJECTED), reason(REJECTED면 필수), decidedAt, requestedAt(받은 요청의 값 그대로) | 기업 승인·반려(SEC-002) |
 | `PROJECT_REVIEW_STATUS_CHANGED` | Broker → Issuer | projectId | reviewId, projectId, sequence(양의 정수, 같은 reviewId 안에서 Broker가 1부터 1씩 올림), status(UNDER_REVIEW·SUPPLEMENT_REQUIRED·APPROVED·REJECTED), reason?, changedAt | 심사 상태 변경(SEC-005·006 등) |
+| `ISSUANCE_APPLICATION_SUBMITTED` | Issuer → Broker | projectId | applicationId, reviewId, projectId, companyId, desiredQuantity(1~2^256−1 좌), desiredUnitPrice(1~19자리 원). 수량과 단가는 정수 문자열 | CEO-009. Broker는 Issuer의 applicationId를 사용하고 같은 기업·사업의 승인 심사인지 검증한다. eventId는 Issuer Outbox 행 ID이며 재전송 때 유지한다. |
+| `ISSUANCE_APPLICATION_DECIDED` | Broker → Issuer | projectId | applicationId, projectId, decision(APPROVED·REJECTED), reason(REJECTED면 필수), decidedAt | SEC-009. Issuer는 현재 신청 ID와 일치하는 경우에만 반영한다. 반려 시 신청 ID를 비워 새 applicationId로 재신청할 수 있게 하고 승인 후 재신청은 차단한다. |
 
 - 편지에는 대표자 이름·연락처 같은 개인정보, 원본 파일명, 올린 사용자 ID를 넣지 않는다. 사업자등록번호는 기업 식별자라 넣는다. objectRef는 저장소 키(`project-documents/{uuid}.{pdf|jpg|png}`)다.
 - 보내기(Issuer 전달기): 보낼 종류(위 Issuer → Broker 3종)의 PENDING 행 중 next_attempt_at이 지났고 같은 aggregate에 앞선 PENDING이 없는 행만 저장 순서(`delivery_order`, 자동 증가 번호)로 최대 20통씩 보낸다. 생성 시각이 같거나 UUID 순서가 달라도 저장 순서를 따른다. 한 번 실행은 `ISSUER_OUTBOX_RELAY_BATCH_TIME_LIMIT`(기본 2분)을 넘기면 남은 편지를 보내지 않고 다음 주기로 미룬다(시도 횟수도 그대로). 전달기의 조회·결과 기록 트랜잭션은 `ISSUER_OUTBOX_RELAY_DB_TIMEOUT`(기본 5초)으로 lock_timeout·statement_timeout을 건다. 결과 기록이 시간 초과로 실패하면 그 실행은 끝나고 행은 PENDING 그대로라 다음 주기에 같은 eventId로 다시 보낸다. 시간 설정은 모두 0보다 커야 하고, `ISSUER_OUTBOX_RELAY_LOCK_AT_MOST`(기본 5분) > 배치 상한 + Broker 연결·읽기 타임아웃 + DB 대기 상한 × 2(조회 1 + 결과 기록 1) + `ISSUER_OUTBOX_RELAY_LOCK_MARGIN`(기본 30초)이 아니면 앱이 뜨지 않는다. 주기는 `ISSUER_OUTBOX_RELAY_POLL_DELAY`(기본 5초), 첫 재시도 대기는 `ISSUER_OUTBOX_RELAY_INITIAL_BACKOFF`(기본 5초)다. 2xx는 DELIVERED. 5xx·429·연결 실패·시간 초과는 재시도(5초부터 두 배씩, 상한 `ISSUER_OUTBOX_RELAY_MAX_BACKOFF` 기본 10분), 10회째도 실패하면 FAILED. 그 밖의 응답(400·401·403·404·3xx 등)은 바로 FAILED이고 401·403은 error 로그를 남긴다. 실패 코드는 `HTTP_<상태>` 또는 `IO_<원인 예외 클래스>`이며 토큰·편지 내용·응답 원문은 남기지 않는다. 보내는 토큰이 없거나 쓸 수 없으면 보내지 않고 시도 횟수도 쓰지 않는다. 결과 기록은 행마다 짧은 별도 트랜잭션이다. 전달기는 기본으로 꺼져 있고 `ISSUER_OUTBOX_RELAY_ENABLED=true`일 때만 주기 실행한다(꺼져 있으면 시작 때 info 로그 한 줄). Broker 수신 경로가 생기기 전에 켜면 편지가 401·403으로 FAILED가 된다.

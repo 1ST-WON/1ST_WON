@@ -5,6 +5,8 @@ import com.woncoin.broker.integration.dto.IssuerEvents.CompanyRegistration;
 import com.woncoin.broker.integration.dto.IssuerEvents.Outcome;
 import com.woncoin.broker.integration.dto.IssuerEvents.Request;
 import com.woncoin.broker.integration.dto.IssuerEvents.Response;
+import com.woncoin.broker.issuanceapplication.dto.IssuanceApplications;
+import com.woncoin.broker.issuanceapplication.repository.IssuanceApplicationRepository;
 import com.woncoin.broker.projectreview.dto.ProjectReviews.Document;
 import com.woncoin.broker.projectreview.dto.ProjectReviews.Submitted;
 import com.woncoin.broker.projectreview.repository.ProjectReviewRepository;
@@ -28,6 +30,7 @@ public class IssuerEventService {
   private final InboxRecorder inbox;
   private final CompanyDecisionRepository decisions;
   private final ProjectReviewRepository reviews;
+  private final IssuanceApplicationRepository applications;
   private final Validator validator;
   private final ObjectMapper mapper;
 
@@ -68,6 +71,17 @@ public class IssuerEventService {
           yield () -> reviews.insert(request, event.occurredAt());
         }
         yield () -> reviews.resubmit(request, event.occurredAt());
+      }
+      case "ISSUANCE_APPLICATION_SUBMITTED" -> {
+        if (!event.payload().path("desiredQuantity").isString()
+            || !event.payload().path("desiredUnitPrice").isString()) {
+          throw new BusinessException(CommonErrorCode.INVALID_INPUT);
+        }
+        var request = payload(event, IssuanceApplications.Submitted.class);
+        if (!request.projectId().toString().equals(event.aggregateId())) {
+          throw new BusinessException(CommonErrorCode.INVALID_INPUT);
+        }
+        yield () -> applications.receive(request, event.occurredAt());
       }
       default -> throw new BusinessException(CommonErrorCode.INVALID_INPUT);
     };

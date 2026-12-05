@@ -423,6 +423,8 @@ Issuer 전달기(`issuer-outbox-relay`)를 서버 한 곳에서만 실행하는 
 
 ## `broker.investment_contracts`
 
+`terms`는 SEC-010으로 제시한 선택 계약 본문(TEXT)이며 `terms_ref`는 문서 참조를 저장한다. [변경 DDL](../flyway/sql/V20261205053800__add_broker_issuance_application_decisions.sql)
+
 [DDL](../flyway/sql/V20261201133245__create_broker_reviews_and_offerings.sql)
 
 | 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
@@ -437,7 +439,7 @@ Issuer 전달기(`issuer-outbox-relay`)를 서버 한 곳에서만 실행하는 
 
 ## `broker.issuance_applications`
 
-[DDL](../flyway/sql/V20261201133245__create_broker_reviews_and_offerings.sql)
+[DDL](../flyway/sql/V20261201133245__create_broker_reviews_and_offerings.sql) · [결정 이력 DDL](../flyway/sql/V20261205053800__add_broker_issuance_application_decisions.sql)
 
 | 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
 |---|---|---|---|---|
@@ -446,6 +448,10 @@ Issuer 전달기(`issuer-outbox-relay`)를 서버 한 곳에서만 실행하는 
 | `desired_quantity` | numeric(78,0) | 아니오 | — |  |
 | `desired_unit_price` | numeric(19,0) | 아니오 | — |  |
 | `status` | text | 아니오 | `'SUBMITTED'::text` |  |
+| `requested_at` | timestamptz | 예(기존 행) | — | Issuer 접수 이벤트 시각 |
+| `decided_at` | timestamptz | 예 | — | Broker 결정 시각 |
+| `decided_by` | bigint | 예 | — | FK |
+| `decision_reason` | text | 예 | — | 승인·반려 사유 |
 
 ## `broker.offering_filings`
 
