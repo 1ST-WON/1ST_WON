@@ -3,6 +3,7 @@ package com.woncoin.mts.global.client;
 import com.woncoin.common.exception.BusinessException;
 import com.woncoin.common.exception.CommonErrorCode;
 import com.woncoin.common.exception.ErrorCode;
+import com.woncoin.common.logging.RequestIdPropagator;
 import com.woncoin.common.mts.InvestorReadiness.*;
 import com.woncoin.common.mts.PublicOfferings;
 import com.woncoin.common.mts.PublicOfferings.Filter;
@@ -71,6 +72,7 @@ public class BrokerInvestorClient {
         RestClient.builder()
             .baseUrl(url)
             .requestFactory(factory)
+            .requestInterceptor(RequestIdPropagator.INSTANCE)
             .defaultStatusHandler(
                 status -> !status.is2xxSuccessful(),
                 (request, response) -> {

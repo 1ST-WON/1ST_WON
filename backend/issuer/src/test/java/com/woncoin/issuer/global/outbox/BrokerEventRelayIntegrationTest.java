@@ -2,9 +2,13 @@ package com.woncoin.issuer.global.outbox;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.assertj.core.api.Assertions.tuple;
 
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.jayway.jsonpath.JsonPath;
 import com.woncoin.common.integration.OutboxRelay;
+import com.woncoin.common.logging.LogFields;
 import com.woncoin.issuer.global.client.FakeBroker.Recorded;
 import com.woncoin.issuer.global.support.BrokerIntegrationTestSupport;
 import java.sql.Connection;
@@ -29,6 +33,8 @@ import net.javacrumbs.shedlock.provider.jdbctemplate.JdbcTemplateLockProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -442,6 +448,68 @@ class BrokerEventRelayIntegrationTest extends BrokerIntegrationTestSupport {
     assertThat(afterTimeout).containsEntry("status", "PENDING").containsEntry("attempt_count", 0);
     assertThat(sentEventIds()).containsExactly(id.toString(), id.toString());
     assertThat(row(id)).containsEntry("status", "DELIVERED").containsEntry("attempt_count", 1);
+  }
+
+  @Test
+  void 결과_기록이_실패한_뒤에도_다음_편지_로그의_eventId는_그_편지의_것이다() {
+    // given
+    BROKER.reply(EVENTS, 503, "application/json", "{}");
+    UUID first = insertAt("PROJECT_REVIEW_REQUESTED", "project-1", "-2 seconds");
+    UUID second = insertAt("PROJECT_REVIEW_REQUESTED", "project-2", "-1 seconds");
+    ADMIN_JDBC.execute(
+        "CREATE FUNCTION issuer.test_fail_first_update() RETURNS trigger LANGUAGE plpgsql AS $$"
+            + " BEGIN IF OLD.id = '"
+            + first
+            + "' THEN RAISE EXCEPTION 'test failure'; END IF; RETURN NEW; END $$");
+    ADMIN_JDBC.execute(
+        "CREATE TRIGGER test_fail_first_update BEFORE UPDATE ON issuer.integration_outboxes"
+            + " FOR EACH ROW EXECUTE FUNCTION issuer.test_fail_first_update()");
+    var logs = new MdcCapturingAppender();
+    var logger = (ch.qos.logback.classic.Logger) LoggerFactory.getLogger(OutboxRelay.class);
+    logger.addAppender(logs);
+    logs.start();
+
+    // when
+    Throwable failed;
+    String leftover;
+    try {
+      try {
+        failed = catchThrowable(relay::deliver);
+        leftover = MDC.get(LogFields.EVENT_ID);
+      } finally {
+        ADMIN_JDBC.execute("DROP TRIGGER test_fail_first_update ON issuer.integration_outboxes");
+        ADMIN_JDBC.execute("DROP FUNCTION issuer.test_fail_first_update()");
+      }
+      relay.deliver();
+    } finally {
+      logger.detachAppender(logs);
+    }
+
+    // then
+    assertThat(failed).isNotNull();
+    assertThat(leftover).isNull();
+    List<ILoggingEvent> retries =
+        logs.list.stream().filter(event -> event.getMessage().startsWith("편지 보내기 실패")).toList();
+    assertThat(retries)
+        .extracting(
+            event -> event.getArgumentArray()[0].toString(),
+            event -> event.getMDCPropertyMap().get(LogFields.EVENT_ID))
+        .containsExactly(
+            tuple(first.toString(), first.toString()),
+            tuple(first.toString(), first.toString()),
+            tuple(second.toString(), second.toString()));
+    assertThat(logs.list)
+        .filteredOn(event -> event.getMessage().startsWith("편지 전달 배치"))
+        .allSatisfy(event -> assertThat(event.getMDCPropertyMap()).doesNotContainKey("eventId"));
+  }
+
+  // 로그 이벤트의 MDC는 처음 읽을 때 복사되므로 남기는 순간에 고정해야 그때의 값을 볼 수 있다.
+  private static final class MdcCapturingAppender extends ListAppender<ILoggingEvent> {
+    @Override
+    protected void append(ILoggingEvent event) {
+      event.prepareForDeferredProcessing();
+      super.append(event);
+    }
   }
 
   private LockProvider lockProvider() {

@@ -1,6 +1,20 @@
+# 로그는 서버 디스크를 채우지 않게 서비스마다 10MB × 5개까지만 남긴다.
+# CloudWatch로 보낼 때는 이 블록의 driver를 awslogs로 바꾸고 awslogs-group·awslogs-region을 넣는다.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+# 종료 신호 뒤 Spring이 웹 요청과 스케줄 작업을 단계마다 SHUTDOWN_PHASE_TIMEOUT(기본 30s)까지 기다린다.
+# 두 단계와 여유를 합친 값이다. Docker 기본 10s면 대기 중에 강제 종료된다. nginx도 처리 중인 프록시 요청을 끝내도록 같은 값을 쓴다.
+x-stop-grace-period: &stop-grace-period ${STOP_GRACE_PERIOD:-75s}
+
 services:
   issuer:
     image: won-issuer:local
+    logging: *default-logging
+    stop_grace_period: *stop-grace-period
     build:
       context: ../backend/issuer
       dockerfile: Dockerfile
@@ -18,6 +32,9 @@ services:
       ISSUER_DB_PASSWORD: ${ISSUER_DB_PASSWORD:?ISSUER_DB_PASSWORD is required}
 
       ISSUER_PORT: "8081"
+      SPRING_PROFILES_ACTIVE: deploy
+      SHUTDOWN_PHASE_TIMEOUT: ${SHUTDOWN_PHASE_TIMEOUT:-30s}
+      SHEDLOCK_LOG_LEVEL: ${SHEDLOCK_LOG_LEVEL:-info}
       ISSUER_BROKER_SERVICE_TOKEN: ${ISSUER_BROKER_SERVICE_TOKEN:-}
       BROKER_ISSUER_SERVICE_TOKEN: ${BROKER_ISSUER_SERVICE_TOKEN:-}
       ISSUER_OUTBOX_RELAY_ENABLED: ${ISSUER_OUTBOX_RELAY_ENABLED:-false}
@@ -42,10 +59,12 @@ services:
       ISSUER_STORAGE_PATH_STYLE_ACCESS: "false"
 
     ports:
-      - "127.0.0.1:${ISSUER_PORT:-8081}:8081"
+      - "${WAS_BIND_ADDRESS:-127.0.0.1}:${ISSUER_PORT:-8081}:8081"
 
   broker:
     image: won-broker:local
+    logging: *default-logging
+    stop_grace_period: *stop-grace-period
     build:
       context: ../backend/broker
       dockerfile: Dockerfile
@@ -63,6 +82,9 @@ services:
       BROKER_DB_PASSWORD: ${BROKER_DB_PASSWORD:?BROKER_DB_PASSWORD is required}
 
       BROKER_PORT: "8082"
+      SPRING_PROFILES_ACTIVE: deploy
+      SHUTDOWN_PHASE_TIMEOUT: ${SHUTDOWN_PHASE_TIMEOUT:-30s}
+      SHEDLOCK_LOG_LEVEL: ${SHEDLOCK_LOG_LEVEL:-info}
       BROKER_STORAGE_ENDPOINT: ""
       BROKER_STORAGE_REGION: ${BROKER_STORAGE_REGION:-us-east-1}
       BROKER_STORAGE_BUCKET: ${BROKER_STORAGE_BUCKET:-broker-documents}
@@ -80,11 +102,17 @@ services:
       BLOCKCHAIN_CHAIN_ID: ${BLOCKCHAIN_CHAIN_ID:-}
       BLOCKCHAIN_CONTRACT_ADDRESS: ${BLOCKCHAIN_CONTRACT_ADDRESS:-}
 
+      # 기본은 꺼짐이다. 배포 때 infra/OPERATIONS.md 순서대로 켠다.
+      BROKER_OUTBOX_RELAY_ENABLED: ${BROKER_OUTBOX_RELAY_ENABLED:-false}
+      BLOCKCHAIN_DISPATCH_ENABLED: ${BLOCKCHAIN_DISPATCH_ENABLED:-false}
+
     ports:
-      - "127.0.0.1:${BROKER_PORT:-8082}:8082"
+      - "${WAS_BIND_ADDRESS:-127.0.0.1}:${BROKER_PORT:-8082}:8082"
 
   mts:
     image: won-mts:local
+    logging: *default-logging
+    stop_grace_period: *stop-grace-period
     build:
       context: ../backend/mts
       dockerfile: Dockerfile
@@ -102,15 +130,19 @@ services:
       MTS_DB_PASSWORD: ${MTS_DB_PASSWORD:?MTS_DB_PASSWORD is required}
 
       MTS_PORT: "8083"
+      SPRING_PROFILES_ACTIVE: deploy
+      SHUTDOWN_PHASE_TIMEOUT: ${SHUTDOWN_PHASE_TIMEOUT:-30s}
       MTS_BROKER_SERVICE_TOKEN: ${MTS_BROKER_SERVICE_TOKEN:-}
       BROKER_API_URL: http://broker:8082
       JWT_SECRET: ${JWT_SECRET:-}
 
     ports:
-      - "127.0.0.1:${MTS_PORT:-8083}:8083"
+      - "${WAS_BIND_ADDRESS:-127.0.0.1}:${MTS_PORT:-8083}:8083"
 
   nginx:
     image: won-frontend-nginx:local
+    logging: *default-logging
+    stop_grace_period: *stop-grace-period
     depends_on:
       - issuer
       - broker

@@ -8,6 +8,7 @@ import com.woncoin.common.exception.CommonErrorCode;
 import com.woncoin.common.integration.DeliveryResult;
 import com.woncoin.common.integration.EventSender;
 import com.woncoin.common.integration.IntegrationEvent;
+import com.woncoin.common.logging.RequestIdPropagator;
 import jakarta.validation.Validator;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -69,7 +70,12 @@ public class IssuerCompanyClient implements EventSender {
                 .followRedirects(HttpClient.Redirect.NEVER)
                 .build());
     factory.setReadTimeout(readTimeout);
-    this.client = RestClient.builder().baseUrl(url).requestFactory(factory).build();
+    this.client =
+        RestClient.builder()
+            .baseUrl(url)
+            .requestFactory(factory)
+            .requestInterceptor(RequestIdPropagator.INSTANCE)
+            .build();
     this.token = token.equals(inboundToken) ? "" : token;
     this.validator = validator;
     this.mapper = mapper;

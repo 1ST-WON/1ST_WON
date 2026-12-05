@@ -4,6 +4,8 @@ PostgreSQL 18.7과 Flyway 12.4.0을 사용한다. 이슈 #92 적용 후 업무 �
 
 Broker 웹은 공용 Nginx를 통해 Spring Boot API에 연결한다. [Broker 실행 안내](../frontend/broker/README.md#통합-배포) · [인증 API 명세](specs/02_API_SPEC.md#broker-토큰-갱신-전환-174)
 
+배포 환경의 헬스 체크 주소, 종료 대기 시간, 로그 필드 규칙은 [배포·운영 안내](OPERATIONS.md)에 있다.
+
 ## 최초 구축 및 기존 DB 업그레이드
 
 지원하는 출발점은 빈 DB와 #91까지 적용한 dev DB다. 이전 #93 초안(UUID 회원 키)을 적용한 로컬 볼륨은 보관하고, 수정본은 아래 별도 프로젝트명·포트로 새 볼륨에 구축한다.

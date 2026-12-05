@@ -2,6 +2,7 @@ package com.woncoin.issuer.global.storage;
 
 import com.woncoin.common.exception.BusinessException;
 import com.woncoin.common.exception.CommonErrorCode;
+import com.woncoin.common.logging.ExceptionTypes;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -15,6 +16,7 @@ import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 
 // BusinessException은 전역 처리기에서 로그 없이 응답만 되므로 원인은 여기서 남긴다. 키에는 개인정보·비밀값이 없다.
+// SDK 예외 메시지에는 요청 정보가 섞일 수 있어 로그에는 예외 타입과 상태 코드만 남긴다.
 @Slf4j
 @RequiredArgsConstructor
 public class S3ObjectStorage implements ObjectStorage {
@@ -78,19 +80,25 @@ public class S3ObjectStorage implements ObjectStorage {
   // 연결 실패·제한 시간 초과·5xx·요청 제한은 다시 시도하면 될 수 있어 503이다. 나머지 4xx(권한, 잘못된 키, 없는 버킷·객체)는 설정이나 데이터 문제라
   // 500이다.
   private static BusinessException failure(String operation, String key, SdkException e) {
+    Integer status = e instanceof AwsServiceException service ? service.statusCode() : null;
     if (isTransient(e)) {
-      log.warn("객체 저장소 {} 일시 장애: key={}", operation, key, e);
+      log.warn(
+          "객체 저장소 {} 일시 장애: key={}, status={}, cause={}",
+          operation,
+          key,
+          status,
+          ExceptionTypes.chain(e));
       return new BusinessException(CommonErrorCode.SERVICE_UNAVAILABLE, e);
     }
     log.error(
-        "객체 저장소 {} 실패: key={}, status={}, code={}",
+        "객체 저장소 {} 실패: key={}, status={}, code={}, cause={}",
         operation,
         key,
-        e instanceof AwsServiceException service ? service.statusCode() : null,
+        status,
         e instanceof AwsServiceException service && service.awsErrorDetails() != null
             ? service.awsErrorDetails().errorCode()
             : null,
-        e);
+        ExceptionTypes.chain(e));
     return new BusinessException(CommonErrorCode.INTERNAL_ERROR, e);
   }
 

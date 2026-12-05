@@ -1,5 +1,6 @@
 package com.woncoin.issuer.global.storage;
 
+import com.woncoin.common.logging.ExceptionTypes;
 import java.io.ByteArrayInputStream;
 import java.util.UUID;
 import java.util.function.Function;
@@ -55,7 +56,7 @@ public class DocumentUploader {
     try {
       inUse = referenced.test(key);
     } catch (RuntimeException e) {
-      log.warn("객체를 가리키는 행이 있는지 확인하지 못해 남긴다: key={}", key, e);
+      log.warn("객체를 가리키는 행이 있는지 확인하지 못해 남긴다: key={}, cause={}", key, ExceptionTypes.chain(e));
       return;
     }
     if (inUse) {
@@ -69,7 +70,7 @@ public class DocumentUploader {
     try {
       storage.delete(key);
     } catch (RuntimeException e) {
-      log.warn("쓰이지 않은 객체를 지우지 못했다: key={}", key, e);
+      log.warn("쓰이지 않은 객체를 지우지 못했다: key={}, cause={}", key, ExceptionTypes.chain(e));
     }
   }
 }

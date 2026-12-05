@@ -1,11 +1,15 @@
 package com.woncoin.common.integration;
 
+import com.woncoin.common.logging.LogFields;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
@@ -18,11 +22,13 @@ import tools.jackson.databind.ObjectMapper;
 // 조회와 결과 기록은 트랜잭션마다 lock_timeout·statement_timeout을 dbTimeout으로 건다. 행이 다른 트랜잭션에 잠겨도 무한히 기다리지 않는다.
 // 결과 기록이 시간 초과로 실패하면 그 실행은 예외로 끝나고 행은 PENDING 그대로라, 다음 주기에 같은 eventId로 다시 보낸다(받는 쪽 inbox가 중복을 거른다).
 // 시각은 모두 DB 시각(now())이다. next_attempt_at 기본값도 DB 시각이라 앱 서버 시계가 어긋나도 비교가 맞는다.
+// 주기마다 도는 작업이라 보낼 편지가 없는 실행은 로그를 남기지 않는다. 편지의 id는 받는 쪽 inbox의 eventId와 같은 값이다.
 @Slf4j
 public class OutboxRelay {
 
   private static final Pattern SCHEMA = Pattern.compile("[a-z][a-z0-9_]{0,62}");
 
+  private final String schema;
   private final JdbcClient jdbc;
   private final TransactionTemplate transaction;
   private final ObjectMapper mapper;
@@ -49,6 +55,7 @@ public class OutboxRelay {
     if (eventTypes == null || eventTypes.isEmpty()) {
       throw new IllegalArgumentException("eventTypes must not be empty");
     }
+    this.schema = schema;
     this.jdbc = jdbc;
     this.transaction = transaction;
     this.mapper = mapper;
@@ -99,17 +106,41 @@ public class OutboxRelay {
     if (!sender.ready()) {
       return;
     }
-    long deadline = System.nanoTime() + settings.batchTimeLimit().toNanos();
-    for (Pending pending : due()) {
-      if (System.nanoTime() - deadline >= 0) {
-        log.warn("배치 실행 시간 상한을 넘어 남은 편지는 다음 주기에 보낸다: nextOutboxId={}", pending.id());
-        return;
+    long started = System.nanoTime();
+    long deadline = started + settings.batchTimeLimit().toNanos();
+    List<Pending> due = due();
+    if (due.isEmpty()) {
+      return;
+    }
+    log.info("편지 전달 배치 시작: schema={}, due={}", schema, due.size());
+    var counts = new EnumMap<Recorded, Integer>(Recorded.class);
+    try {
+      for (Pending pending : due) {
+        if (System.nanoTime() - deadline >= 0) {
+          log.warn("배치 실행 시간 상한을 넘어 남은 편지는 다음 주기에 보낸다: nextEventId={}", pending.id());
+          return;
+        }
+        try (var ignored = MDC.putCloseable(LogFields.EVENT_ID, pending.id().toString())) {
+          DeliveryResult result = send(pending);
+          Recorded recorded =
+              transaction.execute(status -> {
+                limitDbWait();
+                return record(pending, result);
+              });
+          counts.merge(recorded, 1, Integer::sum);
+        }
       }
-      DeliveryResult result = send(pending);
-      transaction.executeWithoutResult(status -> {
-        limitDbWait();
-        record(pending, result);
-      });
+    } finally {
+      log.info(
+          "편지 전달 배치 종료: schema={}, due={}, delivered={}, retried={}, failed={}, skipped={},"
+              + " durationMs={}",
+          schema,
+          due.size(),
+          counts.getOrDefault(Recorded.DELIVERED, 0),
+          counts.getOrDefault(Recorded.RETRIED, 0),
+          counts.getOrDefault(Recorded.FAILED, 0),
+          counts.getOrDefault(Recorded.SKIPPED, 0),
+          Duration.ofNanos(System.nanoTime() - started).toMillis());
     }
   }
 
@@ -151,7 +182,7 @@ public class OutboxRelay {
               mapper.readTree(pending.payload())));
     } catch (RuntimeException e) {
       log.error(
-          "편지 보내기 중 예상하지 못한 오류: outboxId={}, eventType={}, cause={}",
+          "편지 보내기 중 예상하지 못한 오류: eventId={}, eventType={}, cause={}",
           pending.id(),
           pending.eventType(),
           e.getClass().getSimpleName());
@@ -159,8 +190,9 @@ public class OutboxRelay {
     }
   }
 
-  private void record(Pending pending, DeliveryResult result) {
+  private Recorded record(Pending pending, DeliveryResult result) {
     int attempts = pending.attempts() + 1;
+    boolean exhausted = attempts >= settings.maxAttempts();
     int updated =
         switch (result.outcome()) {
           case DELIVERED ->
@@ -168,20 +200,23 @@ public class OutboxRelay {
                   .param("id", pending.id())
                   .param("attempts", pending.attempts())
                   .update();
-          case RETRY ->
-              attempts >= settings.maxAttempts()
-                  ? fail(pending, result)
-                  : retry(pending, result, attempts);
+          case RETRY -> exhausted ? fail(pending, result) : retry(pending, result, attempts);
           case REJECTED -> fail(pending, result);
         };
     if (updated == 0) {
-      log.warn("편지 상태가 다른 곳에서 바뀌어 결과를 기록하지 않았다: outboxId={}", pending.id());
+      log.warn("편지 상태가 다른 곳에서 바뀌어 결과를 기록하지 않았다: eventId={}", pending.id());
+      return Recorded.SKIPPED;
     }
+    return switch (result.outcome()) {
+      case DELIVERED -> Recorded.DELIVERED;
+      case RETRY -> exhausted ? Recorded.FAILED : Recorded.RETRIED;
+      case REJECTED -> Recorded.FAILED;
+    };
   }
 
   private int retry(Pending pending, DeliveryResult result, int attempts) {
     log.warn(
-        "편지 보내기 실패, 다시 시도한다: outboxId={}, eventType={}, attempts={}, code={}",
+        "편지 보내기 실패, 다시 시도한다: eventId={}, eventType={}, attempts={}, code={}",
         pending.id(),
         pending.eventType(),
         attempts,
@@ -196,7 +231,7 @@ public class OutboxRelay {
 
   private int fail(Pending pending, DeliveryResult result) {
     log.error(
-        "편지를 FAILED로 보관한다: outboxId={}, eventType={}, attempts={}, code={}",
+        "편지를 FAILED로 보관한다: eventId={}, eventType={}, attempts={}, code={}",
         pending.id(),
         pending.eventType(),
         pending.attempts() + 1,
@@ -206,6 +241,13 @@ public class OutboxRelay {
         .param("id", pending.id())
         .param("attempts", pending.attempts())
         .update();
+  }
+
+  private enum Recorded {
+    DELIVERED,
+    RETRIED,
+    FAILED,
+    SKIPPED
   }
 
   private record Pending(
