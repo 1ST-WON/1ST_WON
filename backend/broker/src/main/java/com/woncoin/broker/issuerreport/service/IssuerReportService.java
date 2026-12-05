@@ -8,6 +8,9 @@ import com.woncoin.common.exception.CommonErrorCode;
 import jakarta.validation.Validator;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -19,6 +22,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class IssuerReportService {
+  private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
+
   private final IssuerReportRepository repository;
   private final Clock clock;
   private final Validator validator;
@@ -29,6 +34,47 @@ public class IssuerReportService {
 
   public UUID securityProject(UUID id) {
     return project(repository.securityProject(id));
+  }
+
+  public UUID contractProject(UUID id) {
+    return project(repository.contractProject(id));
+  }
+
+  public UUID roundProject(UUID id) {
+    return project(repository.roundProject(id));
+  }
+
+  public Round round(UUID id, UUID projectId) {
+    check(roundProject(id), projectId);
+    return repository.round(id);
+  }
+
+  public Contract contract(UUID id, UUID projectId) {
+    check(id, projectId);
+    return repository
+        .currentContract(id)
+        .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
+  }
+
+  // 끝난 날(오늘 한국 날짜 전)까지만 공모 시작일부터 하루 단위로 나눈다. 칸 경계와 누적값이 조회 범위와 무관해야
+  // 범위를 바꿔 여러 번 조회해도 차이로 한 사람의 청약이 드러나지 않는다.
+  public SubscriptionTrend subscriptionTrend(UUID id, UUID projectId) {
+    check(offeringProject(id), projectId);
+    Optional<Instant> opensAt = repository.opensAt(id);
+    if (opensAt.isEmpty()) {
+      return new SubscriptionTrend(null, List.of());
+    }
+    LocalDate firstDay = LocalDate.ofInstant(opensAt.get(), SEOUL);
+    LocalDate today = LocalDate.now(clock.withZone(SEOUL));
+    var rows = repository.investorDays(id, today.atStartOfDay(SEOUL).toInstant());
+    return new SubscriptionTrend(
+        opensAt.get(), SubscriptionTrendBuckets.cumulate(firstDay, today, rows));
+  }
+
+  public PerformanceReports performanceReports(UUID id, UUID projectId, ReportPageCondition page) {
+    check(id, projectId);
+    requireValidPage(page);
+    return repository.performanceReports(id, page.pageNumber(), page.pageSize());
   }
 
   public Reviews reviews(UUID id, UUID projectId, ReportPageCondition page) {

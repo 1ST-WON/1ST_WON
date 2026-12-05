@@ -55,6 +55,10 @@ public class BrokerIssuerReportClient {
     return get(path(resource, id, report), query, project, type);
   }
 
+  public <T> T single(String resource, UUID id, UUID project, Class<T> type) {
+    return get(BASE_PATH + "/" + resource + "/" + id, Map.of(), project, type);
+  }
+
   // 상태 코드를 먼저 분류하고 2xx일 때만 본문을 읽는다. 오류 응답의 깨진 Content-Type이 분류를 가리지 않게 하려는 것이다.
   // 응답 DTO의 필수 값은 Bean Validation 제약으로 표시한다. 빠진 값을 그대로 넘기면 공개 API가 계약과 다른 본문을 돌려준다.
   public <T> T get(String path, Map<String, ?> query, UUID projectId, Class<T> type) {

@@ -10,8 +10,13 @@ import com.woncoin.issuer.integration.dto.BrokerEventRequest;
 import com.woncoin.issuer.integration.dto.BrokerEventResponse;
 import com.woncoin.issuer.integration.dto.BrokerEventResponse.Outcome;
 import com.woncoin.issuer.integration.dto.CompanyRegistrationDecided;
+import com.woncoin.issuer.integration.dto.IssuanceApplicationDecided;
+import com.woncoin.issuer.integration.dto.ProjectOfferingLinked;
 import com.woncoin.issuer.integration.dto.ProjectReviewStatusChanged;
+import com.woncoin.issuer.integration.dto.ProjectSecurityIssued;
+import com.woncoin.issuer.issuance.service.IssuanceApplicationService;
 import com.woncoin.issuer.project.entity.ProjectStatus;
+import com.woncoin.issuer.project.service.ProjectLinkService;
 import com.woncoin.issuer.project.service.ProjectReviewService;
 import jakarta.validation.Validator;
 import java.util.function.BooleanSupplier;
@@ -34,6 +39,8 @@ public class BrokerEventService {
   private final InboxRecorder inboxRecorder;
   private final CompanyService companyService;
   private final ProjectReviewService projectReviewService;
+  private final ProjectLinkService projectLinkService;
+  private final IssuanceApplicationService issuanceApplicationService;
   private final ObjectMapper objectMapper;
   private final Validator validator;
 
@@ -75,6 +82,25 @@ public class BrokerEventService {
                 changed.reviewId(),
                 changed.sequence(),
                 ProjectStatus.valueOf(changed.status().name()));
+      }
+      case IssuerEventTypes.PROJECT_OFFERING_LINKED -> {
+        ProjectOfferingLinked linked = payload(event, ProjectOfferingLinked.class);
+        requireAggregate(event, linked.projectId().toString());
+        yield () -> projectLinkService.linkOffering(linked.projectId(), linked.offeringId());
+      }
+      case IssuerEventTypes.PROJECT_SECURITY_ISSUED -> {
+        ProjectSecurityIssued issued = payload(event, ProjectSecurityIssued.class);
+        requireAggregate(event, issued.projectId().toString());
+        yield () -> projectLinkService.linkSecurity(issued.projectId(), issued.securityId());
+      }
+      case IssuerEventTypes.ISSUANCE_APPLICATION_DECIDED -> {
+        IssuanceApplicationDecided decided = payload(event, IssuanceApplicationDecided.class);
+        requireAggregate(event, decided.projectId().toString());
+        yield () ->
+            issuanceApplicationService.applyDecision(
+                decided.projectId(),
+                decided.applicationId(),
+                decided.decision() == IssuanceApplicationDecided.Decision.REJECTED);
       }
       default -> throw new BusinessException(CommonErrorCode.INVALID_INPUT);
     };

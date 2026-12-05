@@ -11,6 +11,10 @@
 | Issuer 사업 | Broker 심사·실적 접수 | `external_project_id → issuer.projects.id` |
 | Issuer 심사 요청 | Broker 심사 | Issuer가 만든 심사 ID를 `project_reviews.id`로 쓴다(`issuer.projects.current_review_id`) |
 | Issuer 문서·계약 동의 | Broker 문서 참조·투자계약 | 원본 문서 ID·버전·체크섬, `accepted_by → issuer.users.id` |
+| Issuer 발행 신청 | Broker 발행 신청 | Issuer가 만든 신청 ID를 `issuance_applications.id`로 쓴다(`issuer.projects.issuance_application_id`) |
+| Issuer 실적 보고서 | Broker 실적 보고서 | Issuer가 만든 보고서 ID를 `performance_reports.id`로 쓴다(`issuer.performance_reports.id`) |
+| Issuer 지급 요청 | Broker 지급 요청 | Issuer가 만든 ID를 `payout_requests.id`로 쓴다(`issuer.payout_requests.payout_request_id`), `issuer.payout_requests.round_id → broker.distribution_rounds.id` |
+| Broker 공모·종목 | Issuer 사업 연결 | `issuer.projects.offering_id → broker.offerings.id`, `issuer.projects.security_id → broker.securities.id`(연결 통보로 저장) |
 
 ## 전송과 장부
 
@@ -87,6 +91,7 @@ Broker의 Refresh Token 기록은 위 `broker.sessions`와 직원 관계를 재�
 | `issuer.companies` | 독립 테이블 또는 외부 논리 참조 |
 | `issuer.company_documents` | `(company_id) → issuer.companies(id)`<br>`(uploaded_by) → issuer.users(id)` |
 | `issuer.company_members` | `(company_id) → issuer.companies(id)`<br>`(user_id) → issuer.users(id)` |
+| `issuer.payout_requests` | `(project_id) → issuer.projects(id)` |
 | `issuer.performance_reports` | `(project_id) → issuer.projects(id)` |
 | `issuer.project_documents` | `(project_id) → issuer.projects(id)`<br>`(uploaded_by) → issuer.users(id)` |
 | `issuer.projects` | `(company_id) → issuer.companies(id)` |
@@ -220,3 +225,7 @@ Broker의 Refresh Token 기록은 위 `broker.sessions`와 직원 관계를 재�
 ## Issuer 우편함 재시도·심사 ID (#147, ADR-93)
 
 `issuer.integration_outboxes`에 재시도 컬럼 `attempt_count`·`next_attempt_at`·`last_error_code`와 저장 순서 번호 `delivery_order`(BIGINT 자동 증가)를 추가하고 `status`에 FAILED를 허용했다. `issuer.projects`에 지금 심사의 ID `current_review_id`(NULL 허용, Broker `project_reviews.id`와 같은 값을 쓰는 논리 참조)와 마지막으로 반영한 심사 결과 순번 `current_review_sequence`(BIGINT, 기본 0, 0 이상 CHECK)를 추가했다. 전달기 실행 잠금 `issuer.shedlock`을 새로 만들었다(독립 테이블). FK 추가는 없다. [변경 DDL](../flyway/sql/V20261204011850__add_issuer_outbox_retry_shedlock_and_current_review.sql)
+
+## Issuer 발행 신청·연결·지급 요청 (#171, ADR-93)
+
+`issuer.projects`에 발행 신청 ID `issuance_application_id`(NULL 허용, UNIQUE)와 Broker 연결 통보로 받는 `offering_id`·`security_id`(NULL 허용)를 추가했다. 세 값 모두 Broker 행을 가리키는 논리 참조라 FK가 없다. 분배 지급 요청 기록 `issuer.payout_requests`(PK `payout_request_id`, `(project_id) → issuer.projects(id)`, UNIQUE `(round_id, expected_version)`)를 새로 만들었다. [변경 DDL](../flyway/sql/V20261205140321__add_issuer_project_issuance_links.sql)

@@ -1,6 +1,6 @@
 # DB 데이터 사전
 
-첨부 v2와 #92 이후의 Flyway 변경을 반영한 DB 사전이다. 세 서비스의 인증·업무 테이블 84개를 포함한다. 시간대가 있는 시각은 UTC로 교환하며 금액과 좌수는 API에서 정수 문자열을 사용한다.
+첨부 v2와 #92 이후의 Flyway 변경을 반영한 DB 사전이다. 세 서비스의 인증·업무 테이블 85개를 포함한다. 시간대가 있는 시각은 UTC로 교환하며 금액과 좌수는 API에서 정수 문자열을 사용한다.
 
 서비스 사이에는 논리 참조를 사용한다. `broker.payout_requests.requested_by`는 요청한 발행 기업의 UUID이며, `broker.sessions.user_id`와 실제 직원 참조는 bigint다. `broker.users.created_at`은 기존 행에서 NULL을 허용한다.
 
@@ -24,7 +24,7 @@
 | P-06 | 현재 필수값을 갖춰 CEO-002 호출 시 DRAFT를 생성한다. 기존 DDL을 유지한다. |
 | P-07 | Broker는 요청 이벤트를 받을 때 Issuer가 만든 reviewId로 RECEIVED 심사와 증빙을 한 번 저장한다. 목록·상세는 상태를 변경하지 않는다. #158의 심사 흐름은 별도 착수 없이 진행한다. |
 | P-08 | 필수 조건이 갖춰진 SEC-011에서 공모 행을 만들고 신고·게시 전 상태를 DRAFT로 둔다. |
-| P-09 | CEO-011 성공 시 해당 버전의 accepted_by, accepted_at, ACCEPTED를 함께 기록한다. |
+| P-09 | CEO-011은 동의 편지(`CONTRACT_ACCEPTED`)만 저장하고 202를 준다. Broker가 그 편지를 반영할 때 해당 버전이 PROPOSED이고 version이 같으면 accepted_by, accepted_at, ACCEPTED를 함께 기록한다. |
 | P-10 | 변경 시 새 버전을 추가하고 서비스에서 동의 완료본의 조건 수정을 차단한다. |
 | P-11 | 청약 원본을 합산한다. 동일 투자자·공모의 동시 접수를 직렬화해 둘 다 한도를 통과하는 일을 막는다. |
 | P-12 | 실행 접수 시 PENDING 실행 행을 만들고 계산 성공 시 명세와 확정 상태를 함께 기록한다. |
@@ -366,6 +366,20 @@ Issuer 전달기(`issuer-outbox-relay`)를 서버 한 곳에서만 실행하는 
 | `summary` | text | 아니오 | — |  |
 | `submitted_at` | timestamp with time zone | 아니오 | — |  |
 
+## `issuer.payout_requests`
+
+[DDL](../flyway/sql/V20261205140321__add_issuer_project_issuance_links.sql)
+
+분배 지급 요청(CEO-024) 기록이다. 같은 회차·같은 버전의 요청을 한 번만 보내려고 `(round_id, expected_version)`에 UNIQUE를 둔다(다른 멱등 키·다른 멤버도 막는다). `payout_request_id`는 Issuer가 만들어 Broker `payout_requests.id`로 그대로 쓰는 값, `round_id`는 Broker `distribution_rounds.id` 논리 참조다(FK 없음). 저장은 멱등 기록·편지와 한 트랜잭션이다.
+
+| 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
+|---|---|---|---|---|
+| `payout_request_id` | uuid | 아니오 | — | PK |
+| `round_id` | uuid | 아니오 | — | UNIQUE(round_id, expected_version) |
+| `expected_version` | bigint | 아니오 | — | UNIQUE(round_id, expected_version) |
+| `project_id` | uuid | 아니오 | — | FK |
+| `created_at` | timestamp with time zone | 아니오 | `now()` |  |
+
 ## `issuer.project_documents`
 
 [DDL](../flyway/sql/V20261201133243__create_issuer_companies_and_projects.sql)
@@ -383,9 +397,9 @@ Issuer 전달기(`issuer-outbox-relay`)를 서버 한 곳에서만 실행하는 
 
 ## `issuer.projects`
 
-[생성 DDL](../flyway/sql/V20261201133243__create_issuer_companies_and_projects.sql) · [변경 DDL](../flyway/sql/V20261203103310__add_issuer_review_and_created_at_columns.sql) · [변경 DDL](../flyway/sql/V20261204011850__add_issuer_outbox_retry_shedlock_and_current_review.sql)
+[생성 DDL](../flyway/sql/V20261201133243__create_issuer_companies_and_projects.sql) · [변경 DDL](../flyway/sql/V20261203103310__add_issuer_review_and_created_at_columns.sql) · [변경 DDL](../flyway/sql/V20261204011850__add_issuer_outbox_retry_shedlock_and_current_review.sql) · [변경 DDL](../flyway/sql/V20261205140321__add_issuer_project_issuance_links.sql)
 
-`created_at`은 사업 등록 시각이다. ADR-92 마이그레이션 전에 있던 사업은 마이그레이션 실행 시각(모든 기존 행이 같은 값)으로 채웠으므로, 이 값으로 정렬할 때는 `id`를 함께 쓴다. `current_review_id`는 지금 진행 중인 심사의 ID로, 심사 요청(CEO-006) 때 Issuer가 만들어 Broker 편지에 싣는다. Broker 심사 결과 편지는 이 값과 같을 때만 반영한다. 심사를 요청한 적이 없으면 NULL이다. `current_review_sequence`는 지금 심사에서 마지막으로 반영한 Broker 결과 순번(`sequence`)이고, 새 심사 ID가 생기면 0이다. 이보다 크지 않은 순번의 결과는 반영하지 않는다(0 이상 CHECK).
+`created_at`은 사업 등록 시각이다. ADR-92 마이그레이션 전에 있던 사업은 마이그레이션 실행 시각(모든 기존 행이 같은 값)으로 채웠으므로, 이 값으로 정렬할 때는 `id`를 함께 쓴다. `current_review_id`는 지금 진행 중인 심사의 ID로, 심사 요청(CEO-006) 때 Issuer가 만들어 Broker 편지에 싣는다. Broker 심사 결과 편지는 이 값과 같을 때만 반영한다. 심사를 요청한 적이 없으면 NULL이다. `current_review_sequence`는 지금 심사에서 마지막으로 반영한 Broker 결과 순번(`sequence`)이고, 새 심사 ID가 생기면 0이다. 이보다 크지 않은 순번의 결과는 반영하지 않는다(0 이상 CHECK). `issuance_application_id`는 발행 신청(CEO-009) 때 Issuer가 만든 신청 ID로 Broker `issuance_applications.id`와 같은 값을 쓰는 논리 참조다(UNIQUE, 사업마다 한 번). `offering_id`·`security_id`는 Broker 연결 통보(`PROJECT_OFFERING_LINKED`·`PROJECT_SECURITY_ISSUED`)로 처음 받은 값을 저장하는 Broker `offerings.id`·`securities.id` 논리 참조이며, 순서와 무관하게 각각 독립 저장하고 다른 값으로 덮어쓰지 않는다.
 
 | 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
 |---|---|---|---|---|
@@ -399,6 +413,9 @@ Issuer 전달기(`issuer-outbox-relay`)를 서버 한 곳에서만 실행하는 
 | `created_at` | timestamp with time zone | 아니오 | `now()` |  |
 | `current_review_id` | uuid | 예 | — |  |
 | `current_review_sequence` | bigint | 아니오 | `0` |  |
+| `issuance_application_id` | uuid | 예 | — | UNIQUE |
+| `offering_id` | uuid | 예 | — |  |
+| `security_id` | uuid | 예 | — |  |
 
 ## `issuer.report_documents`
 

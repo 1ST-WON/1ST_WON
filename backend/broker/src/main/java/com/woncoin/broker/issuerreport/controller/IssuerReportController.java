@@ -39,6 +39,41 @@ public class IssuerReportController {
     return new ProjectScope(reports.securityProject(id));
   }
 
+  @GetMapping("/contracts/{id}/project")
+  public ProjectScope contractProject(@PathVariable UUID id) {
+    return new ProjectScope(reports.contractProject(id));
+  }
+
+  @GetMapping("/distributions/{id}/project")
+  public ProjectScope roundProject(@PathVariable UUID id) {
+    return new ProjectScope(reports.roundProject(id));
+  }
+
+  @GetMapping("/distributions/{id}")
+  public Round round(@PathVariable UUID id, @RequestHeader("X-Issuer-Project-Id") UUID project) {
+    return reports.round(id, project);
+  }
+
+  @GetMapping("/projects/{id}/contracts")
+  public Contract contract(
+      @PathVariable UUID id, @RequestHeader("X-Issuer-Project-Id") UUID project) {
+    return reports.contract(id, project);
+  }
+
+  @GetMapping("/offerings/{id}/subscription-trends")
+  public SubscriptionTrend subscriptionTrend(
+      @PathVariable UUID id, @RequestHeader("X-Issuer-Project-Id") UUID project) {
+    return reports.subscriptionTrend(id, project);
+  }
+
+  @GetMapping("/projects/{id}/performance-reports")
+  public PerformanceReports performanceReports(
+      @PathVariable UUID id,
+      @RequestHeader("X-Issuer-Project-Id") UUID project,
+      @ModelAttribute ReportPageCondition page) {
+    return reports.performanceReports(id, project, page);
+  }
+
   @GetMapping("/projects/{id}/reviews")
   public Reviews reviews(
       @PathVariable UUID id,

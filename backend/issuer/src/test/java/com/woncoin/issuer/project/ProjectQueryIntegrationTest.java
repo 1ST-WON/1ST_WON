@@ -212,6 +212,30 @@ class ProjectQueryIntegrationTest extends IntegrationTestSupport {
   }
 
   @Test
+  void Broker_연결_통보로_받은_공모와_종목_ID를_목록과_상세에_돌려준다() throws Exception {
+    // given
+    long me = createUser("ceo01", "ACTIVE");
+    String projectId = createProject(createCompany("1111111111", me), "A", "IN_PROGRESS");
+    UUID offering = UUID.randomUUID();
+    UUID security = UUID.randomUUID();
+    ADMIN_JDBC.update(
+        "UPDATE issuer.projects SET offering_id = ?, security_id = ? WHERE id = ?",
+        offering,
+        security,
+        UUID.fromString(projectId));
+
+    // when
+    String list = body(perform(me, get(URL)));
+    String detail = body(perform(me, get(URL + "/" + projectId)));
+
+    // then
+    assertThat(JsonPath.<String>read(list, "$.items[0].offeringId")).isEqualTo(offering.toString());
+    assertThat(JsonPath.<String>read(list, "$.items[0].securityId")).isEqualTo(security.toString());
+    assertThat(JsonPath.<String>read(detail, "$.offeringId")).isEqualTo(offering.toString());
+    assertThat(JsonPath.<String>read(detail, "$.securityId")).isEqualTo(security.toString());
+  }
+
+  @Test
   void 남의_사업_상세와_없는_사업_상세는_같은_404_COMMON_004_본문이다() throws Exception {
     // given
     long me = createUser("ceo01", "ACTIVE");

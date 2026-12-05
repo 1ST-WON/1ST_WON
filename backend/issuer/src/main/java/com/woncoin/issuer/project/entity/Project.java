@@ -50,6 +50,15 @@ public class Project {
   @Column(name = "current_review_sequence", nullable = false)
   private long currentReviewSequence;
 
+  @Column(name = "issuance_application_id")
+  private UUID issuanceApplicationId;
+
+  @Column(name = "offering_id")
+  private UUID offeringId;
+
+  @Column(name = "security_id")
+  private UUID securityId;
+
   // 등록 시각은 DB 기본값(now())으로만 채운다.
   @Column(name = "created_at", insertable = false, updatable = false)
   private Instant createdAt;
@@ -104,5 +113,46 @@ public class Project {
     this.status = next;
     this.currentReviewSequence = sequence;
     return true;
+  }
+
+  // 발행 신청은 사업마다 한 번이고, 지금 심사로 승인된 사업만 받는다.
+  public boolean canApplyForIssuance(UUID reviewId) {
+    return status == ProjectStatus.APPROVED
+        && reviewId.equals(currentReviewId)
+        && issuanceApplicationId == null;
+  }
+
+  public void applyForIssuance(UUID applicationId) {
+    this.issuanceApplicationId = applicationId;
+  }
+
+  // 지금 신청에 대한 결과만 반영한다. 반려면 신청 ID를 비워 새 신청 ID로 다시 신청할 수 있게 한다.
+  public boolean decideIssuance(UUID applicationId, boolean rejected) {
+    if (!applicationId.equals(issuanceApplicationId)) {
+      return false;
+    }
+    if (rejected) {
+      this.issuanceApplicationId = null;
+    }
+    return true;
+  }
+
+  public boolean hasIssuedSecurity() {
+    return securityId != null;
+  }
+
+  // Broker 연결 통보는 처음 값만 저장한다. 같은 값이 다시 오면 반영된 것으로 보고, 다른 값은 바꾸지 않는다.
+  public boolean linkOffering(UUID offeringId) {
+    if (this.offeringId == null) {
+      this.offeringId = offeringId;
+    }
+    return this.offeringId.equals(offeringId);
+  }
+
+  public boolean linkSecurity(UUID securityId) {
+    if (this.securityId == null) {
+      this.securityId = securityId;
+    }
+    return this.securityId.equals(securityId);
   }
 }

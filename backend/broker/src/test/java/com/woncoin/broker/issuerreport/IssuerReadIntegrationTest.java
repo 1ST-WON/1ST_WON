@@ -3,12 +3,17 @@ package com.woncoin.broker.issuerreport;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
 import com.woncoin.broker.global.support.IntegrationTestSupport;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -17,6 +22,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
@@ -494,6 +500,7 @@ class IssuerReadIntegrationTest extends IntegrationTestSupport {
     UUID second = line(paid, account(), 300);
     payment(first, 700, "PAID");
     payment(second, 300, "FAILED");
+    jdbc.update("UPDATE broker.distribution_rounds SET version=2 WHERE id=?", paid);
     UUID request =
         id(
             "INSERT INTO broker.payout_requests(round_id,requested_by,status) VALUES (?,?,'PROCESSING') RETURNING id",
@@ -513,13 +520,15 @@ class IssuerReadIntegrationTest extends IntegrationTestSupport {
         .andExpect(jsonPath("$.items[0].status").value("PENDING"))
         .andExpect(jsonPath("$.items[0].recordAt").value("2026-12-01T00:00:00Z"))
         .andExpect(jsonPath("$.items[0].totalPayableAmount").value("0"))
-        .andExpect(jsonPath("$.items[0].paidAmount").value("0"));
+        .andExpect(jsonPath("$.items[0].paidAmount").value("0"))
+        .andExpect(jsonPath("$.items[0].version").value(0));
     nullField(newest, "$.items[0]", "payoutRequestId");
     older
         .andExpect(jsonPath("$.totalCount").value(2))
         .andExpect(jsonPath("$.items[0].roundId").value(paid.toString()))
         .andExpect(jsonPath("$.items[0].totalPayableAmount").value("1000"))
         .andExpect(jsonPath("$.items[0].paidAmount").value("700"))
+        .andExpect(jsonPath("$.items[0].version").value(2))
         .andExpect(jsonPath("$.items[0].payoutRequestId").value(request.toString()));
   }
 
@@ -553,6 +562,366 @@ class IssuerReadIntegrationTest extends IntegrationTestSupport {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.items").isEmpty())
         .andExpect(jsonPath("$.totalCount").value(0));
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "contracts/%s/project",
+        "distributions/%s/project",
+        "distributions/%s",
+        "projects/%s/contracts",
+        "offerings/%s/subscription-trends",
+        "projects/%s/performance-reports"
+      })
+  void 새_조회도_서비스_토큰이_없거나_틀리거나_MTS_토큰이거나_POST면_401이다(String template) throws Exception {
+    // given
+    Flow flow = flow();
+    String path = BASE + flow.path(template);
+    // when
+    ResultActions missing = mvc.perform(get(path).header("X-Issuer-Project-Id", flow.project()));
+    ResultActions wrong =
+        mvc.perform(
+            get(path)
+                .header("Authorization", "Bearer " + ISSUER_TOKEN + "x")
+                .header("X-Issuer-Project-Id", flow.project()));
+    ResultActions mts =
+        mvc.perform(
+            get(path)
+                .header("Authorization", "Bearer " + MTS_TOKEN)
+                .header("X-Issuer-Project-Id", flow.project()));
+    ResultActions posted =
+        mvc.perform(
+            post(path)
+                .header("Authorization", "Bearer " + ISSUER_TOKEN)
+                .header("X-Issuer-Project-Id", flow.project()));
+    // then
+    missing.andExpect(status().isUnauthorized());
+    wrong.andExpect(status().isUnauthorized());
+    mts.andExpect(status().isUnauthorized());
+    posted.andExpect(status().isUnauthorized());
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "contracts/%s/project",
+        "distributions/%s/project",
+        "distributions/%s",
+        "projects/%s/contracts",
+        "offerings/%s/subscription-trends",
+        "projects/%s/performance-reports"
+      })
+  void 새_조회도_경로_ID가_표준_UUID_형식이_아니면_400_COMMON_001이다(String template) throws Exception {
+    // given
+    Flow flow = flow();
+    // when
+    ResultActions unparsable = request(template.formatted("not-a-uuid"), flow.project());
+    ResultActions shortGroups = request(template.formatted("1-1-1-1-1"), flow.project());
+    // then
+    unparsable.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("COMMON-001"));
+    shortGroups
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("COMMON-001"));
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "distributions/%s",
+        "projects/%s/contracts",
+        "offerings/%s/subscription-trends",
+        "projects/%s/performance-reports"
+      })
+  void 새_조회도_프로젝트_헤더가_다르면_404이고_헤더가_없으면_400이다(String template) throws Exception {
+    // given
+    Flow flow = flow();
+    // when
+    ResultActions foreign = request(flow.path(template), UUID.randomUUID());
+    ResultActions headerless =
+        mvc.perform(
+            get(BASE + flow.path(template)).header("Authorization", "Bearer " + ISSUER_TOKEN));
+    // then
+    foreign.andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("COMMON-004"));
+    headerless.andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void 계약과_분배_회차로_사업을_찾고_없으면_404다() throws Exception {
+    // given
+    Flow flow = flow();
+    // when
+    ResultActions contract = unscoped("contracts/" + flow.contract() + "/project");
+    ResultActions round = unscoped("distributions/" + flow.round() + "/project");
+    ResultActions missingContract = unscoped("contracts/" + UUID.randomUUID() + "/project");
+    ResultActions missingRound = unscoped("distributions/" + UUID.randomUUID() + "/project");
+    // then
+    contract
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.projectId").value(flow.project().toString()));
+    round
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.projectId").value(flow.project().toString()));
+    missingContract
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.code").value("COMMON-004"));
+    missingRound.andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("COMMON-004"));
+  }
+
+  @Test
+  void 분배_회차_단건은_상태와_버전만_준다() throws Exception {
+    // given
+    Flow flow = flow();
+    jdbc.update(
+        "UPDATE broker.distribution_rounds SET status='CONFIRMED',version=7 WHERE id=?",
+        flow.round());
+    // when
+    ResultActions result = request("distributions/" + flow.round(), flow.project());
+    ResultActions missing = request("distributions/" + UUID.randomUUID(), flow.project());
+    // then
+    result
+        .andExpect(status().isOk())
+        .andExpect(
+            content()
+                .json(
+                    "{\"roundId\":\"" + flow.round() + "\",\"status\":\"CONFIRMED\",\"version\":7}",
+                    JsonCompareMode.STRICT));
+    missing.andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("COMMON-004"));
+  }
+
+  @Test
+  void 사업의_현재_계약은_가장_높은_버전이고_terms는_null이다() throws Exception {
+    // given
+    Flow flow = flow();
+    jdbc.update(
+        "UPDATE broker.investment_contracts SET status='SUPERSEDED' WHERE id=?", flow.contract());
+    UUID current = contract(flow.application(), 1, "PROPOSED");
+    // when
+    ResultActions result = request("projects/" + flow.project() + "/contracts", flow.project());
+    // then
+    result
+        .andExpect(status().isOk())
+        .andExpect(
+            content()
+                .json(
+                    "{\"contractId\":\""
+                        + current
+                        + "\",\"version\":1,\"terms\":null,\"status\":\"PROPOSED\",\"acceptedAt\":null}",
+                    JsonCompareMode.STRICT));
+  }
+
+  @Test
+  void 동의한_계약은_동의_시각을_주고_계약이_없는_사업은_404다() throws Exception {
+    // given
+    Flow flow = flow();
+    jdbc.update(
+        "UPDATE broker.investment_contracts SET status='ACCEPTED',accepted_by=1,accepted_at=timestamptz '2026-12-01T00:00:00Z' WHERE id=?",
+        flow.contract());
+    UUID empty = UUID.randomUUID();
+    // when
+    ResultActions accepted = request("projects/" + flow.project() + "/contracts", flow.project());
+    ResultActions missing = request("projects/" + empty + "/contracts", empty);
+    // then
+    accepted
+        .andExpect(jsonPath("$.status").value("ACCEPTED"))
+        .andExpect(jsonPath("$.acceptedAt").value("2026-12-01T00:00:00Z"));
+    missing.andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("COMMON-004"));
+  }
+
+  @Test
+  void 청약_추이는_공모_시작일부터_끝난_날만_고유_투자자_5명이_되는_날_칸을_닫고_5명_미만_끝_구간은_빼고_누적한다() throws Exception {
+    // given
+    Flow flow = flow();
+    openedDaysAgo(flow.offering(), 3);
+    UUID a = account();
+    UUID b = account();
+    UUID c = account();
+    subscribeOn(flow.offering(), a, "1", "VALID", 3);
+    subscribeOn(flow.offering(), a, "2", "VALID", 3);
+    subscribeOn(flow.offering(), a, "3", "RECEIVED", 3);
+    subscribeOn(flow.offering(), b, "4", "ALLOCATED", 3);
+    subscribeOn(flow.offering(), c, "5", "VALID", 3);
+    subscribeOn(flow.offering(), account(), "100", "INVALID", 3);
+    subscribeOn(flow.offering(), account(), "100", "CANCELLED", 3);
+    subscribeOn(flow.offering(), account(), "6", "VALID", 2);
+    subscribeOn(flow.offering(), account(), "7", "VALID", 2);
+    subscribeOn(flow.offering(), a, "8", "VALID", 1);
+    subscribeOn(flow.offering(), account(), "1000", "VALID", 0);
+    // when
+    ResultActions result =
+        request("offerings/" + flow.offering() + "/subscription-trends", flow.project());
+    // then
+    result
+        .andExpect(status().isOk())
+        .andExpect(
+            content()
+                .json(
+                    "{\"opensAt\":\""
+                        + kstMidnight(3)
+                        + "\",\"items\":[{\"bucketAt\":\""
+                        + kstMidnight(3)
+                        + "\",\"cumulativeQuantity\":\"28\",\"cumulativeAmount\":\"280000\"}]}",
+                    JsonCompareMode.STRICT));
+  }
+
+  @Test
+  void 청약_추이는_투자자가_모두_5명_미만이면_빈_목록이다() throws Exception {
+    // given
+    Flow flow = flow();
+    openedDaysAgo(flow.offering(), 2);
+    for (int i = 0; i < 4; i++) {
+      subscribeOn(flow.offering(), account(), "1", "VALID", 1);
+    }
+    // when
+    ResultActions result =
+        request("offerings/" + flow.offering() + "/subscription-trends", flow.project());
+    // then
+    result.andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty());
+  }
+
+  @Test
+  void 청약_추이는_공모_일정이_없으면_opensAt이_null이고_빈_목록이다() throws Exception {
+    // given
+    Flow flow = flow();
+    // when
+    ResultActions result =
+        request("offerings/" + flow.offering() + "/subscription-trends", flow.project());
+    // then
+    result.andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty());
+    nullField(result, "$", "opensAt");
+  }
+
+  @Test
+  void 실적_보고서는_제출_시각_내림차순이고_검토_상태와_사유를_준다() throws Exception {
+    // given
+    Flow flow = flow();
+    UUID issuerReport = UUID.randomUUID();
+    jdbc.update(
+        "INSERT INTO broker.performance_reports(id,external_project_id,period_start,period_end,review_status,summary,reason,submitted_at) VALUES (?,?,DATE '2026-11-01',DATE '2026-11-30','REJECTED','실적','증빙 부족',now()+interval '1 hour')",
+        issuerReport,
+        flow.project());
+    report(UUID.randomUUID());
+    // when
+    ResultActions first =
+        request("projects/" + flow.project() + "/performance-reports?size=1", flow.project());
+    ResultActions second =
+        request(
+            "projects/" + flow.project() + "/performance-reports?page=1&size=1", flow.project());
+    // then
+    first
+        .andExpect(status().isOk())
+        .andExpect(
+            content()
+                .json(
+                    "{\"items\":[{\"reportId\":\""
+                        + issuerReport
+                        + "\",\"reviewStatus\":\"REJECTED\",\"reason\":\"증빙 부족\"}],"
+                        + "\"page\":0,\"size\":1,\"totalCount\":2}",
+                    JsonCompareMode.STRICT));
+    second
+        .andExpect(jsonPath("$.items[0].reportId").value(flow.report().toString()))
+        .andExpect(jsonPath("$.items[0].reviewStatus").value("SUBMITTED"))
+        .andExpect(jsonPath("$.totalCount").value(2));
+    nullField(second, "$.items[0]", "reason");
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "page=-1",
+        "page=01",
+        "size=0",
+        "size=101",
+        "page=1&page=2",
+        "page=1073741824&size=2"
+      })
+  void 실적_보고서_페이지_조건은_CEO_004_규칙이고_프로젝트_불일치를_먼저_확인한다(String query) throws Exception {
+    // given
+    Flow flow = flow();
+    String path = "projects/" + flow.project() + "/performance-reports?" + query;
+    // when
+    ResultActions foreign = request(path, UUID.randomUUID());
+    ResultActions matching = request(path, flow.project());
+    // then
+    foreign.andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("COMMON-004"));
+    matching.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("COMMON-001"));
+  }
+
+  private record Flow(
+      UUID project,
+      UUID application,
+      UUID offering,
+      UUID security,
+      UUID contract,
+      UUID report,
+      UUID round) {
+    String path(String template) {
+      UUID id =
+          template.startsWith("projects/")
+              ? project
+              : template.startsWith("offerings/")
+                  ? offering
+                  : template.startsWith("contracts/") ? contract : round;
+      return template.replace("%s", id.toString());
+    }
+  }
+
+  private Flow flow() {
+    Chain chain = chain();
+    UUID application =
+        id("SELECT application_id FROM broker.offerings WHERE id=?", chain.offering());
+    UUID contract = contract(application, 0, "PROPOSED");
+    UUID report = report(chain.project());
+    UUID round =
+        round(
+            chain.security(),
+            report,
+            snapshot(chain.security()),
+            "PENDING",
+            "2026-12-01T00:00:00Z");
+    return new Flow(
+        chain.project(), application, chain.offering(), chain.security(), contract, report, round);
+  }
+
+  private UUID contract(UUID application, int version, String status) {
+    return id(
+        "INSERT INTO broker.investment_contracts(application_id,version,terms_ref,status) VALUES (?,?,'terms/'||gen_random_uuid(),?) RETURNING id",
+        application,
+        version,
+        status);
+  }
+
+  private void openedDaysAgo(UUID offering, int days) {
+    jdbc.update(
+        "UPDATE broker.offerings SET status='OPEN',opens_at=CAST(? AS timestamptz),closes_at=CAST(? AS timestamptz) WHERE id=?",
+        kstMidnight(days).toString(),
+        kstMidnight(-30).toString(),
+        offering);
+  }
+
+  // 한국 날짜 기준 며칠 전 오전 1시에 받은 청약이다. 0이면 오늘이라 끝난 날이 아니다.
+  private void subscribeOn(
+      UUID offering, UUID account, String quantity, String status, int daysAgo) {
+    UUID ack =
+        id(
+            "INSERT INTO broker.disclosure_acks(account_id,offering_id,disclosure_version) VALUES (?,?,0) RETURNING id",
+            account,
+            offering);
+    Instant received =
+        daysAgo == 0 ? Instant.now() : kstMidnight(daysAgo).plus(Duration.ofHours(1));
+    jdbc.update(
+        "INSERT INTO broker.subscriptions(account_id,offering_id,acknowledgment_id,quantity,required_margin,status,received_at) VALUES (?,?,?,CAST(? AS numeric),0,?,CAST(? AS timestamptz))",
+        account,
+        offering,
+        ack,
+        quantity,
+        status,
+        received.toString());
+  }
+
+  private static Instant kstMidnight(int daysAgo) {
+    ZoneId seoul = ZoneId.of("Asia/Seoul");
+    return LocalDate.now(seoul).minusDays(daysAgo).atStartOfDay(seoul).toInstant();
   }
 
   private record Chain(UUID project, UUID offering, UUID security) {
@@ -598,6 +967,10 @@ class IssuerReadIntegrationTest extends IntegrationTestSupport {
             result.andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8), path);
     assertThat(node).containsKey(field);
     assertThat(node.get(field)).isNull();
+  }
+
+  private ResultActions unscoped(String path) throws Exception {
+    return mvc.perform(get(BASE + path).header("Authorization", "Bearer " + ISSUER_TOKEN));
   }
 
   private ResultActions request(String path, UUID project) throws Exception {
