@@ -36,6 +36,8 @@ pnpm db:info
 
 개발 중에는 `pnpm fe:dev`로 Issuer(`http://localhost:3001/issuer/`), Broker(`http://localhost:3002/`), MTS(`http://localhost:3003/mts/`)를 실행한다. `pnpm fe:build`는 각 앱의 `dist`를 생성한다.
 
+Issuer와 MTS는 React Router의 기본 경로를 각 앱의 Vite `base`와 일치시킨다. 현재 두 앱에 등록된 화면은 홈이며, 로그인 화면과 보호 경로는 각 앱의 인증 기능을 구현할 때 추가한다.
+
 각 앱의 Dockerfile이 자체 `dist`를 빌드한다. Docker Buildx Bake가 세 빌드 결과물을 공용 Nginx 이미지에 모은다. `pnpm deploy:web:build`는 이 이미지와 의존하는 프런트 빌드만 실행한다. 전체 구성은 `pnpm deploy:build`로 빌드하고 `pnpm deploy:up`으로 실행한다. 기본 로컬 진입점은 `http://localhost:8080`이다.
 
 | 화면 | 브라우저의 API 요청 경로 | Nginx 전달 대상 |
@@ -47,6 +49,8 @@ pnpm db:info
 세 앱의 OpenAPI 경로에는 이미 `/api/v1`이 포함돼 있으므로 브라우저 API 기본 주소는 `/issuer`, `/broker`, `/mts`를 사용한다. Nginx는 앱 접두어를 제거해 각 Spring Boot 서버로 전달한다. Issuer·MTS의 로컬 Vite도 같은 규칙을 쓴다.
 
 Nginx의 호스트 바인딩 주소와 포트는 `WEB_BIND_ADDRESS`, `WEB_PORT`로 설정한다. Broker 갱신 쿠키는 브라우저 주소에 맞는 경로로 전달된다. 외부 배포에서는 HTTPS를 적용한다.
+
+통합 배포 확인 시 세 앱의 홈을 열고 `/broker/login`을 주소창에 직접 입력한 뒤 새로고침한다. Nginx는 화면 요청에 각 앱의 `index.html`을 제공하고, 누락된 정적 파일에는 HTTP 404를 반환한다. Issuer·MTS의 미등록 화면 경로에는 React Router가 안내를 표시한다.
 
 ## 적용 순서
 
