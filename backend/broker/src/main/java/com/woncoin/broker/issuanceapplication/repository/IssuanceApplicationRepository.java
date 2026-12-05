@@ -31,11 +31,15 @@ public class IssuanceApplicationRepository {
 
   private final JdbcClient jdbc;
 
-  public boolean receive(Submitted input, Instant at) {
+  private void lockProject(UUID projectId) {
     jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))")
-        .param("key", "issuance-application:" + input.projectId())
+        .param("key", "issuance-application:" + projectId)
         .query((r, i) -> true)
         .single();
+  }
+
+  public boolean receive(Submitted input, Instant at) {
+    lockProject(input.projectId());
     return jdbc.sql(
                 """
                 INSERT INTO broker.issuance_applications
@@ -46,7 +50,8 @@ public class IssuanceApplicationRepository {
                   AND NOT EXISTS (
                     SELECT 1 FROM broker.issuance_applications a
                     JOIN broker.project_reviews existing ON existing.id=a.review_id
-                    WHERE existing.external_project_id=:project AND a.status<>'REJECTED'
+                    WHERE existing.external_project_id=:project
+                      AND a.status NOT IN ('REJECTED', 'CANCELLED')
                   )
                 ON CONFLICT (id) DO NOTHING
                 """)
@@ -99,6 +104,49 @@ public class IssuanceApplicationRepository {
         .param("at", Timestamp.from(decision.decidedAt()))
         .param("actor", actor)
         .param("id", decision.applicationId())
+        .update();
+  }
+
+  public Optional<Item> lockCurrent(UUID projectId) {
+    lockProject(projectId);
+    return jdbc.sql(
+            SELECT
+                + " WHERE r.external_project_id=:project"
+                + " ORDER BY a.created_at DESC, a.id LIMIT 1 FOR UPDATE OF a")
+        .param("project", projectId)
+        .query(this::item)
+        .optional();
+  }
+
+  public void acceptContract(UUID id, long actor, Instant at) {
+    jdbc.sql(
+            """
+            UPDATE broker.investment_contracts
+            SET status='ACCEPTED', accepted_by=:actor, accepted_at=:at WHERE id=:id
+            """)
+        .param("actor", actor)
+        .param("at", Timestamp.from(at))
+        .param("id", id)
+        .update();
+  }
+
+  public void rejectContract(UUID id, long actor, Instant at, String reason) {
+    jdbc.sql(
+            """
+            UPDATE broker.investment_contracts
+            SET status='REJECTED', rejected_by=:actor, rejected_at=:at, rejection_reason=:reason
+            WHERE id=:id
+            """)
+        .param("actor", actor)
+        .param("at", Timestamp.from(at))
+        .param("reason", reason)
+        .param("id", id)
+        .update();
+  }
+
+  public void cancel(UUID id) {
+    jdbc.sql("UPDATE broker.issuance_applications SET status='CANCELLED' WHERE id=:id")
+        .param("id", id)
         .update();
   }
 

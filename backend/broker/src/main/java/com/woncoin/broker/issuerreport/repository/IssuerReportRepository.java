@@ -89,7 +89,7 @@ public class IssuerReportRepository {
   public Optional<Contract> currentContract(UUID project) {
     return jdbc.sql(
             """
-            SELECT c.id,c.version,c.status,c.accepted_at FROM broker.investment_contracts c
+            SELECT c.id,c.version,c.terms,c.status,c.accepted_at FROM broker.investment_contracts c
             WHERE c.application_id=(
               SELECT a.id FROM broker.issuance_applications a
               JOIN broker.project_reviews p ON p.id=a.review_id
@@ -99,7 +99,11 @@ public class IssuerReportRepository {
         .param(project)
         .query((r, i) ->
             new Contract(
-                r.getObject(1, UUID.class), r.getInt(2), null, r.getString(3), instant(r, 4)))
+                r.getObject(1, UUID.class),
+                r.getInt(2),
+                r.getString(3),
+                r.getString(4),
+                instant(r, 5)))
         .optional();
   }
 

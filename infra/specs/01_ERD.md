@@ -233,3 +233,5 @@ Broker의 Refresh Token 기록은 위 `broker.sessions`와 직원 관계를 재�
 ## Broker 발행 신청 생성 시각 (#180)
 
 `broker.issuance_applications`에 생성 시각 `created_at`(TIMESTAMPTZ NOT NULL, 기본 now())을 추가했다. 사업의 현재 계약은 가장 최근 발행 신청(created_at 내림차순, 같으면 id)에서 고른다. 기존 행은 마이그레이션 실행 시각으로 모두 같아 id 순이다. 컬럼 추가만 했으며 FK·제약 변경은 없다. [변경 DDL](../flyway/sql/V20261205075445__add_broker_issuance_application_created_at.sql)
+
+계약 거절 시 `broker.investment_contracts`에 거절한 Issuer 사용자 ID, 시각, 선택 사유를 기록한다. 계약 상태 CHECK에 REJECTED, 발행 신청 상태 CHECK에 CANCELLED를 추가했다. [변경 DDL](../flyway/sql/V20261205140322__add_broker_contract_outcomes.sql)

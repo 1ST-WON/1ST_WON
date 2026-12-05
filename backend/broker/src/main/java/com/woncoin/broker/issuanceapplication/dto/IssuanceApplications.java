@@ -18,7 +18,8 @@ public final class IssuanceApplications {
     SUBMITTED,
     UNDER_REVIEW,
     APPROVED,
-    REJECTED
+    REJECTED,
+    CANCELLED
   }
 
   public enum Decision {
@@ -61,7 +62,22 @@ public final class IssuanceApplications {
   public record Page(List<Item> items, int page, int size, long totalCount) {}
 
   public record DecidedEvent(
-      UUID applicationId, UUID projectId, Decision decision, String reason, Instant decidedAt) {}
+      UUID applicationId, UUID projectId, Status decision, String reason, Instant decidedAt) {}
+
+  public record ContractAccepted(
+      @NotNull UUID contractId,
+      @NotNull UUID projectId,
+      @NotNull @Min(0) Integer version,
+      @NotNull @Pattern(regexp = "[1-9][0-9]{0,18}") String acceptedBy,
+      @NotNull Instant acceptedAt) {}
+
+  public record ContractRejected(
+      @NotNull UUID contractId,
+      @NotNull UUID projectId,
+      @NotNull @Min(0) Integer version,
+      @NotNull @Pattern(regexp = "[1-9][0-9]{0,18}") String rejectedBy,
+      @NotNull Instant rejectedAt,
+      @Size(max = 500) @NoNullCharacter String reason) {}
 
   public record ContractRequest(
       @NotNull @Min(0) Integer termsVersion,

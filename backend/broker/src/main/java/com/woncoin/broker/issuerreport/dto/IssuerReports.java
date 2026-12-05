@@ -78,7 +78,6 @@ public final class IssuerReports {
 
   public record Round(UUID roundId, String status, long version) {}
 
-  // terms는 Broker 계약 테이블에 조건 본문 컬럼이 없어 지금은 null이다. terms_ref는 내부 키라 내보내지 않는다.
   public record Contract(
       UUID contractId, int version, String terms, String status, Instant acceptedAt) {}
 

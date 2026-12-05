@@ -9,6 +9,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.woncoin.broker.global.support.IntegrationTestSupport;
 import com.woncoin.common.security.JwtTokenProvider;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
@@ -170,6 +173,190 @@ class IssuanceApplicationIntegrationTest extends IntegrationTestSupport {
                 Long.class,
                 application))
         .isZero();
+  }
+
+  @Test
+  void contractRejectionCancelsApplicationAndAllowsNewSubmission() throws Exception {
+    // given
+    var project = UUID.randomUUID();
+    var review = UUID.randomUUID();
+    var company = UUID.randomUUID();
+    var application = UUID.randomUUID();
+    approvedReview(project, review, company);
+    var contract = proposedContract(project, review, company, application);
+    var rejection = contractEvent(project, contract, false);
+
+    // when
+    receive(rejection.replace("\"42\"", "42")).andExpect(status().isBadRequest());
+    receive(rejection.replace("\"version\":1", "\"version\":1.0"))
+        .andExpect(status().isBadRequest());
+    receive(rejection).andExpect(status().isOk()).andExpect(jsonPath("$.outcome").value("APPLIED"));
+    receive(rejection)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.outcome").value("DUPLICATE"));
+    receive(contractEvent(project, contract, true))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.outcome").value("IGNORED"));
+    mvc.perform(
+            get("/api/v1/internal/issuer/projects/" + project + "/contracts")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + TOKEN)
+                .header("X-Issuer-Project-Id", project.toString()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("REJECTED"))
+        .andExpect(jsonPath("$.terms").value("Revenue terms"));
+
+    // then
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT status FROM broker.issuance_applications WHERE id=?",
+                String.class,
+                application))
+        .isEqualTo("CANCELLED");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT concat(rejected_by, ':', rejection_reason) FROM broker.investment_contracts WHERE id=?",
+                String.class,
+                contract))
+        .isEqualTo("42:Declined");
+    assertThat(
+            jdbc.queryForList(
+                """
+                SELECT concat(payload->>'applicationId', ':', payload->>'reason')
+                FROM broker.integration_outboxes WHERE aggregate_id=? AND payload->>'decision'='CANCELLED'
+                """,
+                String.class,
+                project.toString()))
+        .containsExactly(application + ":CONTRACT_REJECTED");
+    receive(event(UUID.randomUUID(), UUID.randomUUID(), review, project, company))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.outcome").value("APPLIED"));
+  }
+
+  @Test
+  void contractAcceptanceIgnoresStaleVersionAndLaterRejection() throws Exception {
+    // given
+    var project = UUID.randomUUID();
+    var review = UUID.randomUUID();
+    var company = UUID.randomUUID();
+    var application = UUID.randomUUID();
+    approvedReview(project, review, company);
+    var contract = proposedContract(project, review, company, application);
+    var acceptance = contractEvent(project, contract, true);
+
+    // when
+    receive(acceptance.replace("\"version\":1", "\"version\":0"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.outcome").value("IGNORED"));
+    receive(contractEvent(project, contract, true))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.outcome").value("APPLIED"));
+    receive(contractEvent(project, contract, false))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.outcome").value("IGNORED"));
+
+    // then
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT concat(status, ':', accepted_by) FROM broker.investment_contracts WHERE id=?",
+                String.class,
+                contract))
+        .isEqualTo("ACCEPTED:42");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT status FROM broker.issuance_applications WHERE id=?",
+                String.class,
+                application))
+        .isEqualTo("APPROVED");
+  }
+
+  @Test
+  void concurrentContractDecisionsHaveOneWinner() throws Exception {
+    // given
+    var project = UUID.randomUUID();
+    var review = UUID.randomUUID();
+    var company = UUID.randomUUID();
+    var application = UUID.randomUUID();
+    approvedReview(project, review, company);
+    var contract = proposedContract(project, review, company, application);
+    var start = new CountDownLatch(1);
+    var executor = Executors.newFixedThreadPool(2);
+
+    // when
+    try {
+      var acceptance =
+          executor.submit(() -> {
+            start.await();
+            return receive(contractEvent(project, contract, true))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+          });
+      var rejection =
+          executor.submit(() -> {
+            start.await();
+            return receive(contractEvent(project, contract, false))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+          });
+      start.countDown();
+      String accepted = acceptance.get(15, TimeUnit.SECONDS);
+      String rejected = rejection.get(15, TimeUnit.SECONDS);
+
+      // then
+      boolean acceptanceWon = accepted.contains("\"APPLIED\"");
+      assertThat(accepted).contains(acceptanceWon ? "\"APPLIED\"" : "\"IGNORED\"");
+      assertThat(rejected).contains(acceptanceWon ? "\"IGNORED\"" : "\"APPLIED\"");
+      assertThat(
+              jdbc.queryForObject(
+                  "SELECT status FROM broker.issuance_applications WHERE id=?",
+                  String.class,
+                  application))
+          .isEqualTo(acceptanceWon ? "APPROVED" : "CANCELLED");
+    } finally {
+      executor.shutdownNow();
+    }
+  }
+
+  private UUID proposedContract(UUID project, UUID review, UUID company, UUID application)
+      throws Exception {
+    String auth = staff();
+    receive(event(UUID.randomUUID(), application, review, project, company))
+        .andExpect(status().isOk());
+    decide(application, auth, "approve", "{\"decision\":\"APPROVED\"}").andExpect(status().isOk());
+    submit(
+            APPLICATIONS + "/" + application + "/contracts",
+            auth,
+            "contract",
+            """
+            {"termsVersion":1,"contractDocumentId":"%s","terms":"Revenue terms"}
+            """
+                .formatted(UUID.randomUUID()))
+        .andExpect(status().isCreated());
+    return jdbc.queryForObject(
+        "SELECT id FROM broker.investment_contracts WHERE application_id=?",
+        UUID.class,
+        application);
+  }
+
+  private String contractEvent(UUID project, UUID contract, boolean accepted) {
+    String action = accepted ? "accepted" : "rejected";
+    return """
+    {"eventId":"%s","eventType":"CONTRACT_%s","aggregateId":"%s",
+    "occurredAt":"2026-12-05T00:00:00Z","payload":{"contractId":"%s","projectId":"%s",
+    "version":1,"%sBy":"42","%sAt":"2026-12-05T00:00:00Z"%s}}
+    """
+        .formatted(
+            UUID.randomUUID(),
+            accepted ? "ACCEPTED" : "REJECTED",
+            project,
+            contract,
+            project,
+            action,
+            action,
+            accepted ? "" : ",\"reason\":\"Declined\"");
   }
 
   private void approvedReview(UUID project, UUID review, UUID company) {

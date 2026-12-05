@@ -37,7 +37,8 @@
                 "SUBMITTED",
                 "UNDER_REVIEW",
                 "APPROVED",
-                "REJECTED"
+                "REJECTED",
+                "CANCELLED"
               ]
             }
           },
@@ -686,7 +687,7 @@
     "/api/v1/internal/issuer/events": {
       "post": {
         "operationId": "receiveIssuerEvent",
-        "summary": "Issuer 기업 등록 및 사업 심사 요청 수신",
+        "summary": "Issuer 기업 등록, 사업 심사, 발행 신청 및 계약 결정 수신",
         "security": [
           {
             "issuerServiceBearer": []
@@ -698,6 +699,12 @@
             "application/json": {
               "schema": {
                 "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/IssuerContractRejectedEvent"
+                  },
+                  {
+                    "$ref": "#/components/schemas/IssuerContractAcceptedEvent"
+                  },
                   {
                     "$ref": "#/components/schemas/IssuerCompanyRegistrationEvent"
                   },
@@ -17001,7 +17008,8 @@
                       "enum": [
                         "PROPOSED",
                         "ACCEPTED",
-                        "SUPERSEDED"
+                        "SUPERSEDED",
+                        "REJECTED"
                       ]
                     },
                     "acceptedAt": {
@@ -17036,7 +17044,7 @@
             "description": "리소스를 찾을 수 없음"
           }
         },
-        "description": "가장 높은 version 계약 하나(같으면 id 오름차순). 없으면 404. terms는 조건 본문 컬럼이 없어 null, terms_ref는 내보내지 않는다. X-Issuer-Project-Id가 경로의 사업 ID와 다르면 404"
+        "description": "가장 최근 발행 신청의 최신 계약을 조회한다. 없으면 404. terms는 저장된 조건 본문이며 선택 입력이다. X-Issuer-Project-Id가 경로의 사업 ID와 다르면 404"
       }
     },
     "/api/v1/internal/issuer/offerings/{id}/subscription-trends": {
@@ -17390,7 +17398,8 @@
               "SUBMITTED",
               "UNDER_REVIEW",
               "APPROVED",
-              "REJECTED"
+              "REJECTED",
+              "CANCELLED"
             ]
           }
         }
@@ -17607,7 +17616,10 @@
             "format": "uuid"
           },
           "eventType": {
-            "enum": ["PROJECT_REVIEW_REQUESTED", "PROJECT_REVIEW_SUPPLEMENTED"]
+            "enum": [
+              "PROJECT_REVIEW_REQUESTED",
+              "PROJECT_REVIEW_SUPPLEMENTED"
+            ]
           },
           "aggregateId": {
             "type": "string",
@@ -18880,6 +18892,137 @@
           "size",
           "totalCount"
         ]
+      },
+      "IssuerContractAcceptedEvent": {
+        "type": "object",
+        "required": [
+          "eventId",
+          "eventType",
+          "aggregateId",
+          "occurredAt",
+          "payload"
+        ],
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "eventType": {
+            "const": "CONTRACT_ACCEPTED"
+          },
+          "aggregateId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "payload": {
+            "type": "object",
+            "required": [
+              "contractId",
+              "projectId",
+              "version",
+              "acceptedBy",
+              "acceptedAt"
+            ],
+            "properties": {
+              "contractId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "projectId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "version": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "acceptedBy": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,18}$",
+                "description": "양의 bigint 범위"
+              },
+              "acceptedAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "Z$"
+              }
+            }
+          }
+        }
+      },
+      "IssuerContractRejectedEvent": {
+        "type": "object",
+        "required": [
+          "eventId",
+          "eventType",
+          "aggregateId",
+          "occurredAt",
+          "payload"
+        ],
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "eventType": {
+            "const": "CONTRACT_REJECTED"
+          },
+          "aggregateId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "payload": {
+            "type": "object",
+            "required": [
+              "contractId",
+              "projectId",
+              "version",
+              "rejectedBy",
+              "rejectedAt"
+            ],
+            "properties": {
+              "contractId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "projectId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "version": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "rejectedBy": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,18}$",
+                "description": "양의 bigint 범위"
+              },
+              "rejectedAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "Z$"
+              },
+              "reason": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 500
+              }
+            }
+          }
+        }
       }
     },
     "responses": {

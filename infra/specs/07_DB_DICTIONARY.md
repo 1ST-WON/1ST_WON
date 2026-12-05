@@ -399,7 +399,7 @@ Issuer 전달기(`issuer-outbox-relay`)를 서버 한 곳에서만 실행하는 
 
 [생성 DDL](../flyway/sql/V20261201133243__create_issuer_companies_and_projects.sql) · [변경 DDL](../flyway/sql/V20261203103310__add_issuer_review_and_created_at_columns.sql) · [변경 DDL](../flyway/sql/V20261204011850__add_issuer_outbox_retry_shedlock_and_current_review.sql) · [변경 DDL](../flyway/sql/V20261205140321__add_issuer_project_issuance_links.sql)
 
-`created_at`은 사업 등록 시각이다. ADR-92 마이그레이션 전에 있던 사업은 마이그레이션 실행 시각(모든 기존 행이 같은 값)으로 채웠으므로, 이 값으로 정렬할 때는 `id`를 함께 쓴다. `current_review_id`는 지금 진행 중인 심사의 ID로, 심사 요청(CEO-006) 때 Issuer가 만들어 Broker 편지에 싣는다. Broker 심사 결과 편지는 이 값과 같을 때만 반영한다. 심사를 요청한 적이 없으면 NULL이다. `current_review_sequence`는 지금 심사에서 마지막으로 반영한 Broker 결과 순번(`sequence`)이고, 새 심사 ID가 생기면 0이다. 이보다 크지 않은 순번의 결과는 반영하지 않는다(0 이상 CHECK). `issuance_application_id`는 발행 신청(CEO-009) 때 Issuer가 만든 신청 ID로 Broker `issuance_applications.id`와 같은 값을 쓰는 논리 참조다(UNIQUE, 사업마다 한 번). `offering_id`·`security_id`는 Broker 연결 통보(`PROJECT_OFFERING_LINKED`·`PROJECT_SECURITY_ISSUED`)로 처음 받은 값을 저장하는 Broker `offerings.id`·`securities.id` 논리 참조이며, 순서와 무관하게 각각 독립 저장하고 다른 값으로 덮어쓰지 않는다.
+`created_at`은 사업 등록 시각이다. ADR-92 마이그레이션 전에 있던 사업은 마이그레이션 실행 시각(모든 기존 행이 같은 값)으로 채웠으므로, 이 값으로 정렬할 때는 `id`를 함께 쓴다. `current_review_id`는 지금 진행 중인 심사의 ID로, 심사 요청(CEO-006) 때 Issuer가 만들어 Broker 편지에 싣는다. Broker 심사 결과 편지는 이 값과 같을 때만 반영한다. 심사를 요청한 적이 없으면 NULL이다. `current_review_sequence`는 지금 심사에서 마지막으로 반영한 Broker 결과 순번(`sequence`)이고, 새 심사 ID가 생기면 0이다. 이보다 크지 않은 순번의 결과는 반영하지 않는다(0 이상 CHECK). `issuance_application_id`는 발행 신청(CEO-009) 때 Issuer가 만든 신청 ID로 Broker `issuance_applications.id`와 같은 값을 쓰는 논리 참조다(UNIQUE, 반려·취소 반영 후 새 ID로 재신청 가능). `offering_id`·`security_id`는 Broker 연결 통보(`PROJECT_OFFERING_LINKED`·`PROJECT_SECURITY_ISSUED`)로 처음 받은 값을 저장하는 Broker `offerings.id`·`securities.id` 논리 참조이며, 순서와 무관하게 각각 독립 저장하고 다른 값으로 덮어쓰지 않는다.
 
 | 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
 |---|---|---|---|---|
@@ -455,8 +455,12 @@ Issuer 전달기(`issuer-outbox-relay`)를 서버 한 곳에서만 실행하는 
 | `accepted_at` | timestamp with time zone | 예 | — |  |
 | `status` | text | 아니오 | `'PROPOSED'::text` |  |
 | `accepted_by` | bigint | 예 | — |  |
+| `terms` | text | 예 |  | 계약 조건 본문 |
+| `rejected_by` | bigint | 예 |  | 거절한 Issuer 사용자 ID |
+| `rejected_at` | timestamptz | 예 |  | 거절 시각 |
+| `rejection_reason` | varchar(500) | 예 |  | 선택 거절 사유 |
 
-`status` CHECK는 PROPOSED·ACCEPTED·SUPERSEDED다. 계약 거절(CEO-040, #180)의 REJECTED가 없어 Broker가 `CONTRACT_REJECTED`를 반영하려면 CHECK에 REJECTED를 더하는 Broker 마이그레이션이 필요하다(아직, 02 "Broker 담당자용 계약").
+`status` CHECK는 PROPOSED·ACCEPTED·SUPERSEDED·REJECTED다. REJECTED에는 거절 사용자 ID와 시각이 필요하다. [변경 DDL](../flyway/sql/V20261205140322__add_broker_contract_outcomes.sql)
 
 ## `broker.issuance_applications`
 
@@ -477,7 +481,7 @@ Issuer 전달기(`issuer-outbox-relay`)를 서버 한 곳에서만 실행하는 
 
 `created_at`은 신청 행을 만든 시각이다([DDL](../flyway/sql/V20261205075445__add_broker_issuance_application_created_at.sql)). 사업의 현재 계약을 고를 때 가장 최근 신청(created_at 내림차순, 같으면 id)을 쓴다. 마이그레이션 전 행은 마이그레이션 실행 시각으로 모두 같아 id 순이다.
 
-`status` CHECK는 SUBMITTED·UNDER_REVIEW·APPROVED·REJECTED다. 계약 거절에 따른 취소(#180)의 CANCELLED가 없어 CHECK에 CANCELLED를 더하는 Broker 마이그레이션이 필요하다(아직, 02 "Broker 담당자용 계약").
+`status` CHECK는 SUBMITTED·UNDER_REVIEW·APPROVED·REJECTED·CANCELLED다. 계약 거절로 취소해도 기존 Broker 승인 이력은 보존한다. [변경 DDL](../flyway/sql/V20261205140322__add_broker_contract_outcomes.sql)
 
 ## `broker.offering_filings`
 

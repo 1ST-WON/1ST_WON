@@ -15,12 +15,15 @@ import com.woncoin.common.exception.BusinessException;
 import com.woncoin.common.exception.CommonErrorCode;
 import com.woncoin.common.integration.OutboxWriter;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -81,6 +84,46 @@ public class IssuanceApplicationService {
     return applications.registerContract(id, input);
   }
 
+  @Transactional(propagation = Propagation.MANDATORY)
+  public boolean accept(UUID projectId, UUID contractId, int version, long actor, Instant at) {
+    if (currentProposal(projectId, contractId, version).isEmpty()) {
+      return false;
+    }
+    applications.acceptContract(contractId, actor, at);
+    return true;
+  }
+
+  @Transactional(propagation = Propagation.MANDATORY)
+  public boolean reject(
+      UUID projectId, UUID contractId, int version, long actor, Instant at, String reason) {
+    var application = currentProposal(projectId, contractId, version);
+    if (application.isEmpty()) {
+      return false;
+    }
+    UUID applicationId = application.get().applicationId();
+    applications.rejectContract(contractId, actor, at, reason);
+    applications.cancel(applicationId);
+    outbox.append(
+        CompanyDecisionRelayConfig.ISSUANCE_APPLICATION_DECIDED,
+        projectId.toString(),
+        new DecidedEvent(applicationId, projectId, Status.CANCELLED, "CONTRACT_REJECTED", at));
+    return true;
+  }
+
+  private Optional<Item> currentProposal(UUID projectId, UUID contractId, int version) {
+    return applications
+        .lockCurrent(projectId)
+        .filter(application -> application.status() == Status.APPROVED)
+        .filter(application ->
+            applications
+                .latestContract(application.applicationId())
+                .filter(contract ->
+                    contract.contractId().equals(contractId)
+                        && contract.version() == version
+                        && "PROPOSED".equals(contract.status()))
+                .isPresent());
+  }
+
   private Item decideOnce(String actor, UUID id, DecisionRequest input) {
     var application =
         applications.lock(id).orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
@@ -91,7 +134,7 @@ public class IssuanceApplicationService {
         new DecidedEvent(
             id,
             application.projectId(),
-            input.decision(),
+            Status.valueOf(input.decision().name()),
             input.reason(),
             clock.instant().truncatedTo(ChronoUnit.MICROS));
     applications.decide(event, Long.parseLong(actor));
@@ -99,6 +142,6 @@ public class IssuanceApplicationService {
         CompanyDecisionRelayConfig.ISSUANCE_APPLICATION_DECIDED,
         application.projectId().toString(),
         event);
-    return new Item(id, application.projectId(), Status.valueOf(input.decision().name()));
+    return new Item(id, application.projectId(), event.decision());
   }
 }
