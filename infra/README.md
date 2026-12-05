@@ -2,7 +2,7 @@
 
 PostgreSQL 18.7과 Flyway 12.4.0을 사용한다. 이슈 #92 적용 후 업무 테이블은 Issuer 12개, Broker 65개, MTS 5개이며 Flyway 이력은 별도 1개다.
 
-Broker 웹은 별도 Nginx 컨테이너에서 Spring Boot API에 연결한다. [Broker 실행 안내](../frontend/broker/README.md#nginx-구성) · [인증 API 명세](specs/02_API_SPEC.md#broker-토큰-갱신-전환-174)
+Broker 웹은 공용 Nginx를 통해 Spring Boot API에 연결한다. [Broker 실행 안내](../frontend/broker/README.md#통합-배포) · [인증 API 명세](specs/02_API_SPEC.md#broker-토큰-갱신-전환-174)
 
 ## 최초 구축 및 기존 DB 업그레이드
 
@@ -31,6 +31,22 @@ pnpm db:info
 ```
 
 처음에는 기존 인증 SQL부터 순서대로 실행한다. 기존 환경은 미적용 버전부터 시작한다. 최종 버전은 `20261201133256`이며 이슈 #92 기준 이력은 15개다. `pnpm db:migrate` 재실행 결과가 `No migration necessary`인지 확인한다. 종료는 `pnpm infra:down`을 사용한다.
+
+## 프런트엔드 통합 배포
+
+개발 중에는 `pnpm fe:dev`로 Issuer(`http://localhost:3001/issuer/`), Broker(`http://localhost:3002/`), MTS(`http://localhost:3003/mts/`)를 실행한다. `pnpm fe:build`는 각 앱의 `dist`를 생성한다.
+
+각 앱의 Dockerfile이 자체 `dist`를 빌드한다. Docker Buildx Bake가 세 빌드 결과물을 공용 Nginx 이미지에 모은다. `pnpm deploy:web:build`는 이 이미지와 의존하는 프런트 빌드만 실행한다. 전체 구성은 `pnpm deploy:build`로 빌드하고 `pnpm deploy:up`으로 실행한다. 기본 로컬 진입점은 `http://localhost:8080`이다.
+
+| 화면 | 브라우저의 API 요청 경로 | Nginx 전달 대상 |
+| --- | --- | --- |
+| `/issuer/` | `/issuer/api/*` | Issuer `:8081/api/*` |
+| `/broker/` | `/broker/api/*` | Broker `:8082/api/*` |
+| `/mts/` | `/mts/api/*` | MTS `:8083/api/*` |
+
+세 앱의 OpenAPI 경로에는 이미 `/api/v1`이 포함돼 있으므로 브라우저 API 기본 주소는 `/issuer`, `/broker`, `/mts`를 사용한다. Nginx는 앱 접두어를 제거해 각 Spring Boot 서버로 전달한다. Issuer·MTS의 로컬 Vite도 같은 규칙을 쓴다.
+
+Nginx의 호스트 바인딩 주소와 포트는 `WEB_BIND_ADDRESS`, `WEB_PORT`로 설정한다. Broker 갱신 쿠키는 브라우저 주소에 맞는 경로로 전달된다. 외부 배포에서는 HTTPS를 적용한다.
 
 ## 적용 순서
 

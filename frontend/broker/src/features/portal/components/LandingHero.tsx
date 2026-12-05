@@ -57,7 +57,7 @@ export function LandingHero({ slides }: { slides: LandingSlide[] }) {
       <header className="absolute inset-x-0 top-0 z-10 flex h-[104px] items-center justify-between px-6 sm:px-[4vw]">
         <Link href="/" className="flex items-center gap-3.5">
           <Image
-            src="/images/symbol.png"
+            src={`${import.meta.env.BASE_URL}images/symbol.png`}
             alt=""
             width={52}
             height={52}

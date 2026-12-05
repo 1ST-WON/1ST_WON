@@ -19,7 +19,7 @@ export function loadHeroMedia(): HeroMedia[] {
     .sort()
     .map((file) => file.slice("/public/images/hero/".length));
   return files.map((name) => ({
-    src: `/images/hero/${name}`,
+    src: `${import.meta.env.BASE_URL}images/hero/${name}`,
     kind: VIDEO_FILE.test(name) ? ("video" as const) : ("image" as const),
     layout: CORNER_FILE.test(name) ? ("corner" as const) : ("cover" as const),
   }));

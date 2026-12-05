@@ -21,9 +21,9 @@ Broker API 포트가 다르면 `frontend/broker/.env`의 `BROKER_API_PROXY_URL`�
 - 기업 등록 목록·승인·반려, 직원 주문 목록·상세, 종목 생성·목록·상세와 컨트랙트 배포 결과 등록은 Spring Boot를 호출한다. 기존 모의 조회·변경을 사용하는 화면은 브라우저 메모리에서 실행되며 페이지를 새로고침하면 모의 상태가 초기화된다.
 - [Broker 인증 API 계약](../../infra/specs/02_API_SPEC.md#broker-토큰-갱신-전환-174) · [화면별 API 대응](docs/화면_API_번호_대응표.md)
 
-## Nginx 구성
+## 통합 배포
 
-`infra/docker-compose.broker-portal.yml`의 Broker 웹 컨테이너가 정적 파일을 제공하고 `/api/v1/`을 `BROKER_API_UPSTREAM`에 지정한 Spring Boot 주소로 프록시한다. 운영에서 갱신 쿠키를 사용하려면 브라우저 접속 주소에 HTTPS를 적용한다.
+[인프라 배포 절차](../../infra/README.md#프런트엔드-통합-배포)를 따른다. Broker Dockerfile은 `/broker/`용 정적 파일을 빌드한다. 공용 Nginx가 `/broker/api/*`를 Broker Spring Boot의 `/api/*`로 전달한다. 외부 배포에서 갱신 쿠키를 사용하려면 브라우저 접속 주소에 HTTPS를 적용한다.
 
 ## 검증
 

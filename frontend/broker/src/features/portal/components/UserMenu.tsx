@@ -15,7 +15,7 @@ export function UserMenu() {
   async function handleLogout() {
     try {
       await signOutBroker();
-      window.location.replace("/");
+      window.location.replace(import.meta.env.BASE_URL);
     } catch {
       setLogoutError(true);
     }

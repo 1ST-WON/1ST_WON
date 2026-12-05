@@ -1,7 +1,8 @@
 import createClient from "openapi-fetch";
 import type { paths } from "./schema";
 
-const raw = createClient<paths>({ baseUrl: "", cache: "no-store" });
+const baseUrl = import.meta.env?.VITE_BROKER_API_BASE_URL ?? "";
+const raw = createClient<paths>({ baseUrl, cache: "no-store" });
 const authHeaders = { "X-Broker-Auth": "browser" };
 type Access = { accessToken: string; expiresAt: string };
 let access: Access | undefined;
@@ -139,7 +140,7 @@ async function withBearer(request: Request) {
 }
 
 export const brokerApi = createClient<paths>({
-  baseUrl: "",
+  baseUrl,
   cache: "no-store",
   fetch: withBearer,
 });
