@@ -576,9 +576,9 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 서비스/담당: Broker / Broker · P2 · v1
 - 목적: 사업 심사 결과를 확정하고 사유를 남깁니다.
 - 요청: decision(APPROVED·REJECTED), reason?(반려 시 필수, 최대 2000자), Idempotency-Key(필수)
-- 응답: reviewId, status(APPROVED·REJECTED), decidedAt
-- 성공 HTTP: 200
-- 처리: 활성 Broker 직원이 `RECEIVED` 심사를 승인 또는 반려로 확정한다. 승인에 가치평가 기록이 필요하지 않다. 처리 이력·상태 변경·심사별 순번·`PROJECT_REVIEW_STATUS_CHANGED` Outbox를 한 트랜잭션에 저장한다. 같은 멱등 키·같은 본문은 기존 결과를 반환한다. 새 요청으로 이미 확정된 심사를 다시 처리할 수 없다. Issuer에서 사업 상태를 갱신하고, 심사 의견은 `CEO-007`에서 조회한다.
+- 응답: reviewId, status(현재 심사 상태, 반영 전에는 RECEIVED), decidedAt
+- 성공 HTTP: 202(결정 접수)
+- 처리: 활성 Broker 직원이 `RECEIVED` 심사를 승인 또는 반려로 접수한다. 승인에 가치평가 기록이 필요하지 않다. 처리 이력·반영 대기 결정(`pending_status`)·심사별 순번·`PROJECT_REVIEW_STATUS_CHANGED` Outbox를 한 트랜잭션에 저장하고, 심사 상태는 바꾸지 않는다. Issuer가 편지를 받은 뒤에야 Broker 심사 상태가 APPROVED·REJECTED로 바뀐다(반영 전에는 SEC-003·004 조회도 RECEIVED). 반영 대기 결정이 있는 심사에 새 결정을 낼 수 없다(422). 같은 멱등 키·같은 본문은 기존 결과를 반환한다. 새 요청으로 이미 확정된 심사를 다시 처리할 수 없다. Issuer에서 사업 상태를 갱신하고, 심사 의견은 `CEO-007`에서 조회한다.
 - 오류: 공통 + COMMON 해당 코드 (04 참조)
 
 ### SEC-006 · POST /api/v1/project-reviews/{id}/supplement-requests
@@ -586,9 +586,9 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 서비스/담당: Broker / Broker · P2 · v1
 - 목적: 누락되거나 정정이 필요한 증빙을 발행인에게 요청합니다.
 - 요청: missingDocumentTypes[](한 개 이상, 중복 불가), reason(공백 불가, 최대 2000자), Idempotency-Key(필수)
-- 응답: reviewId, status(SUPPLEMENT_REQUIRED), decidedAt
-- 성공 HTTP: 201
-- 처리: 활성 Broker 직원이 `RECEIVED` 심사를 `SUPPLEMENT_REQUIRED`로 전환한다. 보완 사유와 증빙 종류, 심사별 순번, `PROJECT_REVIEW_STATUS_CHANGED` 편지를 한 트랜잭션으로 저장한다. 같은 멱등 키·본문은 기존 응답을 반환한다. 결과가 Issuer에 반영되면 사장님이 `CEO-032`로 보완 자료를 제출할 수 있다.
+- 응답: reviewId, status(현재 심사 상태, 반영 전에는 RECEIVED), decidedAt
+- 성공 HTTP: 202(결정 접수)
+- 처리: 활성 Broker 직원이 `RECEIVED` 심사의 보완 요청을 접수한다. 보완 사유와 증빙 종류, 반영 대기 결정, 심사별 순번, `PROJECT_REVIEW_STATUS_CHANGED` 편지를 한 트랜잭션으로 저장하고 심사 상태는 바꾸지 않는다. Issuer가 편지를 받은 뒤에야 Broker 심사 상태가 `SUPPLEMENT_REQUIRED`로 바뀐다. 그 틈에 사장님이 보완을 내도 같은 심사로 다시 접수한다(반영 대기 보완 요청을 해제). 같은 멱등 키·본문은 기존 응답을 반환한다. 결과가 Issuer에 반영되면 사장님이 `CEO-032`로 보완 자료를 제출할 수 있다.
 - 오류: 공통 + COMMON 해당 코드 (04 참조)
 
 ### SEC-007 · POST /api/v1/project-reviews/{id}/valuations
