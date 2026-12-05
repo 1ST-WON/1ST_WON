@@ -16,6 +16,317 @@
     }
   ],
   "paths": {
+    "/api/v1/performance-reports": {
+      "get": {
+        "summary": "증권사 실적보고 목록",
+        "x-api-id": "SEC-059",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SUBMITTED",
+                "UNDER_REVIEW",
+                "APPROVED",
+                "REJECTED"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "reportId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "projectId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "companyId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid"
+                          },
+                          "securityId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid"
+                          },
+                          "reviewStatus": {
+                            "type": "string",
+                            "enum": [
+                              "SUBMITTED",
+                              "UNDER_REVIEW",
+                              "APPROVED",
+                              "REJECTED"
+                            ]
+                          },
+                          "periodStart": {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          "periodEnd": {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          "submittedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "decidedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          },
+                          "reason": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "page": {
+                      "type": "integer"
+                    },
+                    "size": {
+                      "type": "integer"
+                    },
+                    "totalCount": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/performance-reports/{id}": {
+      "get": {
+        "summary": "증권사 실적보고 상세",
+        "x-api-id": "SEC-060",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "reportId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "projectId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "companyId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "securityId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "reviewStatus": {
+                      "type": "string",
+                      "enum": [
+                        "SUBMITTED",
+                        "UNDER_REVIEW",
+                        "APPROVED",
+                        "REJECTED"
+                      ]
+                    },
+                    "periodStart": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "periodEnd": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "submittedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "decidedAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    },
+                    "reason": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "summary": {
+                      "type": "string"
+                    },
+                    "documentIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "보고서 없음"
+          }
+        }
+      }
+    },
+    "/api/v1/performance-reports/{id}/decisions": {
+      "post": {
+        "summary": "실적보고 승인·반려",
+        "x-api-id": "SEC-030",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "decision": {
+                    "type": "string",
+                    "enum": [
+                      "APPROVED",
+                      "REJECTED"
+                    ]
+                  },
+                  "reason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 2000,
+                    "description": "반려 시 필수"
+                  }
+                },
+                "required": [
+                  "decision"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "reportId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "APPROVED",
+                        "REJECTED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "이미 심사가 확정됨"
+          }
+        }
+      }
+    },
     "/api/v1/offerings/{id}/filing-results/attachments/{type}": {
       "get": {
         "summary": "증권신고 첨부 PDF 유형별 다운로드",
@@ -1395,6 +1706,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/IssuerIssuanceApplicationEvent"
+                  },
+                  {
+                    "$ref": "#/components/schemas/IssuerPerformanceReportEvent"
                   }
                 ]
               }
@@ -13619,298 +13933,6 @@
         ]
       }
     },
-    "/api/v1/broker/performance-reports": {
-      "get": {
-        "operationId": "getBrokerPerformanceReports",
-        "summary": "API-095 사업 실적 검토 목록",
-        "tags": [
-          "STEP 16"
-        ],
-        "x-api-id": "API-095",
-        "x-priority": "상",
-        "x-requirements": "SEC027",
-        "description": "검증·처리: 제출본 및 검토 상태 구분; 단일 공모·최초 발행 이후 업무; 공모 회차와 무관; 사업당 분배 1회; 실적 보완·재제출 은 같은 roundId의 보고서 버전으로 관리하며 새 분배를 생성하지 않음\n인증·접근: broker.users → broker.staff → broker.institutions; 직원·기관 범위 검증\n참조 테이블: corp.performance_reports",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "items": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "reportId": {
-                            "type": "integer",
-                            "format": "int64"
-                          },
-                          "version": {
-                            "type": "integer"
-                          },
-                          "status": {
-                            "type": "string"
-                          }
-                        },
-                        "required": [
-                          "reportId",
-                          "version",
-                          "status"
-                        ]
-                      }
-                    },
-                    "page": {
-                      "type": "integer"
-                    },
-                    "size": {
-                      "type": "integer"
-                    },
-                    "totalCount": {
-                      "type": "integer"
-                    }
-                  },
-                  "required": [
-                    "items",
-                    "page",
-                    "size",
-                    "totalCount"
-                  ]
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          }
-        },
-        "parameters": [
-          {
-            "name": "securityId",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          },
-          {
-            "name": "status",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "page",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "integer"
-            }
-          },
-          {
-            "name": "size",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "integer"
-            }
-          }
-        ]
-      }
-    },
-    "/api/v1/broker/performance-reports/{reportId}": {
-      "get": {
-        "operationId": "getBrokerPerformanceReportsByReportId",
-        "summary": "API-096 사업 실적 상세",
-        "tags": [
-          "STEP 16"
-        ],
-        "x-api-id": "API-096",
-        "x-priority": "상",
-        "x-requirements": "SEC027",
-        "description": "검증·처리: 증빙 버전 보존; 단일 공모·최초 발행 이후 업무; 공모 회차와 무관; 사업당 분배 1회; 실적 보완·재제출은 같은 roundId의 보고서 버전으로 관리하며 새 분배를 생성하지 않음\n인증·접근: broker.users → broker.staff → broker.institutions; 직원·기관 범위 검증\n참조 테이블: corp.performance_reports; corp.performance_documents",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "report": {
-                      "type": "object",
-                      "additionalProperties": true,
-                      "description": "세부 필드 미정"
-                    },
-                    "documents": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "additionalProperties": true,
-                        "description": "세부 필드 미정"
-                      }
-                    },
-                    "priorVersions": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "additionalProperties": true,
-                        "description": "세부 필드 미정"
-                      }
-                    },
-                    "_links": {
-                      "type": "object",
-                      "required": [
-                        "self"
-                      ],
-                      "description": "현재 상태에서 가능한 행동만 담긴다. 버튼은 키가 있을 때만 보여 준다. 서버는 요청마다 다시 검사한다 (ADR-49). 키 목록은 초안",
-                      "properties": {
-                        "self": {
-                          "$ref": "#/components/schemas/Link"
-                        },
-                        "decision": {
-                          "$ref": "#/components/schemas/Link",
-                          "description": "API-097"
-                        }
-                      }
-                    }
-                  },
-                  "required": [
-                    "report",
-                    "documents",
-                    "priorVersions"
-                  ]
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          }
-        },
-        "parameters": [
-          {
-            "name": "reportId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          }
-        ]
-      }
-    },
-    "/api/v1/broker/performance-reports/{reportId}/decision": {
-      "patch": {
-        "operationId": "patchBrokerPerformanceReportsByReportIdDecision",
-        "summary": "API-097 실적 확정·반려",
-        "tags": [
-          "STEP 16"
-        ],
-        "x-api-id": "API-097",
-        "x-priority": "상",
-        "x-requirements": "SEC027; CEO033",
-        "description": "검증·처리: 제출 버전 자체를 확정 또는 반려; 다른 금액은 새 버전 제출; 확정 실적은 회차에서 참조; 단일 공모·최초 발행 이 후 업무; 공모 회차와 무관; 사업당 분배 1회; 실적 보완·재제출은 같은 roundId의 보고서 버전으로 관리하며 새 분배를 생성하지 않음\n인증·접근: broker.users → broker.staff → broker.institutions; 직원·기관 범위 검증\n참조 테이블: corp.performance_reports; common.status_history (상태 변경 시)",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "reportId": {
-                      "type": "integer",
-                      "format": "int64"
-                    },
-                    "status": {
-                      "type": "string"
-                    },
-                    "confirmedProfit": {
-                      "type": "string",
-                      "pattern": "^-?\\d+$",
-                      "description": "금액·수량. 정수 문자열 (ADR-26, ADR-64)"
-                    },
-                    "resubmittable": {
-                      "type": "boolean"
-                    }
-                  },
-                  "required": [
-                    "reportId",
-                    "status",
-                    "resubmittable"
-                  ]
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "decision": {
-                    "type": "string"
-                  },
-                  "reason": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "decision"
-                ]
-              }
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "reportId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          }
-        ]
-      }
-    },
     "/api/v1/broker/securities/{securityId}/distribution-rounds/{roundId}/entitlements": {
       "post": {
         "operationId": "postBrokerSecuritiesBySecurityIdDistributionRoundsByRoundIdEntitlements",
@@ -18112,6 +18134,122 @@
       }
     },
     "schemas": {
+      "IssuerPerformanceReportEvent": {
+        "type": "object",
+        "required": [
+          "eventId",
+          "eventType",
+          "aggregateId",
+          "occurredAt",
+          "payload"
+        ],
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "eventType": {
+            "const": "PERFORMANCE_REPORT_SUBMITTED"
+          },
+          "aggregateId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "payload": {
+            "type": "object",
+            "properties": {
+              "reportId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "projectId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "companyId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "securityId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "periodStart": {
+                "type": "string",
+                "format": "date"
+              },
+              "periodEnd": {
+                "type": "string",
+                "format": "date"
+              },
+              "summary": {
+                "type": "string",
+                "maxLength": 2000
+              },
+              "submittedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "documents": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 100,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "documentId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "documentType": {
+                      "type": "string",
+                      "enum": [
+                        "BUSINESS_PLAN",
+                        "COST_ESTIMATE",
+                        "CONTRACT",
+                        "OTHER"
+                      ]
+                    },
+                    "version": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "objectRef": {
+                      "type": "string"
+                    },
+                    "checksum": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    }
+                  },
+                  "required": [
+                    "documentId",
+                    "documentType",
+                    "version",
+                    "objectRef",
+                    "checksum"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "reportId",
+              "projectId",
+              "companyId",
+              "securityId",
+              "periodStart",
+              "periodEnd",
+              "summary",
+              "submittedAt",
+              "documents"
+            ]
+          }
+        }
+      },
       "IssuerIssuanceApplicationEvent": {
         "type": "object",
         "required": [

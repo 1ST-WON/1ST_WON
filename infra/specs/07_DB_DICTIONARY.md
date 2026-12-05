@@ -1407,3 +1407,7 @@ CORRECTION_APPROVED에는 원 기재와 승인량, CORRECTION_APPLIED에는 승�
 | `document_ref` | TEXT | NOT NULL, UNIQUE, 객체 키 |
 
 기존 `offering_filings.document_ref`는 신고서 다운로드 호환용이다. 신규 공모의 `disclosure_ref`는 DISCLOSURE 첨부를 가리킨다. [변경 DDL](../flyway/sql/V20261205150913__add_broker_filing_attachments.sql)
+
+## 이슈 #161 실적보고 심사 메타데이터
+
+`broker.performance_reports`에 company_id(UUID), security_id(UUID, 종목 FK), decided_by(bigint, Broker 사용자 FK), decided_at(timestamptz)을 추가했다. `broker.report_document_refs.document_type`에는 Issuer 증빙 유형을 저장한다. 신규 컬럼은 기존 행과 호환되도록 NULL을 허용한다.

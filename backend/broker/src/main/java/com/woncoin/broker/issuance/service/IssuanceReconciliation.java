@@ -5,11 +5,15 @@ import static com.woncoin.broker.blockchain.service.IssuanceChain.field;
 import com.woncoin.broker.blockchain.repository.SettlementSnapshotRepository;
 import com.woncoin.broker.blockchain.service.IssuanceChain;
 import com.woncoin.broker.blockchain.service.SettlementReconciliation.*;
+import com.woncoin.broker.global.outbox.CompanyDecisionRelayConfig;
 import com.woncoin.broker.issuance.repository.IssuanceRepository;
 import com.woncoin.broker.issuance.repository.IssuanceRepository.Attempt;
 import com.woncoin.broker.issuance.repository.IssuanceRepository.Line;
 import com.woncoin.common.exception.BusinessException;
+import com.woncoin.common.integration.OutboxWriter;
 import java.math.BigInteger;
+import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,6 +43,9 @@ public class IssuanceReconciliation {
   private final SettlementSnapshotRepository snapshots;
   private final TransactionTemplate transaction;
   private final JdbcClient jdbc;
+  private final OutboxWriter outbox;
+
+  private record SecurityIssued(UUID projectId, UUID securityId, Instant issuedAt) {}
 
   @Scheduled(fixedDelayString = "${blockchain.dispatch.poll-delay}")
   @SchedulerLock(name = "broker-issuance-reconciliation")
@@ -249,10 +256,13 @@ public class IssuanceReconciliation {
                     line.account(), line.quantity(), actual.get(line.account()), BigInteger.ZERO))
             .toList(),
         Outcome.MATCHED);
-    jdbc.sql(
-            "UPDATE broker.initial_issuances SET status='COMPLETED',phase='RECONCILE',ledger_status='APPLIED',issued_at=now(),reconciled_at=now() WHERE id=?")
-        .param(id)
-        .update();
+    var issuedAt =
+        jdbc.sql(
+                "UPDATE broker.initial_issuances SET status='COMPLETED',phase='RECONCILE',ledger_status='APPLIED',issued_at=now(),reconciled_at=now() WHERE id=? RETURNING issued_at")
+            .param(id)
+            .query(OffsetDateTime.class)
+            .single()
+            .toInstant();
     jdbc.sql(
             "UPDATE broker.chain_operations SET status='COMPLETED',phase='RECONCILE',completed_at=now(),updated_at=now() WHERE id=?")
         .param(attempt.operation())
@@ -260,5 +270,21 @@ public class IssuanceReconciliation {
     jdbc.sql("UPDATE broker.securities SET lifecycle_status='ISSUED',version=version+1 WHERE id=?")
         .param(security)
         .update();
+    UUID project =
+        jdbc.sql(
+                """
+                SELECT r.external_project_id FROM broker.securities s
+                JOIN broker.offerings o ON o.id=s.offering_id
+                JOIN broker.issuance_applications a ON a.id=o.application_id
+                JOIN broker.project_reviews r ON r.id=a.review_id
+                WHERE s.id=?
+                """)
+            .param(security)
+            .query(UUID.class)
+            .single();
+    outbox.append(
+        CompanyDecisionRelayConfig.PROJECT_SECURITY_ISSUED,
+        project.toString(),
+        new SecurityIssued(project, security, issuedAt));
   }
 }
