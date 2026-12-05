@@ -22,6 +22,12 @@ public class BrokerSecurityPolicyConfig {
         List.of(paths.matcher(HttpMethod.POST, "/api/v1/broker/auth/login")),
         "/api/v1/broker/**",
         List.of(
+            paths.matcher(HttpMethod.GET, "/api/v1/companies"),
+            paths.matcher(HttpMethod.GET, "/api/v1/project-reviews"),
+            paths.matcher(HttpMethod.GET, "/api/v1/project-reviews/{id}"),
+            paths.matcher(HttpMethod.POST, "/api/v1/project-reviews/{id}/supplement-requests"),
+            paths.matcher(HttpMethod.POST, "/api/v1/project-reviews/{id}/decisions"),
+            paths.matcher(HttpMethod.POST, "/api/v1/companies/{id}/registration-decisions"),
             paths.matcher(HttpMethod.POST, "/api/v1/offerings"),
             paths.matcher(HttpMethod.POST, "/api/v1/offerings/{id}/publications"),
             paths.matcher(HttpMethod.GET, "/api/v1/offerings/{id}/subscriptions"),

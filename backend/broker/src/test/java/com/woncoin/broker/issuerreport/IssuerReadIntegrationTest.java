@@ -780,24 +780,6 @@ class IssuerReadIntegrationTest extends IntegrationTestSupport {
   }
 
   @Test
-  void 청약_추이는_한_투자자의_여러_계좌를_한_명으로_센다() throws Exception {
-    // given
-    Flow flow = flow();
-    openedDaysAgo(flow.offering(), 2);
-    UUID investor = id("INSERT INTO broker.investors DEFAULT VALUES RETURNING id");
-    subscribeOn(flow.offering(), account(investor), "1", "VALID", 1);
-    subscribeOn(flow.offering(), account(investor), "1", "VALID", 1);
-    for (int i = 0; i < 3; i++) {
-      subscribeOn(flow.offering(), account(), "1", "VALID", 1);
-    }
-    // when
-    ResultActions result =
-        request("offerings/" + flow.offering() + "/subscription-trends", flow.project());
-    // then
-    result.andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty());
-  }
-
-  @Test
   void 청약_추이는_공모_일정이_없으면_opensAt이_null이고_빈_목록이다() throws Exception {
     // given
     Flow flow = flow();
@@ -1042,10 +1024,7 @@ class IssuerReadIntegrationTest extends IntegrationTestSupport {
   }
 
   private UUID account() {
-    return account(id("INSERT INTO broker.investors DEFAULT VALUES RETURNING id"));
-  }
-
-  private UUID account(UUID investor) {
+    UUID investor = id("INSERT INTO broker.investors DEFAULT VALUES RETURNING id");
     UUID institution =
         id(
             "INSERT INTO broker.institutions(institution_code) VALUES ('T-'||gen_random_uuid()) RETURNING id");

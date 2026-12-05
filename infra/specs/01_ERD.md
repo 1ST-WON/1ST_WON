@@ -74,6 +74,8 @@ nonce 조회나 초안 생성 실패는 거래 시도 행 없이 `broker.chain_o
 | `broker.idempotency_records` | 독립 테이블 또는 외부 논리 참조 |
 | `broker.integration_inboxes` | 독립 테이블 또는 외부 논리 참조 |
 | `broker.integration_outboxes` | 독립 테이블 또는 외부 논리 참조 |
+| `broker.company_registration_decisions` | 결정 직원 `decided_by` → `broker.users.id`; 기업 ID는 Issuer에 대한 논리 참조 |
+| `broker.company_registration_requests` | `company_id`는 Issuer 기업 ID의 논리 참조. Broker가 받은 최신 등록 요청 시각을 보관 |
 | `issuer.idempotency_records` | 독립 테이블 또는 외부 논리 참조 |
 | `issuer.integration_inboxes` | 독립 테이블 또는 외부 논리 참조 |
 | `issuer.integration_outboxes` | 독립 테이블 또는 외부 논리 참조 |
@@ -102,13 +104,15 @@ nonce 조회나 초안 생성 실패는 거래 시도 행 없이 `broker.chain_o
 | `broker.issuance_applications` | `(review_id) → broker.project_reviews(id)` |
 | `broker.offering_filings` | `(offering_id) → broker.offerings(id)` |
 | `broker.offerings` | `(application_id) → broker.issuance_applications(id)` |
-| `broker.project_reviews` | 독립 테이블 또는 외부 논리 참조 |
-| `broker.review_actions` | `(review_id) → broker.project_reviews(id)`<br>`(staff_id) → broker.users(id)` |
+| `broker.project_reviews` | `id`는 Issuer 심사 ID, `external_project_id`와 `company_id`는 Issuer 사업·기업 ID에 대한 논리 참조 |
+| `broker.review_actions` | `(review_id) → broker.project_reviews(id)`<br>`(staff_id) → broker.users(id)`. 보완 요청의 증빙 종류를 기록하며 심사 행의 상태 변경 순번과 함께 사용한다. |
 | `broker.review_document_refs` | `(review_id) → broker.project_reviews(id)` |
 | `broker.securities` | `(offering_id) → broker.offerings(id)` |
 | `broker.valuations` | `(review_id) → broker.project_reviews(id)` |
 
 ### create_broker_investors_and_accounts
+
+투자자와 모의 증권계좌는 `1 → 0..1` 관계다. 폐쇄 계좌도 포함하며 [투자자 ID 유일성 제약](../flyway/sql/V20261204080840__enforce_single_securities_account_per_investor.sql)을 적용한다.
 
 | 자식 테이블 | FK → 부모 |
 |---|---|
@@ -222,4 +226,4 @@ nonce 조회나 초안 생성 실패는 거래 시도 행 없이 `broker.chain_o
 
 ## Issuer 발행 신청·연결·지급 요청 (#171, ADR-93)
 
-`issuer.projects`에 발행 신청 ID `issuance_application_id`(NULL 허용, UNIQUE)와 Broker 연결 통보로 받는 `offering_id`·`security_id`(NULL 허용)를 추가했다. 세 값 모두 Broker 행을 가리키는 논리 참조라 FK가 없다. 분배 지급 요청 기록 `issuer.payout_requests`(PK `payout_request_id`, `(project_id) → issuer.projects(id)`, UNIQUE `(round_id, expected_version)`)를 새로 만들었다. [변경 DDL](../flyway/sql/V20261204075850__add_issuer_project_issuance_links.sql)
+`issuer.projects`에 발행 신청 ID `issuance_application_id`(NULL 허용, UNIQUE)와 Broker 연결 통보로 받는 `offering_id`·`security_id`(NULL 허용)를 추가했다. 세 값 모두 Broker 행을 가리키는 논리 참조라 FK가 없다. 분배 지급 요청 기록 `issuer.payout_requests`(PK `payout_request_id`, `(project_id) → issuer.projects(id)`, UNIQUE `(round_id, expected_version)`)를 새로 만들었다. [변경 DDL](../flyway/sql/V20261205140321__add_issuer_project_issuance_links.sql)

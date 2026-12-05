@@ -22,7 +22,7 @@
 | P-04 | 계좌 개설과 함께 확정액·예약액 0원의 잔고 행을 생성한다. 시연 예수금은 별도 입력한다. |
 | P-05 | 신규 주문·청약을 막고 미체결 잔량은 취소 확인 후 해제한다. 기체결 예약, 보유 권리, 분배·정산은 유지한다. |
 | P-06 | 현재 필수값을 갖춰 CEO-002 호출 시 DRAFT를 생성한다. 기존 DDL을 유지한다. |
-| P-07 | Broker가 요청 이벤트를 정상 수신할 때 RECEIVED 심사 행을 한 번 생성한다. 담당자 착수 시 UNDER_REVIEW로 전환한다. |
+| P-07 | Broker는 요청 이벤트를 받을 때 Issuer가 만든 reviewId로 RECEIVED 심사와 증빙을 한 번 저장한다. 목록·상세는 상태를 변경하지 않는다. #158의 심사 흐름은 별도 착수 없이 진행한다. |
 | P-08 | 필수 조건이 갖춰진 SEC-011에서 공모 행을 만들고 신고·게시 전 상태를 DRAFT로 둔다. |
 | P-09 | CEO-011은 동의 편지(`CONTRACT_ACCEPTED`)만 저장하고 202를 준다. Broker가 그 편지를 반영할 때 해당 버전이 PROPOSED이고 version이 같으면 accepted_by, accepted_at, ACCEPTED를 함께 기록한다. |
 | P-10 | 변경 시 새 버전을 추가하고 서비스에서 동의 완료본의 조건 수정을 차단한다. |
@@ -185,6 +185,10 @@
 
 ## `broker.integration_outboxes`
 
+[기업 등록 결정 전달 변경 DDL](../flyway/sql/V20261204071043__add_broker_company_registration_decisions.sql)
+
+기업 등록 결정 전달에서 `attempt_count`, `next_attempt_at`, `last_error_code`, `delivery_order`를 사용한다. 상태는 PENDING·DELIVERED·FAILED다.
+
 [DDL](../flyway/sql/V20261201133242__create_service_integration_tables.sql)
 
 | 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
@@ -196,6 +200,18 @@
 | `status` | text | 아니오 | `'PENDING'::text` |  |
 | `created_at` | timestamp with time zone | 아니오 | `now()` |  |
 | `delivered_at` | timestamp with time zone | 예 | — |  |
+
+## `broker.company_registration_decisions`
+
+[생성 DDL](../flyway/sql/V20261204071043__add_broker_company_registration_decisions.sql)
+
+기업 등록 요청별 승인·반려 접수 기록이다. 기본 키는 `(company_id, requested_at)`이며 `decision`, `reason`, `decided_at`, `decided_by`를 기록한다. `decided_by`는 Broker 직원 FK다. Issuer의 기업 상태 원본과는 내부 연동으로 연결한다.
+
+## `broker.company_registration_requests`
+
+[생성 DDL](../flyway/sql/V20261204073749__add_broker_company_registration_inbox.sql)
+
+`company_id`(uuid, PK)와 `requested_at`(timestamptz)을 보관한다. Issuer의 `COMPANY_REGISTRATION_REQUESTED`를 처리할 때 같은 기업의 이전 요청보다 시각이 새로울 경우에만 갱신한다. `broker.integration_inboxes` 기록과 같은 트랜잭션에서 저장한다.
 
 ## `issuer.idempotency_records`
 
@@ -350,7 +366,7 @@ Issuer 전달기(`issuer-outbox-relay`)를 서버 한 곳에서만 실행하는 
 
 ## `issuer.payout_requests`
 
-[DDL](../flyway/sql/V20261204075850__add_issuer_project_issuance_links.sql)
+[DDL](../flyway/sql/V20261205140321__add_issuer_project_issuance_links.sql)
 
 분배 지급 요청(CEO-024) 기록이다. 같은 회차·같은 버전의 요청을 한 번만 보내려고 `(round_id, expected_version)`에 UNIQUE를 둔다(다른 멱등 키·다른 멤버도 막는다). `payout_request_id`는 Issuer가 만들어 Broker `payout_requests.id`로 그대로 쓰는 값, `round_id`는 Broker `distribution_rounds.id` 논리 참조다(FK 없음). 저장은 멱등 기록·편지와 한 트랜잭션이다.
 
@@ -379,7 +395,7 @@ Issuer 전달기(`issuer-outbox-relay`)를 서버 한 곳에서만 실행하는 
 
 ## `issuer.projects`
 
-[생성 DDL](../flyway/sql/V20261201133243__create_issuer_companies_and_projects.sql) · [변경 DDL](../flyway/sql/V20261203103310__add_issuer_review_and_created_at_columns.sql) · [변경 DDL](../flyway/sql/V20261204011850__add_issuer_outbox_retry_shedlock_and_current_review.sql) · [변경 DDL](../flyway/sql/V20261204075850__add_issuer_project_issuance_links.sql)
+[생성 DDL](../flyway/sql/V20261201133243__create_issuer_companies_and_projects.sql) · [변경 DDL](../flyway/sql/V20261203103310__add_issuer_review_and_created_at_columns.sql) · [변경 DDL](../flyway/sql/V20261204011850__add_issuer_outbox_retry_shedlock_and_current_review.sql) · [변경 DDL](../flyway/sql/V20261205140321__add_issuer_project_issuance_links.sql)
 
 `created_at`은 사업 등록 시각이다. ADR-92 마이그레이션 전에 있던 사업은 마이그레이션 실행 시각(모든 기존 행이 같은 값)으로 채웠으므로, 이 값으로 정렬할 때는 `id`를 함께 쓴다. `current_review_id`는 지금 진행 중인 심사의 ID로, 심사 요청(CEO-006) 때 Issuer가 만들어 Broker 편지에 싣는다. Broker 심사 결과 편지는 이 값과 같을 때만 반영한다. 심사를 요청한 적이 없으면 NULL이다. `current_review_sequence`는 지금 심사에서 마지막으로 반영한 Broker 결과 순번(`sequence`)이고, 새 심사 ID가 생기면 0이다. 이보다 크지 않은 순번의 결과는 반영하지 않는다(0 이상 CHECK). `issuance_application_id`는 발행 신청(CEO-009) 때 Issuer가 만든 신청 ID로 Broker `issuance_applications.id`와 같은 값을 쓰는 논리 참조다(UNIQUE, 사업마다 한 번). `offering_id`·`security_id`는 Broker 연결 통보(`PROJECT_OFFERING_LINKED`·`PROJECT_SECURITY_ISSUED`)로 처음 받은 값을 저장하는 Broker `offerings.id`·`securities.id` 논리 참조이며, 순서와 무관하게 각각 독립 저장하고 다른 값으로 덮어쓰지 않는다.
 
@@ -484,17 +500,20 @@ Issuer 전달기(`issuer-outbox-relay`)를 서버 한 곳에서만 실행하는 
 
 ## `broker.project_reviews`
 
-[DDL](../flyway/sql/V20261201133245__create_broker_reviews_and_offerings.sql)
+[DDL](../flyway/sql/V20261201133245__create_broker_reviews_and_offerings.sql) · [접수 정보 DDL](../flyway/sql/V20261205032029__add_broker_project_review_intake_metadata.sql)
 
 | 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
 |---|---|---|---|---|
 | `id` | uuid | 아니오 | `gen_random_uuid()` | PK |
 | `external_project_id` | uuid | 아니오 | — |  |
+| `company_id` | uuid | 예(기존 행) | — | Issuer 기업 ID |
+| `received_at` | timestamp with time zone | 예(기존 행) | — | 접수 이벤트 시각 |
+| `status_sequence` | bigint | 아니오 | `0` | Issuer로 보내는 상태 변경 순번. 같은 심사 재접수 시 유지 |
 | `status` | text | 아니오 | `'RECEIVED'::text` |  |
 
 ## `broker.review_actions`
 
-[DDL](../flyway/sql/V20261201133245__create_broker_reviews_and_offerings.sql)
+[DDL](../flyway/sql/V20261201133245__create_broker_reviews_and_offerings.sql) · [보완 요청 DDL](../flyway/sql/V20261205034409__add_broker_project_review_supplements.sql)
 
 | 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
 |---|---|---|---|---|
@@ -503,16 +522,18 @@ Issuer 전달기(`issuer-outbox-relay`)를 서버 한 곳에서만 실행하는 
 | `staff_id` | bigint | 아니오 | — | FK |
 | `action_type` | text | 아니오 | — |  |
 | `reason` | text | 예 | — |  |
+| `missing_document_types` | jsonb | 예 | — | 보완에 필요한 증빙 종류 배열 |
 | `occurred_at` | timestamp with time zone | 아니오 | `now()` |  |
 
 ## `broker.review_document_refs`
 
-[DDL](../flyway/sql/V20261201133245__create_broker_reviews_and_offerings.sql)
+[DDL](../flyway/sql/V20261201133245__create_broker_reviews_and_offerings.sql) · [접수 정보 DDL](../flyway/sql/V20261205032029__add_broker_project_review_intake_metadata.sql)
 
 | 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
 |---|---|---|---|---|
 | `review_id` | uuid | 아니오 | — | PK, FK |
 | `external_document_id` | uuid | 아니오 | — | PK |
+| `document_type` | text | 예(기존 행) | — | 증빙 종류 |
 | `version` | integer | 아니오 | `0` |  |
 | `object_ref` | text | 아니오 | — |  |
 | `checksum` | text | 아니오 | — |  |
@@ -585,12 +606,14 @@ Issuer 전달기(`issuer-outbox-relay`)를 서버 한 곳에서만 실행하는 
 
 ## `broker.securities_accounts`
 
-[DDL](../flyway/sql/V20261201133247__create_broker_investors_and_accounts.sql)
+[DDL](../flyway/sql/V20261201133247__create_broker_investors_and_accounts.sql) · [투자자 ID 유일성 제약](../flyway/sql/V20261204080840__enforce_single_securities_account_per_investor.sql)
+
+`uk_securities_accounts_investor_id`는 폐쇄 계좌를 포함해 투자자당 계좌를 최대 1개로 제한한다.
 
 | 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
 |---|---|---|---|---|
 | `id` | uuid | 아니오 | `gen_random_uuid()` | PK |
-| `investor_id` | uuid | 아니오 | — | FK |
+| `investor_id` | uuid | 아니오 | — | FK, UK |
 | `institution_id` | uuid | 아니오 | — | FK |
 | `status` | text | 아니오 | `'PENDING'::text` |  |
 | `subscription_enabled` | boolean | 아니오 | `false` |  |

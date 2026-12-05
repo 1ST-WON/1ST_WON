@@ -1,0 +1,81 @@
+package com.woncoin.broker.projectreview.dto;
+
+import com.woncoin.common.validation.NoNullCharacter;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+public final class ProjectReviews {
+  private ProjectReviews() {}
+
+  public enum Status {
+    RECEIVED,
+    UNDER_REVIEW,
+    SUPPLEMENT_REQUIRED,
+    APPROVED,
+    REJECTED
+  }
+
+  public enum DocumentType {
+    BUSINESS_PLAN,
+    COST_ESTIMATE,
+    CONTRACT,
+    OTHER
+  }
+
+  public record Submitted(
+      @NotNull UUID reviewId,
+      @NotNull UUID projectId,
+      @NotNull UUID companyId,
+      @NotEmpty List<@NotNull @Valid Document> documents) {}
+
+  public record Document(
+      @NotNull UUID documentId,
+      @NotNull DocumentType documentType,
+      @NotNull @Min(0) Integer version,
+      @NotNull
+          @Pattern(
+              regexp =
+                  "project-documents/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\\.(?:pdf|jpg|png)")
+          String objectRef,
+      @NotNull @Pattern(regexp = "[0-9a-f]{64}") String checksum) {}
+
+  public record Review(UUID reviewId, UUID projectId, List<Document> documentRefs, Status status) {}
+
+  public record Page(List<Review> items, int page, int size, long totalCount) {}
+
+  public record SupplementRequest(
+      @NotEmpty @Size(max = 4) List<@NotNull DocumentType> missingDocumentTypes,
+      @NotBlank @Size(max = 2000) @NoNullCharacter String reason) {}
+
+  public record ReviewUpdate(UUID reviewId, Status status, Instant decidedAt) {}
+
+  public enum Decision {
+    APPROVED,
+    REJECTED
+  }
+
+  public record DecisionRequest(
+      @NotNull Decision decision, @Size(max = 2000) @NoNullCharacter String reason) {
+    @AssertTrue
+    public boolean isReasonGivenWhenRejected() {
+      return decision != Decision.REJECTED || (reason != null && !reason.isBlank());
+    }
+  }
+
+  public record StatusChanged(
+      UUID reviewId,
+      UUID projectId,
+      long sequence,
+      Status status,
+      String reason,
+      Instant changedAt) {}
+}

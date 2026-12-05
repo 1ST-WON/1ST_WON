@@ -53,7 +53,7 @@ class InvestorSetupIntegrationTest extends IntegrationTestSupport {
     staff = addStaff("verification-staff");
     investor =
         jdbc.queryForObject("INSERT INTO broker.investors DEFAULT VALUES RETURNING id", UUID.class);
-    account = addAccount();
+    account = addAccount(investor);
     settings.put("BROKER_WALLET_BINDING_OPERATOR_IDS", Long.toString(operator));
     settings.put("BLOCKCHAIN_CHAIN_ID", "11155111");
     environment.getPropertySources().addFirst(new MapPropertySource(PROPERTIES, settings));
@@ -144,7 +144,9 @@ class InvestorSetupIntegrationTest extends IntegrationTestSupport {
     String testPassword = "integration-test-password";
     Path keystore =
         dir.resolve(WalletUtils.generateWalletFile(testPassword, key, dir.toFile(), false));
-    UUID otherAccount = addAccount();
+    UUID otherInvestor =
+        jdbc.queryForObject("INSERT INTO broker.investors DEFAULT VALUES RETURNING id", UUID.class);
+    UUID otherAccount = addAccount(otherInvestor);
     configureWallet(account, keystore, testPassword);
     configureWallet(otherAccount, keystore, testPassword);
     // when
@@ -232,7 +234,7 @@ class InvestorSetupIntegrationTest extends IntegrationTestSupport {
         loginId);
   }
 
-  private UUID addAccount() {
+  private UUID addAccount(UUID accountOwner) {
     return jdbc.queryForObject(
         """
         WITH institution AS (
@@ -242,7 +244,7 @@ class InvestorSetupIntegrationTest extends IntegrationTestSupport {
           SELECT ?, id, 'ACTIVE' FROM institution RETURNING id
         """,
         UUID.class,
-        investor);
+        accountOwner);
   }
 
   private void configureWallet(UUID accountId, Path keystore, String password) {
