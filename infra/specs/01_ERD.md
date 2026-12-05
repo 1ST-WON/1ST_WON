@@ -229,3 +229,7 @@ Broker의 Refresh Token 기록은 위 `broker.sessions`와 직원 관계를 재�
 ## Issuer 발행 신청·연결·지급 요청 (#171, ADR-93)
 
 `issuer.projects`에 발행 신청 ID `issuance_application_id`(NULL 허용, UNIQUE)와 Broker 연결 통보로 받는 `offering_id`·`security_id`(NULL 허용)를 추가했다. 세 값 모두 Broker 행을 가리키는 논리 참조라 FK가 없다. 분배 지급 요청 기록 `issuer.payout_requests`(PK `payout_request_id`, `(project_id) → issuer.projects(id)`, UNIQUE `(round_id, expected_version)`)를 새로 만들었다. [변경 DDL](../flyway/sql/V20261205140321__add_issuer_project_issuance_links.sql)
+
+## Broker 발행 신청 생성 시각 (#180)
+
+`broker.issuance_applications`에 생성 시각 `created_at`(TIMESTAMPTZ NOT NULL, 기본 now())을 추가했다. 사업의 현재 계약은 가장 최근 발행 신청(created_at 내림차순, 같으면 id)에서 고른다. 기존 행은 마이그레이션 실행 시각으로 모두 같아 id 순이다. 컬럼 추가만 했으며 FK·제약 변경은 없다. [변경 DDL](../flyway/sql/V20261205075445__add_broker_issuance_application_created_at.sql)

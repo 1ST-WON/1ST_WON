@@ -48,9 +48,9 @@ public class IssuanceApplicationService {
   }
 
   @Transactional(propagation = Propagation.MANDATORY)
-  public boolean applyDecision(UUID projectId, UUID applicationId, boolean rejected) {
+  public boolean applyDecision(UUID projectId, UUID applicationId, boolean closed) {
     Optional<Project> found = projectRepository.findByIdForUpdate(projectId);
-    if (found.isEmpty() || !found.get().decideIssuance(applicationId, rejected)) {
+    if (found.isEmpty() || !found.get().decideIssuance(applicationId, closed)) {
       return false;
     }
     projectRepository.flush();

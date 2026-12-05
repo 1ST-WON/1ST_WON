@@ -10,6 +10,7 @@ public final class IssuerEventTypes {
   public static final String PROJECT_REVIEW_SUPPLEMENTED = "PROJECT_REVIEW_SUPPLEMENTED";
   public static final String ISSUANCE_APPLICATION_SUBMITTED = "ISSUANCE_APPLICATION_SUBMITTED";
   public static final String CONTRACT_ACCEPTED = "CONTRACT_ACCEPTED";
+  public static final String CONTRACT_REJECTED = "CONTRACT_REJECTED";
   public static final String PERFORMANCE_REPORT_SUBMITTED = "PERFORMANCE_REPORT_SUBMITTED";
   public static final String PAYOUT_REQUESTED = "PAYOUT_REQUESTED";
 
@@ -26,6 +27,7 @@ public final class IssuerEventTypes {
           PROJECT_REVIEW_SUPPLEMENTED,
           ISSUANCE_APPLICATION_SUBMITTED,
           CONTRACT_ACCEPTED,
+          CONTRACT_REJECTED,
           PERFORMANCE_REPORT_SUBMITTED,
           PAYOUT_REQUESTED);
 

@@ -7,7 +7,7 @@ import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.UUID;
 
-// reason은 받기만 하고 저장하지 않는다. 반려 사유는 Broker 원본에 있다.
+// reason은 받기만 하고 저장하지 않는다. 반려·취소 사유는 Broker 원본에 있다.
 public record IssuanceApplicationDecided(
     @NotNull UUID applicationId,
     @NotNull UUID projectId,
@@ -17,11 +17,14 @@ public record IssuanceApplicationDecided(
 
   public enum Decision {
     APPROVED,
-    REJECTED
+    REJECTED,
+    CANCELLED
   }
 
   @AssertTrue
-  public boolean isReasonGivenWhenRejected() {
-    return decision != Decision.REJECTED || (reason != null && !reason.isBlank());
+  public boolean isReasonGivenUnlessApproved() {
+    return decision == null
+        || decision == Decision.APPROVED
+        || (reason != null && !reason.isBlank());
   }
 }

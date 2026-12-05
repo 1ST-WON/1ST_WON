@@ -454,6 +454,8 @@ Issuer 전달기(`issuer-outbox-relay`)를 서버 한 곳에서만 실행하는 
 | `status` | text | 아니오 | `'PROPOSED'::text` |  |
 | `accepted_by` | bigint | 예 | — |  |
 
+`status` CHECK는 PROPOSED·ACCEPTED·SUPERSEDED다. 계약 거절(CEO-040, #180)의 REJECTED가 없어 Broker가 `CONTRACT_REJECTED`를 반영하려면 CHECK에 REJECTED를 더하는 Broker 마이그레이션이 필요하다(아직, 02 "Broker 담당자용 계약").
+
 ## `broker.issuance_applications`
 
 [DDL](../flyway/sql/V20261201133245__create_broker_reviews_and_offerings.sql)
@@ -465,6 +467,11 @@ Issuer 전달기(`issuer-outbox-relay`)를 서버 한 곳에서만 실행하는 
 | `desired_quantity` | numeric(78,0) | 아니오 | — |  |
 | `desired_unit_price` | numeric(19,0) | 아니오 | — |  |
 | `status` | text | 아니오 | `'SUBMITTED'::text` |  |
+| `created_at` | timestamp with time zone | 아니오 | `now()` |  |
+
+`created_at`은 신청 행을 만든 시각이다([DDL](../flyway/sql/V20261205075445__add_broker_issuance_application_created_at.sql)). 사업의 현재 계약을 고를 때 가장 최근 신청(created_at 내림차순, 같으면 id)을 쓴다. 마이그레이션 전 행은 마이그레이션 실행 시각으로 모두 같아 id 순이다.
+
+`status` CHECK는 SUBMITTED·UNDER_REVIEW·APPROVED·REJECTED다. 계약 거절에 따른 취소(#180)의 CANCELLED가 없어 CHECK에 CANCELLED를 더하는 Broker 마이그레이션이 필요하다(아직, 02 "Broker 담당자용 계약").
 
 ## `broker.offering_filings`
 

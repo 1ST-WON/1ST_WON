@@ -100,7 +100,7 @@ public class BrokerEventService {
             issuanceApplicationService.applyDecision(
                 decided.projectId(),
                 decided.applicationId(),
-                decided.decision() == IssuanceApplicationDecided.Decision.REJECTED);
+                decided.decision() != IssuanceApplicationDecided.Decision.APPROVED);
       }
       default -> throw new BusinessException(CommonErrorCode.INVALID_INPUT);
     };

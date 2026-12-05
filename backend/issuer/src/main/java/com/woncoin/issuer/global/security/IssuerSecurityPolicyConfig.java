@@ -72,6 +72,8 @@ public class IssuerSecurityPolicyConfig {
             PathPatternRequestMatcher.withDefaults()
                 .matcher(HttpMethod.POST, "/api/v1/contracts/{id}/acceptances"),
             PathPatternRequestMatcher.withDefaults()
+                .matcher(HttpMethod.POST, "/api/v1/contracts/{id}/rejections"),
+            PathPatternRequestMatcher.withDefaults()
                 .matcher(HttpMethod.GET, "/api/v1/offerings/*/subscription-trends"),
             PathPatternRequestMatcher.withDefaults()
                 .matcher(HttpMethod.POST, "/api/v1/projects/{id}/performance-reports"),

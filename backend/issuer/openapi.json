@@ -5322,7 +5322,7 @@
         ],
         "x-api-id": "INTERNAL-BROKER-EVENTS",
         "x-priority": "P2",
-        "description": "Broker 전달기만 부른다(ADR-93). 사용자 JWT로는 부를 수 없다\n검증·처리: 봉투·payload 형식과 eventType 확인 → issuer.integration_inboxes에 (broker, eventId) INSERT ON CONFLICT DO NOTHING(0행이면 DUPLICATE) → 반영. 한 트랜잭션이다\n반영: COMPANY_REGISTRATION_DECIDED는 기업이 PENDING이고 requestedAt이 status_changed_at과 같을 때만, PROJECT_REVIEW_STATUS_CHANGED는 reviewId가 current_review_id이고 sequence가 current_review_sequence보다 크며 상태 전이가 허용될 때만, ISSUANCE_APPLICATION_DECIDED는 applicationId가 issuance_application_id와 같을 때만 바꾼다. 아니면 IGNORED\n참조 테이블: issuer.integration_inboxes; issuer.companies; issuer.projects\n받는 종류: COMPANY_REGISTRATION_DECIDED, PROJECT_REVIEW_STATUS_CHANGED, PROJECT_OFFERING_LINKED{projectId, offeringId, linkedAt}, PROJECT_SECURITY_ISSUED{projectId, securityId, issuedAt}. 연결 통보는 사업 행을 잠그고 비어 있으면 저장(APPLIED), 같은 값이면 APPLIED, 다른 값이 있으면 IGNORED(inbox 기록), 없는 사업이면 IGNORED. 두 통보는 순서와 무관하게 각 값을 독립 저장한다. ISSUANCE_APPLICATION_DECIDED{applicationId, projectId, decision(APPROVED·REJECTED), reason(REJECTED면 필수), decidedAt}는 사업 행을 잠그고 지금 신청 ID일 때만 반영한다. REJECTED면 issuance_application_id를 NULL로 바꿔 CEO-009 재신청(새 applicationId)을 열고, APPROVED면 바꿀 값 없이 APPLIED다. 다른 신청 ID·없는 사업은 IGNORED",
+        "description": "Broker 전달기만 부른다(ADR-93). 사용자 JWT로는 부를 수 없다\n검증·처리: 봉투·payload 형식과 eventType 확인 → issuer.integration_inboxes에 (broker, eventId) INSERT ON CONFLICT DO NOTHING(0행이면 DUPLICATE) → 반영. 한 트랜잭션이다\n반영: COMPANY_REGISTRATION_DECIDED는 기업이 PENDING이고 requestedAt이 status_changed_at과 같을 때만, PROJECT_REVIEW_STATUS_CHANGED는 reviewId가 current_review_id이고 sequence가 current_review_sequence보다 크며 상태 전이가 허용될 때만, ISSUANCE_APPLICATION_DECIDED는 applicationId가 issuance_application_id와 같을 때만 바꾼다. 아니면 IGNORED\n참조 테이블: issuer.integration_inboxes; issuer.companies; issuer.projects\n받는 종류: COMPANY_REGISTRATION_DECIDED, PROJECT_REVIEW_STATUS_CHANGED, PROJECT_OFFERING_LINKED{projectId, offeringId, linkedAt}, PROJECT_SECURITY_ISSUED{projectId, securityId, issuedAt}. 연결 통보는 사업 행을 잠그고 비어 있으면 저장(APPLIED), 같은 값이면 APPLIED, 다른 값이 있으면 IGNORED(inbox 기록), 없는 사업이면 IGNORED. 두 통보는 순서와 무관하게 각 값을 독립 저장한다. ISSUANCE_APPLICATION_DECIDED{applicationId, projectId, decision(APPROVED·REJECTED·CANCELLED), reason(REJECTED·CANCELLED면 필수), decidedAt}는 사업 행을 잠그고 지금 신청 ID일 때만 반영한다. REJECTED·CANCELLED면 issuance_application_id를 NULL로 바꿔 CEO-009 재신청(새 applicationId)을 열고, APPROVED면 바꿀 값 없이 APPLIED다. CANCELLED는 Broker가 계약 거절(CEO-040)을 반영하며 함께 보낸다(reason 예: CONTRACT_REJECTED). 다른 신청 ID·없는 사업은 IGNORED",
         "requestBody": {
           "required": true,
           "content": {
@@ -5550,7 +5550,7 @@
         "operationId": "issuerCurrentContract",
         "summary": "사업의 현재 투자계약",
         "x-api-id": "CEO-010",
-        "description": "검증·처리: 사용자 존재·ACTIVE → Issuer DB에서 사업 있음·멤버 → Broker /api/v1/internal/issuer/projects/{id}/contracts(X-Issuer-Project-Id=경로 사업 ID). 가장 높은 version 계약 하나, 없으면 404. terms는 지금 항상 null. 읽기 전용\n참조: issuer.users; issuer.projects; issuer.company_members; Broker /api/v1/internal/issuer/**",
+        "description": "검증·처리: 사용자 존재·ACTIVE → Issuer DB에서 사업 있음·멤버 → Broker /api/v1/internal/issuer/projects/{id}/contracts(X-Issuer-Project-Id=경로 사업 ID). 현재 계약 하나(사업의 가장 최근 발행 신청에 속한 계약 중 가장 높은 version. version은 신청별로 0부터), 없으면 404. 거절 반영 뒤 재신청 전에는 REJECTED 계약이 그대로 보인다. terms는 지금 항상 null. 읽기 전용\n참조: issuer.users; issuer.projects; issuer.company_members; Broker /api/v1/internal/issuer/**",
         "parameters": [
           {
             "name": "id",
@@ -5591,7 +5591,8 @@
                       "enum": [
                         "PROPOSED",
                         "ACCEPTED",
-                        "SUPERSEDED"
+                        "SUPERSEDED",
+                        "REJECTED"
                       ]
                     },
                     "acceptedAt": {
@@ -5768,6 +5769,170 @@
           },
           "400": {
             "description": "COMMON-001 형식·멱등 키",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "AUTH-003 토큰 없음, AUTH-004 잘못된 토큰 또는 해당 사용자 없음, AUTH-005 토큰 만료. WWW-Authenticate: Bearer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "AUTH-002 비활성 계정",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "COMMON-004 없는 계약·다른 기업 사업의 계약",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "COMMON-005 현재 계약이 아님·PROPOSED 아님·version 다름, COMMON-006 같은 멱등 키에 다른 본문",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "COMMON-002",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "COMMON-999 Broker 설정·응답 계약 오류",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "COMMON-009 Broker 일시 장애(5xx·429·연결 실패·시간 초과)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/contracts/{id}/rejections": {
+      "post": {
+        "operationId": "postContractRejection",
+        "summary": "투자계약 거절",
+        "x-api-id": "CEO-040",
+        "description": "검증·처리: CEO-011과 같다. 사용자 존재·ACTIVE → Broker contracts/{id}/project로 사업 확인 → (트랜잭션) 사용자 행 잠금 → 멤버 → 멱등 처리 → (새 요청만) CEO-010과 같은 조회로 현재 계약이 이 ID이고 PROPOSED이며 version이 같은지 확인 → CONTRACT_REJECTED 편지 저장\n입력: version은 0 이상 JSON 정수. reason은 선택이며 1~500자, 공백만·NUL 문자 불가. 기업이 쓴 내용 그대로 Broker에 전달되므로 개인정보를 넣지 않는다\n응답: 202 접수됨. status는 PROPOSED 그대로. 거절 반영 결과(계약 REJECTED, 발행 신청 CANCELLED)는 Broker가 반영한 뒤 CEO-010과 ISSUANCE_APPLICATION_DECIDED 편지로 보인다\n멱등: Idempotency-Key 필수(1~255자). 같은 사용자·경로·키·계약·본문이면 처음 응답, 편지는 한 통. 본문이 다르면 COMMON-006. 거절된 요청은 기록·편지를 남기지 않는다\n참조: issuer.users; issuer.projects; issuer.company_members; issuer.idempotency_records; issuer.integration_outboxes; Broker /api/v1/internal/issuer/**\n한계: CEO-011과 같다(Broker 확인은 사용자 행 잠금 안, Broker 장애 중에는 완료된 요청의 같은 키 재요청도 503)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "경로 ID는 8-4-4-4-12 16진수 표준 형식만 받는다(아니면 400 COMMON-001)"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "reason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1,
+                    "maxLength": 500,
+                    "description": "거절 사유(선택). 공백만·NUL 문자 불가"
+                  }
+                },
+                "required": [
+                  "version"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "contractId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "version": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "PROPOSED"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "contractId",
+                    "version",
+                    "status"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "COMMON-001 형식(id·version·reason)·멱등 키",
             "content": {
               "application/problem+json": {
                 "schema": {

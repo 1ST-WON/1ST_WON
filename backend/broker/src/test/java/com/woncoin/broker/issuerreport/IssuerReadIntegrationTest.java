@@ -711,6 +711,41 @@ class IssuerReadIntegrationTest extends IntegrationTestSupport {
   }
 
   @Test
+  void 현재_계약은_가장_최근_발행_신청의_계약이고_옛_신청의_더_높은_버전보다_앞선다() throws Exception {
+    // given
+    Flow flow = flow();
+    jdbc.update("UPDATE broker.investment_contracts SET version=2 WHERE id=?", flow.contract());
+    UUID current = contract(reapply(flow.application()), 0, "PROPOSED");
+    // when
+    ResultActions result = request("projects/" + flow.project() + "/contracts", flow.project());
+    ResultActions project = unscoped("contracts/" + current + "/project");
+    // then
+    result
+        .andExpect(status().isOk())
+        .andExpect(
+            content()
+                .json(
+                    "{\"contractId\":\""
+                        + current
+                        + "\",\"version\":0,\"terms\":null,\"status\":\"PROPOSED\",\"acceptedAt\":null}",
+                    JsonCompareMode.STRICT));
+    project
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.projectId").value(flow.project().toString()));
+  }
+
+  @Test
+  void 재신청한_발행_신청에_아직_계약이_없으면_옛_신청의_계약을_주지_않고_404다() throws Exception {
+    // given
+    Flow flow = flow();
+    reapply(flow.application());
+    // when
+    ResultActions result = request("projects/" + flow.project() + "/contracts", flow.project());
+    // then
+    result.andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("COMMON-004"));
+  }
+
+  @Test
   void 동의한_계약은_동의_시각을_주고_계약이_없는_사업은_404다() throws Exception {
     // given
     Flow flow = flow();
@@ -889,6 +924,13 @@ class IssuerReadIntegrationTest extends IntegrationTestSupport {
         application,
         version,
         status);
+  }
+
+  // 테스트 트랜잭션 안의 now()는 모두 같아 생성 시각을 직접 1초 뒤로 둔다.
+  private UUID reapply(UUID previous) {
+    return id(
+        "INSERT INTO broker.issuance_applications(review_id,desired_quantity,desired_unit_price,created_at) SELECT review_id,10000,10000,created_at+interval '1 second' FROM broker.issuance_applications WHERE id=? RETURNING id",
+        previous);
   }
 
   private void openedDaysAgo(UUID offering, int days) {
