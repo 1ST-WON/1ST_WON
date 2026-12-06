@@ -4,6 +4,7 @@ import com.woncoin.broker.issuanceapplication.dto.IssuanceApplications.ContractR
 import com.woncoin.broker.issuanceapplication.dto.IssuanceApplications.ContractResult;
 import com.woncoin.broker.issuanceapplication.dto.IssuanceApplications.DecidedEvent;
 import com.woncoin.broker.issuanceapplication.dto.IssuanceApplications.Item;
+import com.woncoin.broker.issuanceapplication.dto.IssuanceApplications.ListItem;
 import com.woncoin.broker.issuanceapplication.dto.IssuanceApplications.Status;
 import com.woncoin.broker.issuanceapplication.dto.IssuanceApplications.Submitted;
 import java.math.BigDecimal;
@@ -66,15 +67,25 @@ public class IssuanceApplicationRepository {
         == 1;
   }
 
-  public List<Item> list(Status status, int page, int size) {
+  public List<ListItem> list(Status status, int page, int size) {
     return jdbc.sql(
-            SELECT
+            """
+            SELECT a.id, r.external_project_id, a.status, (
+              SELECT o.id FROM broker.offerings o
+              WHERE o.application_id=a.id AND o.status<>'CANCELLED'
+              ORDER BY o.id LIMIT 1
+            ) AS offering_id
+            """
+                + JOIN
                 + FILTER
                 + " ORDER BY a.requested_at DESC NULLS LAST, a.id LIMIT :size OFFSET :offset")
         .param("status", status == null ? null : status.name())
         .param("size", size)
         .param("offset", (long) page * size)
-        .query(this::item)
+        .query((row, index) ->
+            new ListItem(
+                row.getObject("id", UUID.class), row.getObject("external_project_id", UUID.class),
+                Status.valueOf(row.getString("status")), row.getObject("offering_id", UUID.class)))
         .list();
   }
 

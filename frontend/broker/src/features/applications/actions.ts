@@ -10,9 +10,6 @@ export const recordDocumentViewAction = mutate<
 export const requestSupplementAction = mutate<
   typeof operations.requestSupplementAction
 >("features/applications/actions/requestSupplementAction");
-export const receiveApplicationAction = mutate<
-  typeof operations.receiveApplicationAction
->("features/applications/actions/receiveApplicationAction");
 export const confirmReviewAction = mutate<
   typeof operations.confirmReviewAction
 >("features/applications/actions/confirmReviewAction");

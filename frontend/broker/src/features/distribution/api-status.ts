@@ -1,32 +1,27 @@
 import { createStatusMapper } from "@/shared/api/status";
-import type {
-  PayItemStatus,
-  PayoutStatus,
-  ReportStatus,
-  RoundStatus,
-} from "./types";
+import type { PayItemStatus, ReportStatus, RoundStatus } from "./types";
 
 /** DISTRIBUTION_ROUND (03_STATUS_CODE) */
 export type ApiDistributionRoundStatus =
   "PENDING" | "CALCULATED" | "CONFIRMED" | "PAYING" | "COMPLETED" | "ON_HOLD";
 
-/** 웹 분배 목록에는 없는 상태: 확정 전(산정 중)과 지급 보류. */
-export type RoundWebStatus = RoundStatus | "CALCULATING" | "ON_HOLD";
+/** 웹 분배 목록에는 없는 상태: 산정 전(계산 중). */
+export type RoundWebStatus = RoundStatus | "CALCULATING";
 
 /**
- * - PENDING·CALCULATED(확정 전)는 웹의 사업 실적 화면에서 다루는 "산정 중"이다. 분배금 지급 목록에는 나오지 않는다.
- * - PAYING(지급 중)은 웹의 "지급 진행"이다. COMPLETED는 "지급 완료"다.
- * - ON_HOLD(지급 실패 등으로 보류)는 웹에 보여 줄 상태가 아직 없다. 연동 전에 분배금 지급 화면에 보류 표시를 추가해야 한다.
+ * - PENDING(산정 중)은 사업 실적 화면에서만 보이는 "계산 중"이다. 분배금 지급 목록에는 나오지 않는다.
+ * - CONFIRMED는 지급 요청 ID가 없으면 "지급 요청 대기", 있으면 "지급 요청 접수"로 웹이 나눠 표시한다.
+ * - PAYING(지급 중)은 시연에서 지급을 한 번에 반영하므로 CONFIRMED로 본다.
  */
 export const distributionRoundStatus = createStatusMapper<
   ApiDistributionRoundStatus,
   RoundWebStatus
 >("분배 회차", {
   PENDING: "CALCULATING",
-  CALCULATED: "CALCULATING",
+  CALCULATED: "CALCULATED",
   CONFIRMED: "CONFIRMED",
-  PAYING: "PAYMENT_PENDING",
-  COMPLETED: "PAID",
+  PAYING: "CONFIRMED",
+  COMPLETED: "COMPLETED",
   ON_HOLD: "ON_HOLD",
 });
 
@@ -55,26 +50,8 @@ export const performanceReportStatus = createStatusMapper<
 >("사업 실적", {
   SUBMITTED: "SUBMITTED",
   UNDER_REVIEW: "REVIEWING",
-  APPROVED: "CONFIRMED",
+  APPROVED: "APPROVED",
   REJECTED: "REJECTED",
-});
-
-/** PAYOUT_REQUEST (03_STATUS_CODE) */
-export type ApiPayoutRequestStatus =
-  "REQUESTED" | "PROCESSING" | "COMPLETED" | "FAILED";
-
-/**
- * 지급 요청. 웹의 NONE(요청 전)과 PARTIAL(부분 완료)은 웹이 라인별 지급 결과에서 계산하는 값이라 백엔드는 주지 않는다.
- * REQUESTED·PROCESSING은 아직 끝나지 않았으므로 "대기"로 본다.
- */
-export const payoutRequestStatus = createStatusMapper<
-  ApiPayoutRequestStatus,
-  PayoutStatus
->("지급 요청", {
-  REQUESTED: "WAITING",
-  PROCESSING: "WAITING",
-  COMPLETED: "DONE",
-  FAILED: "FAILED",
 });
 
 /** DISTRIBUTION_PAYMENT (03_STATUS_CODE) */

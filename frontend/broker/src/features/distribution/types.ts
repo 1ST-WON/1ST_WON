@@ -5,15 +5,15 @@ import type { HistoryEntry } from "@/features/applications/types";
 export const REPORT_STATUSES = [
   "SUBMITTED",
   "REVIEWING",
-  "CONFIRMED",
+  "APPROVED",
   "REJECTED",
 ] as const;
 export type ReportStatus = (typeof REPORT_STATUSES)[number];
 
 export const REPORT_STATUS_LABELS: Record<ReportStatus, string> = {
-  SUBMITTED: "제출",
+  SUBMITTED: "심사 대기",
   REVIEWING: "검토 중",
-  CONFIRMED: "확정",
+  APPROVED: "승인",
   REJECTED: "반려",
 };
 
@@ -33,8 +33,8 @@ export interface PerformanceReport {
   evidenceName: string;
   submittedAt: string;
   rejectReason?: string;
-  confirmedAt?: string;
-  confirmedBy?: string;
+  decidedAt?: string;
+  decidedBy?: string;
   history: HistoryEntry[];
 }
 
@@ -54,6 +54,33 @@ export interface RoundItem {
   amountWon: string;
 }
 
+/** 분배 회차 상태. 산정 → 지급 금액 확정 → 지급 완료 순서로 진행하고, 보류는 처리가 멈춘 회차다. */
+export const ROUND_STATUSES = [
+  "CALCULATED",
+  "CONFIRMED",
+  "COMPLETED",
+  "ON_HOLD",
+] as const;
+export type RoundStatus = (typeof ROUND_STATUSES)[number];
+
+/** 목록·상세에 보이는 지급 상태. 확정 이후는 지급 요청 ID와 지급 예정액으로 나뉜다. */
+export type RoundDisplay =
+  | "CALCULATED"
+  | "AWAITING_REQUEST"
+  | "REQUEST_RECEIVED"
+  | "COMPLETED"
+  | "NO_PAYOUT"
+  | "ON_HOLD";
+
+export const ROUND_DISPLAY_LABELS: Record<RoundDisplay, string> = {
+  CALCULATED: "산정 완료",
+  AWAITING_REQUEST: "지급 요청 대기",
+  REQUEST_RECEIVED: "지급 요청 접수",
+  COMPLETED: "지급 완료",
+  NO_PAYOUT: "지급 대상 없음",
+  ON_HOLD: "보류",
+};
+
 export interface DistributionRound {
   id: string;
   applicationId: string;
@@ -63,9 +90,12 @@ export interface DistributionRound {
   baseDate: string;
   baseAt: string;
   timezone: string;
+  status: RoundStatus;
+  /** 직원이 지급 금액을 확정하거나 지급 요청이 들어올 때마다 오른다. 오래된 화면의 요청을 걸러낸다. */
+  version: number;
   /** 확정 사업손익 */
   netProfitWon: string;
-  /** 분배 재원 = max(손익, 0) */
+  /** 직원이 입력한 분배 재원 */
   fundsWon: string;
   investorShareBp: string;
   totalUnits: string;
@@ -74,8 +104,13 @@ export interface DistributionRound {
   investorTotalWon: string;
   /** 기업 몫 = 재원 − 투자자 분배 합계(원 단위 내림 잔액 포함) */
   companyWon: string;
-  confirmedAt: string;
-  confirmedBy: string;
+  calculatedAt: string;
+  calculatedBy: string;
+  /** 직원이 지급 금액을 확정한 시각. 확정 전에는 없다. */
+  confirmedAt?: string;
+  confirmedBy?: string;
+  holdReason?: string;
+  history: HistoryEntry[];
 }
 
 // ── 지급 (REQ-SEC-028) ──────────────────────────────────────
@@ -93,56 +128,22 @@ export interface PayItem {
   investorName: string;
   amountWon: string;
   status: PayItemStatus;
-  attempts: number;
   paidAt?: string;
-  failReason?: string;
   /** 이체 참조 번호 */
   ref?: string;
 }
 
 export interface PayoutRequest {
   roundId: string;
+  payoutRequestId: string;
   requestedAt: string;
   requestedBy: string;
   /** 발행인이 확인해 준 지급 재원 */
   fundedWon: string;
   /** 지급 대상: 분배금이 0원인 계좌는 포함하지 않는다. */
   items: PayItem[];
-  /** 처리가 끝난 시각. 지급 대상이 없으면 현금 지급 없이 완료된다. */
   completedAt?: string;
-  history: HistoryEntry[];
 }
-
-/**
- * 이익 분배 상태(API 명세 v9). DRAFT(분배 확정 전)는 화면에 분배가 아직 없어서 따로 두지 않는다.
- * 분배 확정(CONFIRMED) → 지급 진행(PAYMENT_PENDING) → 지급 완료(PAID).
- */
-export const ROUND_STATUSES = ["CONFIRMED", "PAYMENT_PENDING", "PAID"] as const;
-export type RoundStatus = (typeof ROUND_STATUSES)[number];
-
-export const ROUND_STATUS_LABELS: Record<RoundStatus, string> = {
-  CONFIRMED: "분배 확정",
-  PAYMENT_PENDING: "지급 진행",
-  PAID: "지급 완료",
-};
-
-/** 지급 진행 상세(분배 상태가 지급 진행일 때 실제 처리 현황). 지급 요청 전이면 NONE. */
-export const PAYOUT_STATUSES = [
-  "NONE",
-  "WAITING",
-  "PARTIAL",
-  "DONE",
-  "FAILED",
-] as const;
-export type PayoutStatus = (typeof PAYOUT_STATUSES)[number];
-
-export const PAYOUT_STATUS_LABELS: Record<PayoutStatus, string> = {
-  NONE: "요청 전",
-  WAITING: "대기",
-  PARTIAL: "부분 완료",
-  DONE: "완료",
-  FAILED: "실패",
-};
 
 export interface DistQuery {
   title?: string;

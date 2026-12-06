@@ -24,7 +24,11 @@ public final class CompanyReviews {
   }
 
   public record CompanyState(
-      @NotNull UUID companyId, @NotNull Status status, @NotNull Instant updatedAt) {}
+      @NotNull UUID companyId, @NotNull Status status, @NotNull Instant updatedAt, String name) {
+    public CompanyState(UUID companyId, Status status, Instant updatedAt) {
+      this(companyId, status, updatedAt, null);
+    }
+  }
 
   public record CompanyStates(
       @NotNull List<@NotNull @Valid CompanyState> items, int page, int size, long totalCount) {}

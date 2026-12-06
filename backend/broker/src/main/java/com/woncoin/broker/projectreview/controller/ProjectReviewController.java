@@ -44,7 +44,7 @@ public class ProjectReviewController {
   }
 
   @PostMapping("/{id}/supplement-requests")
-  @ResponseStatus(HttpStatus.CREATED)
+  @ResponseStatus(HttpStatus.ACCEPTED)
   public ReviewUpdate requestSupplement(
       @AuthenticationPrincipal Jwt jwt,
       @PathVariable UUID id,
@@ -54,6 +54,7 @@ public class ProjectReviewController {
   }
 
   @PostMapping("/{id}/decisions")
+  @ResponseStatus(HttpStatus.ACCEPTED)
   public ReviewUpdate decide(
       @AuthenticationPrincipal Jwt jwt,
       @PathVariable UUID id,

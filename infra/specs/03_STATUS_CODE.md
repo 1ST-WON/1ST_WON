@@ -59,7 +59,7 @@
 
 - 종목: PREPARING → READY_FOR_ISSUANCE → ISSUING → ISSUED → CLOSING → REDEEMING → EXTINGUISHED. 발행 전 모집 취소만 CANCELLED. 거래 여부는 trading_status로 분리하며 ISSUED에서만 OPEN 가능. 종료 시작 시 CLOSED, 되돌림 금지.
 
-- 공모: DRAFT → FILING_PENDING → FILING_APPROVED → PUBLISHED → OPEN → CLOSED → ALLOCATED → PAYMENT_CONFIRMED → COMPLETED. 유효 청약 또는 납입 10,000좌 미달은 CANCELLED 및 환불, 발행 금지. 신고 반려는 DRAFT 복귀 또는 취소 정책 확정 필요.
+- 공모 시연: DRAFT → FILING_APPROVED → PUBLISHED → OPEN → CLOSED → ALLOCATED → PAYMENT_CONFIRMED → COMPLETED. 모의 승인과 효력 발생은 SEC-012에서 함께 기록한다. 기존 FILING_PENDING 건도 제출할 수 있다. 유효 청약 또는 납입 10,000좌 미달은 CANCELLED 및 환불, 발행 금지.
 
 - 발행: PENDING → WAITING_APPROVAL → PROCESSING → RECONCILING → COMPLETED. 승인 해시/명세 불일치 차단. 종료: PREPARING → BLOCKED(미결 존재, 해 소 후 PREPARING) → PAUSING → WAITING_APPROVAL → REDEEMING → RECONCILING → COMPLETED.
 
@@ -86,3 +86,11 @@
 - Issuer outbox(ADR-93, FAILED는 Issuer outbox에만 있다): PENDING → DELIVERED(2xx) 또는 FAILED. 일시 장애(5xx·429·연결 실패·시간 초과)는 PENDING을 유지하고 attempt_count를 올린 뒤 next_attempt_at까지 기다린다(지수 백오프, 상한 설정값). 10회째 일시 장애이거나 다시 보내도 같은 실패(400·401·403·404 등)면 FAILED로 보관하고 더 보내지 않는다. FAILED는 운영자가 PENDING으로 되돌려야 다시 보낸다([07](07_DB_DICTIONARY.md) 재처리 절차). 같은 aggregate에 저장 순서(delivery_order)상 앞선 PENDING 편지가 있으면 뒤 편지는 보내지 않는다.
 - 기업 승인(Issuer `companies.status`): PENDING → APPROVED/REJECTED는 Broker 결과 편지로만 바뀐다. 편지의 requestedAt이 현재 status_changed_at과 같을 때만 반영한다. REJECTED → PENDING은 발행인 재신청(CEO-039)이 한다. 바뀔 때마다 status_changed_at을 GREATEST(지금, 이전 값 + 1마이크로초)로 갱신해 늘 늘어나게 한다.
 - 사업 심사(Issuer `projects.status`): DRAFT·REJECTED → SUBMITTED(CEO-006, 새 심사 ID), SUPPLEMENT_REQUIRED → SUBMITTED(CEO-032)는 발행인이 바꾼다. Broker 결과 편지는 심사 ID가 current_review_id와 같고 sequence가 current_review_sequence보다 크며 다음 전이일 때만 반영한다(반영하면 sequence 저장, 새 심사 ID면 0부터): SUBMITTED → UNDER_REVIEW·SUPPLEMENT_REQUIRED·APPROVED·REJECTED, UNDER_REVIEW → SUPPLEMENT_REQUIRED·APPROVED·REJECTED. 그 밖의 결과 편지(늦게 온 옛 통보 등)는 기록만 하고 무시한다.
+
+## 실적보고 심사
+
+Broker 접수 시 SUBMITTED가 된다. 직원은 SUBMITTED 또는 기존 UNDER_REVIEW 보고서를 APPROVED 또는 REJECTED로 확정한다. 승인된 보고서만 SEC-031 산정에 사용할 수 있다.
+
+## 이슈 #162 분배금 모의 지급
+
+CALCULATED를 직원이 CONFIRMED로 확정한다. Issuer 요청 접수는 payout_requests.REQUESTED로 기록한다. 모의 지급 성공 시 양수 지급 행 PAID, 요청 COMPLETED, 회차 COMPLETED를 한 트랜잭션에서 반영한다. 0원 회차는 산정 시 COMPLETED이며 화면에서는 지급 대상 없음으로 표시한다.

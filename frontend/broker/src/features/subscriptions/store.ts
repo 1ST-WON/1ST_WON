@@ -124,6 +124,9 @@ function seedSubscriptions(
   });
 }
 
+/** 모집 좌수와 정확히 같은 청약(20명 × 500좌 = 10,000좌)이 모인 시연 건 */
+export const SEED_EXACT_APPLICATION = "APP-2611-0020";
+
 function seedBooks(): Map<string, SubscriptionBook> {
   const books = new Map<string, SubscriptionBook>();
   const now = Date.now();
@@ -140,7 +143,9 @@ function seedBooks(): Map<string, SubscriptionBook> {
         ? []
         : id === "APP-2611-0001"
           ? seedSubscriptions(offering, 90, [60, 250], { from, to }, 11)
-          : seedSubscriptions(offering, 24, [200, 2_500], { from, to }, 23);
+          : id === SEED_EXACT_APPLICATION
+            ? seedSubscriptions(offering, 20, [500, 500], { from, to }, 37)
+            : seedSubscriptions(offering, 24, [200, 2_500], { from, to }, 23);
     books.set(id, { applicationId: id, subscriptions });
   }
   return books;
@@ -152,6 +157,8 @@ const globalStore = globalThis as typeof globalThis & {
 
 /** 시연 데이터 기준 시각: 청약 마감 일시로부터 몇 시간 뒤. 마감→배정→확정→환불 순으로 이어 간다. */
 export const SEED_SETTLED_APPLICATION = "APP-2611-0001";
+/** 마감·배정·전자등록·발행·거래 개시까지 시드로 끝내 두는 상품 */
+export const SEED_SETTLED_APPLICATIONS = [SEED_SETTLED_APPLICATION];
 export function seedSettledAt(closeAt: string, hours: number): string {
   return new Date(Date.parse(closeAt) + hours * 3_600_000).toISOString();
 }
@@ -161,15 +168,23 @@ export function seedSettledAt(closeAt: string, hours: number): string {
  * 실제 처리 규칙(마감 → 배정 → 확정 → 환불)을 그대로 거쳐 만든다.
  */
 function seedSettledChain() {
-  const listing = getListing(SEED_SETTLED_APPLICATION);
+  for (const applicationId of SEED_SETTLED_APPLICATIONS)
+    seedSettledOne(applicationId);
+}
+
+function seedSettledOne(applicationId: string) {
+  const listing = getListing(applicationId);
   const publication = listing?.offering.record.publication;
   if (!listing || !publication) return;
   const actor = "김우리";
   const closeAt = publication.closeAt;
-  confirmClosing(SEED_SETTLED_APPLICATION, actor, seedSettledAt(closeAt, 1));
-  runAllocation(SEED_SETTLED_APPLICATION, actor);
-  confirmAllocation(SEED_SETTLED_APPLICATION, actor);
-  processRefunds(SEED_SETTLED_APPLICATION, actor);
+  confirmClosing(applicationId, actor, seedSettledAt(closeAt, 1));
+  runAllocation(applicationId, actor);
+  confirmAllocation(applicationId, actor);
+  const refundPending = listing.book.allocation?.rows.some(
+    (row) => row.refundStatus === "PENDING",
+  );
+  if (refundPending) processRefunds(applicationId, actor);
   const { book } = listing;
   if (book.closing) book.closing.closedAt = seedSettledAt(closeAt, 1);
   if (book.allocation) {

@@ -1,4 +1,4 @@
-// 사업 실적 확정·분배 회차 산정(SEC-027), 분배금 지급(SEC-028), 이익분배 정산 내역(SEC-029)이 함께 쓰는 저장소(Mock).
+// 사업 실적 심사·분배금 산정(SEC-059·060·030·031), 분배금 지급(SEC-028), 이익분배 정산 내역(SEC-029)이 함께 쓰는 저장소(Mock).
 // 실제 연동 시 실적 제출(submitReport)과 지급 요청(receivePayoutRequest)은 기업 웹 API 수신으로, 이체(payItem)는 은행 이체 호출로 바꾼다.
 import { getApplication } from "@/features/applications/store";
 import type { Application } from "@/features/applications/types";
@@ -8,13 +8,16 @@ import {
 } from "@/features/listing-support/store";
 import { TRADABLE_ACTION } from "@/features/listing-support/types";
 import { holdersOf } from "@/features/trade-settlement/store";
-import { getListing as getBook } from "@/features/subscriptions/store";
+import {
+  getListing as getBook,
+  SEED_EXACT_APPLICATION,
+  SEED_SETTLED_APPLICATION,
+} from "@/features/subscriptions/store";
 import { kstDateKey } from "@/shared/lib/datetime";
 import { formatWon } from "@/shared/lib/money";
+import { maskName } from "./mask";
 import { TABS_PAYOUT, TABS_REPORT, TABS_SETTLEMENT, type TabDef } from "./tabs";
 import {
-  PAYOUT_STATUSES,
-  type RoundStatus,
   REASON_MAX,
   REPORT_STATUSES,
   SINGLE_PERIOD,
@@ -23,9 +26,9 @@ import {
   type DistributionRound,
   type PayItem,
   type PayoutRequest,
-  type PayoutStatus,
   type PerformanceReport,
   type ReportStatus,
+  type RoundDisplay,
   type RoundItem,
 } from "./types";
 
@@ -49,19 +52,19 @@ interface State {
 }
 
 const globalStore = globalThis as typeof globalThis & {
-  __distributionStoreV2?: State;
+  __distributionStoreV3?: State;
 };
 
 function state(): State {
-  if (!globalStore.__distributionStoreV2) {
-    globalStore.__distributionStoreV2 = {
+  if (!globalStore.__distributionStoreV3) {
+    globalStore.__distributionStoreV3 = {
       reports: [],
       rounds: [],
       payouts: new Map(),
     };
     seed();
   }
-  return globalStore.__distributionStoreV2;
+  return globalStore.__distributionStoreV3;
 }
 
 function record(
@@ -278,24 +281,16 @@ function assertReportStatus(
   }
 }
 
-export function startReview(id: string, actor: string, nowIso: string) {
+export function approveReport(id: string, actor: string, nowIso: string) {
   const report = mustReport(id);
-  assertReportStatus(report, ["SUBMITTED"], "검토를 시작");
-  report.status = "REVIEWING";
-  record(report.history, actor, "검토 시작", undefined, nowIso);
-}
-
-/** 확정: 검토한 매출·비용으로 확정 실적과 순이익을 기록한다. */
-export function confirmReport(id: string, actor: string, nowIso: string) {
-  const report = mustReport(id);
-  assertReportStatus(report, ["REVIEWING"], "실적을 확정");
-  report.status = "CONFIRMED";
-  report.confirmedAt = nowIso;
-  report.confirmedBy = actor;
+  assertReportStatus(report, ["SUBMITTED"], "실적보고를 승인");
+  report.status = "APPROVED";
+  report.decidedAt = nowIso;
+  report.decidedBy = actor;
   record(
     report.history,
     actor,
-    "실적 확정",
+    "실적보고 승인",
     `순이익 ${formatWon(netOf(report).toString())}`,
     nowIso,
   );
@@ -308,7 +303,7 @@ export function rejectReport(
   nowIso: string,
 ) {
   const report = mustReport(id);
-  assertReportStatus(report, ["REVIEWING"], "실적을 반려");
+  assertReportStatus(report, ["SUBMITTED"], "실적보고를 반려");
   const text = reason.trim();
   if (text === "")
     throw new DistributionRuleError("DST-004", "반려 사유를 입력해 주세요.");
@@ -319,7 +314,9 @@ export function rejectReport(
     );
   report.status = "REJECTED";
   report.rejectReason = text;
-  record(report.history, actor, "실적 반려", text, nowIso);
+  report.decidedAt = nowIso;
+  report.decidedBy = actor;
+  record(report.history, actor, "실적보고 반려", text, nowIso);
 }
 
 // ── 분배 회차 산정 ─────────────────────────────────────────
@@ -336,17 +333,26 @@ function investorShareBpOf(applicationId: string): string {
 }
 
 /**
- * 분배 회차 확정: 확정 실적과 기준 시각의 확정 고객계좌부로 권리자·보유 좌수를 고정하고 계좌별 분배금을 산정한다.
- * 분배 재원 = max(확정 손익, 0). 계좌별 분배금 = 재원 × 투자자 이익배분율 × 보유 좌수 ÷ 전체 대상 좌수(원 단위 내림).
+ * 계좌별 분배금 = 재원 × 투자자 이익배분율 × 보유 좌수 ÷ 전체 대상 좌수(원 단위 내림).
  * 아직 확정되지 않은 거래는 이전 전 확정 잔고 기준이고, 이후 확정되어도 이 회차의 권리자·좌수는 바뀌지 않는다.
  */
 export function createRound(
-  reportId: string,
+  input: { reportId: string; recordAt: string; distributableAmount: string },
   actor: string,
   nowIso: string,
 ): DistributionRound {
-  const report = mustReport(reportId);
-  assertReportStatus(report, ["CONFIRMED"], "분배 회차를 확정");
+  const report = mustReport(input.reportId);
+  assertReportStatus(report, ["APPROVED"], "분배금을 산정");
+  if (Number.isNaN(Date.parse(input.recordAt)))
+    throw new DistributionRuleError(
+      "DST-001",
+      "기준 시각을 올바르게 입력해 주세요.",
+    );
+  if (!DIGITS.test(input.distributableAmount))
+    throw new DistributionRuleError(
+      "DST-002",
+      "분배 재원은 0 이상의 정수(원)로 입력해 주세요.",
+    );
   const current = state();
   if (current.rounds.some((round) => round.reportId === report.id)) {
     throw new DistributionRuleError(
@@ -359,7 +365,7 @@ export function createRound(
   ) {
     throw new DistributionRuleError(
       "DST-409",
-      "이 사업의 이익 분배는 이미 확정되었습니다. 사업당 1회만 확정할 수 있습니다.",
+      "이 사업의 분배금은 이미 산정되었습니다. 사업당 1회만 산정할 수 있습니다.",
     );
   }
   const snapshot = holdersOf(report.listingCode).filter(
@@ -376,7 +382,7 @@ export function createRound(
     );
 
   const net = netOf(report);
-  const funds = net > BigInt(0) ? net : BigInt(0);
+  const funds = BigInt(input.distributableAmount);
   const shareBp = BigInt(investorShareBpOf(report.applicationId));
   const items: RoundItem[] = snapshot
     .map((holder) => ({
@@ -399,8 +405,8 @@ export function createRound(
     listingCode: report.listingCode,
     period: report.period,
     reportId: report.id,
-    baseDate: kstDateKey(nowIso),
-    baseAt: nowIso,
+    baseDate: kstDateKey(input.recordAt),
+    baseAt: input.recordAt,
     timezone: TIMEZONE,
     netProfitWon: net.toString(),
     fundsWon: funds.toString(),
@@ -409,14 +415,17 @@ export function createRound(
     items,
     investorTotalWon: investorTotal.toString(),
     companyWon: (funds - investorTotal).toString(),
-    confirmedAt: nowIso,
-    confirmedBy: actor,
+    status: investorTotal === BigInt(0) ? "COMPLETED" : "CALCULATED",
+    version: 1,
+    calculatedAt: nowIso,
+    calculatedBy: actor,
+    history: [],
   };
   current.rounds.push(round);
   record(
     report.history,
     actor,
-    "분배 회차 확정",
+    "분배금 산정",
     `${round.id} · 기준일 ${round.baseDate} · 대상 ${items.length}명`,
     nowIso,
   );
@@ -430,34 +439,22 @@ export interface RoundRow {
   application: Application;
   listingName: string;
   payout?: PayoutRequest;
-  /** 지급 진행 상세(대기·부분 완료·실패·완료) */
-  status: PayoutStatus;
-  /** 이익 분배 상태(명세 v9) */
-  roundStatus: RoundStatus;
+  display: RoundDisplay;
   /** 지급 대상(분배금 > 0) 인원 */
   payeeCount: number;
   paidWon: bigint;
   unpaidWon: bigint;
 }
 
-/** 지급 진행 상세에서 이익 분배 상태를 구한다. 지급 요청 전은 분배 확정, 전부 지급되면 지급 완료. */
-export function roundStatusOf(progress: PayoutStatus): RoundStatus {
-  if (progress === "NONE") return "CONFIRMED";
-  return progress === "DONE" ? "PAID" : "PAYMENT_PENDING";
-}
-
-export function payoutStatusOf(
+export function displayOf(
   round: DistributionRound,
   payout?: PayoutRequest,
-): PayoutStatus {
-  if (!payout) return "NONE";
-  if (payout.items.length === 0) return payout.completedAt ? "DONE" : "WAITING";
-  const paid = payout.items.filter((item) => item.status === "PAID").length;
-  if (paid === payout.items.length) return "DONE";
-  if (paid > 0) return "PARTIAL";
-  return payout.items.some((item) => item.status === "FAILED")
-    ? "FAILED"
-    : "WAITING";
+): RoundDisplay {
+  if (round.status === "CALCULATED") return "CALCULATED";
+  if (round.status === "ON_HOLD") return "ON_HOLD";
+  if (round.status === "COMPLETED")
+    return round.investorTotalWon === "0" ? "NO_PAYOUT" : "COMPLETED";
+  return payout ? "REQUEST_RECEIVED" : "AWAITING_REQUEST";
 }
 
 function roundRow(round: DistributionRound): RoundRow | null {
@@ -469,18 +466,16 @@ function roundRow(round: DistributionRound): RoundRow | null {
   const paid = items
     .filter((item) => item.status === "PAID")
     .reduce((sum, item) => sum + BigInt(item.amountWon), BigInt(0));
-  const unpaid = BigInt(round.investorTotalWon) - paid;
   return {
     round,
     application,
     listingName: listing.name,
     payout,
-    status: payoutStatusOf(round, payout),
-    roundStatus: roundStatusOf(payoutStatusOf(round, payout)),
+    display: displayOf(round, payout),
     payeeCount: round.items.filter((item) => BigInt(item.amountWon) > BigInt(0))
       .length,
     paidWon: paid,
-    unpaidWon: unpaid,
+    unpaidWon: BigInt(round.investorTotalWon) - paid,
   };
 }
 
@@ -490,9 +485,39 @@ function roundRows(): RoundRow[] {
     .filter((row): row is RoundRow => row !== null)
     .sort(
       (a, b) =>
-        b.round.confirmedAt.localeCompare(a.round.confirmedAt) ||
+        b.round.calculatedAt.localeCompare(a.round.calculatedAt) ||
         b.round.id.localeCompare(a.round.id),
     );
+}
+
+/** 분배 확정일은 직원이 지급 금액을 확정한 날이다. 확정 전 회차는 날짜 조건에 걸리지 않는다. */
+function confirmedInRange(
+  row: RoundRow,
+  filter: Pick<DistQuery, "from" | "to">,
+) {
+  if (!filter.from && !filter.to) return true;
+  return row.round.confirmedAt ? inRange(row.round.confirmedAt, filter) : false;
+}
+
+/** 정산 내역 화면에는 투자자명을 가린 값만 내보낸다. */
+function maskedRow(row: RoundRow): RoundRow {
+  return {
+    ...row,
+    round: {
+      ...row.round,
+      items: row.round.items.map((item) => ({
+        ...item,
+        investorName: maskName(item.investorName),
+      })),
+    },
+    payout: row.payout && {
+      ...row.payout,
+      items: row.payout.items.map((item) => ({
+        ...item,
+        investorName: maskName(item.investorName),
+      })),
+    },
+  };
 }
 
 export function searchRounds(
@@ -501,13 +526,12 @@ export function searchRounds(
 ): { items: RoundRow[]; totalCount: number } {
   const tabs = view === "payout" ? TABS_PAYOUT : TABS_SETTLEMENT;
   const filtered = roundRows()
-    .filter(
-      (row) => matchesText(row, query) && inRange(row.round.confirmedAt, query),
-    )
-    .filter((row) => tabMatch(tabs, query.tab, row.roundStatus));
+    .filter((row) => matchesText(row, query) && confirmedInRange(row, query))
+    .filter((row) => tabMatch(tabs, query.tab, row.round.status));
   const start = (query.page - 1) * query.size;
+  const page = filtered.slice(start, start + query.size);
   return {
-    items: filtered.slice(start, start + query.size),
+    items: view === "settlement" ? page.map(maskedRow) : page,
     totalCount: filtered.length,
   };
 }
@@ -520,11 +544,10 @@ export function countRounds(
   const counts: Record<string, number> = { ALL: 0 };
   for (const tab of tabs) counts[tab.key] = 0;
   for (const row of roundRows()) {
-    if (!matchesText(row, filter) || !inRange(row.round.confirmedAt, filter))
-      continue;
+    if (!matchesText(row, filter) || !confirmedInRange(row, filter)) continue;
     counts.ALL += 1;
     for (const tab of tabs)
-      if (tab.statuses.includes(row.roundStatus)) counts[tab.key] += 1;
+      if (tab.statuses.includes(row.round.status)) counts[tab.key] += 1;
   }
   return counts;
 }
@@ -532,6 +555,77 @@ export function countRounds(
 export function getRoundRow(id: string): RoundRow | null {
   const found = state().rounds.find((round) => round.id === id);
   return found ? roundRow(found) : null;
+}
+
+/** 정산 내역: 투자자명을 가린 회차와 정합성 확인 결과 */
+export interface SettlementRow extends RoundRow {
+  checks?: PayCheck[];
+}
+
+/** 지급 요청이 접수된 회차만 계좌별 지급 결과와 검증 대상이 있다. */
+export function reconcile(row: RoundRow): PayCheck[] | undefined {
+  const { round, payout } = row;
+  if (!payout) return undefined;
+  const planned = BigInt(round.investorTotalWon);
+  const paidSum = payout.items
+    .filter((item) => item.status === "PAID")
+    .reduce((sum, item) => sum + BigInt(item.amountWon), BigInt(0));
+  return [
+    {
+      id: "paid",
+      label: "계좌별 완료 합 = 완료 합계",
+      ok: paidSum === row.paidWon,
+      detail: `${formatWon(paidSum.toString())} = ${formatWon(row.paidWon.toString())}`,
+    },
+    {
+      id: "total",
+      label: "완료 + 미완료 = 확정 분배금",
+      ok: row.paidWon + row.unpaidWon === planned,
+      detail: `${formatWon(row.paidWon.toString())} + ${formatWon(row.unpaidWon.toString())} = ${formatWon(planned.toString())}`,
+    },
+    {
+      id: "payees",
+      label: "대상자 수 일치",
+      ok: row.payeeCount === payout.items.length,
+      detail: `지급 대상 ${row.payeeCount}명 / 지급 요청 ${payout.items.length}명`,
+    },
+  ];
+}
+
+export function getSettlementRow(id: string): SettlementRow | null {
+  const found = getRoundRow(id);
+  return found ? { ...maskedRow(found), checks: reconcile(found) } : null;
+}
+
+export const ROUND_CHANGED_MESSAGE =
+  "회차 정보가 변경되었습니다. 최신 내용을 확인해 주세요.";
+
+/** 지급 금액 확정: 화면이 본 version과 같을 때만 확정한다. 확정하면 version이 오른다. */
+export function confirmRoundPayment(
+  roundId: string,
+  expectedVersion: number,
+  actor: string,
+  nowIso: string,
+) {
+  const round = mustRound(roundId);
+  if (round.version !== expectedVersion)
+    throw new DistributionRuleError("DST-409", ROUND_CHANGED_MESSAGE);
+  if (round.status !== "CALCULATED")
+    throw new DistributionRuleError(
+      "DST-409",
+      "산정 완료 상태의 회차만 지급 금액을 확정할 수 있습니다.",
+    );
+  round.status = "CONFIRMED";
+  round.version += 1;
+  round.confirmedAt = nowIso;
+  round.confirmedBy = actor;
+  record(
+    round.history,
+    actor,
+    "지급 금액 확정",
+    `투자자 지급 예정액 ${formatWon(round.investorTotalWon)}`,
+    nowIso,
+  );
 }
 
 /** 기업 웹의 분배금 지급 요청 수신. 같은 회차의 중복 요청은 새로 만들지 않고, 같은 내용이면 처음 요청을 돌려준다. */
@@ -555,8 +649,14 @@ export function receivePayoutRequest(
       "같은 분배 회차의 지급 요청이 이미 접수되었습니다.",
     );
   }
+  if (round.status !== "CONFIRMED")
+    throw new DistributionRuleError(
+      "DST-409",
+      "지급 금액이 확정된 회차만 지급 요청을 받을 수 있습니다.",
+    );
   const request: PayoutRequest = {
     roundId: round.id,
+    payoutRequestId: `PRQ-${round.id.slice(4)}`,
     requestedAt: nowIso,
     requestedBy: ISSUER,
     fundedWon,
@@ -568,12 +668,10 @@ export function receivePayoutRequest(
         investorName: item.investorName,
         amountWon: item.amountWon,
         status: "PENDING",
-        attempts: 0,
       })),
-    history: [],
   };
   record(
-    request.history,
+    round.history,
     ISSUER,
     "지급 요청 접수",
     `확인된 지급 재원 ${formatWon(fundedWon)}`,
@@ -619,43 +717,31 @@ export function payChecks(row: RoundRow): PayCheck[] {
   ];
 }
 
-function payOne(item: PayItem, roundId: string, nowIso: string) {
-  item.status = "PAID";
-  item.attempts += 1;
-  item.paidAt = nowIso;
-  item.failReason = undefined;
-  item.ref = `PAY-${roundId.slice(-4)}-${item.accountNo.slice(-4)}`;
-}
-
-function finishIfDone(request: PayoutRequest, actor: string, nowIso: string) {
-  if (
-    request.items.every((item) => item.status === "PAID") &&
-    !request.completedAt
-  ) {
-    request.completedAt = nowIso;
-    record(
-      request.history,
-      actor,
-      request.items.length === 0 ? "분배 회차 완료" : "지급 완료",
-      request.items.length === 0 ? "현금 지급 대상 없음" : undefined,
-      nowIso,
-    );
-  }
-}
-
-/** 지급 실행: 확정 분배금과 재원을 확인한 뒤 대기 중인 계좌에 모의 이체한다. 이미 성공한 건은 다시 지급하지 않는다. */
-export function executePayout(roundId: string, actor: string, nowIso: string) {
+/** 지급 실행: 요청 ID와 지급 전 확인을 통과하면 모든 대상 계좌를 한 번에 모의 이체하고 회차를 완료한다. */
+export function executePayout(
+  roundId: string,
+  payoutRequestId: string,
+  actor: string,
+  nowIso: string,
+) {
   const row = getRoundRow(roundId);
   if (!row)
     throw new DistributionRuleError("DST-404", "분배 회차를 찾을 수 없습니다.");
-  const { payout } = row;
+  const { round, payout } = row;
+  if (round.status === "COMPLETED")
+    throw new DistributionRuleError("DST-409", "이미 완료된 분배 회차입니다.");
+  if (round.status !== "CONFIRMED")
+    throw new DistributionRuleError(
+      "DST-409",
+      "지급 금액이 확정된 회차만 지급할 수 있습니다.",
+    );
   if (!payout)
     throw new DistributionRuleError(
       "DST-422",
       "지급 요청이 접수되지 않았습니다.",
     );
-  if (payout.completedAt)
-    throw new DistributionRuleError("DST-409", "이미 완료된 분배 회차입니다.");
+  if (payout.payoutRequestId !== payoutRequestId)
+    throw new DistributionRuleError("DST-409", ROUND_CHANGED_MESSAGE);
   const unmet = payChecks(row).filter((check) => !check.ok);
   if (unmet.length > 0) {
     throw new DistributionRuleError(
@@ -663,64 +749,20 @@ export function executePayout(roundId: string, actor: string, nowIso: string) {
       `지급 전 확인을 통과하지 못했습니다: ${unmet.map((check) => `${check.label}(${check.detail})`).join(" / ")}`,
     );
   }
-  const pending = payout.items.filter((item) => item.status === "PENDING");
-  if (pending.length === 0 && payout.items.length > 0) {
-    throw new DistributionRuleError(
-      "DST-409",
-      "지급할 대기 건이 없습니다. 실패 건은 재시도해 주세요.",
-    );
+  for (const item of payout.items) {
+    item.status = "PAID";
+    item.paidAt = nowIso;
+    item.ref = `PAY-${roundId.slice(-4)}-${item.accountNo.slice(-4)}`;
   }
-  let total = BigInt(0);
-  for (const item of pending) {
-    payOne(item, roundId, nowIso);
-    total += BigInt(item.amountWon);
-  }
-  if (pending.length > 0)
-    record(
-      payout.history,
-      actor,
-      "지급 실행",
-      `${pending.length}명 · ${formatWon(total.toString())}`,
-      nowIso,
-    );
-  finishIfDone(payout, actor, nowIso);
-}
-
-/** 실패 건 재시도: 먼저 원 처리 결과를 확인해 지급된 이력이 없을 때만 다시 이체한다. */
-export function retryFailedPayouts(
-  roundId: string,
-  actor: string,
-  nowIso: string,
-) {
-  const payout = state().payouts.get(roundId);
-  if (!payout)
-    throw new DistributionRuleError(
-      "DST-422",
-      "지급 요청이 접수되지 않았습니다.",
-    );
-  const failed = payout.items.filter((item) => item.status === "FAILED");
-  if (failed.length === 0)
-    throw new DistributionRuleError("DST-409", "재시도할 실패 건이 없습니다.");
+  payout.completedAt = nowIso;
+  round.status = "COMPLETED";
   record(
-    payout.history,
+    round.history,
     actor,
-    "원 처리 결과 확인",
-    `실패 ${failed.length}건 · 이체 이력 없음 확인`,
+    "지급 완료",
+    `${payout.items.length}명 · ${formatWon(round.investorTotalWon)}`,
     nowIso,
   );
-  let total = BigInt(0);
-  for (const item of failed) {
-    payOne(item, roundId, nowIso);
-    total += BigInt(item.amountWon);
-  }
-  record(
-    payout.history,
-    actor,
-    "실패 건 재지급",
-    `${failed.length}명 · ${formatWon(total.toString())}`,
-    nowIso,
-  );
-  finishIfDone(payout, actor, nowIso);
 }
 
 // ── 다른 화면이 읽는 값 ────────────────────────────────────
@@ -730,7 +772,8 @@ export function incompleteRoundsOf(applicationId: string): DistributionRound[] {
   return roundRows()
     .filter(
       (row) =>
-        row.round.applicationId === applicationId && row.status !== "DONE",
+        row.round.applicationId === applicationId &&
+        row.round.status !== "COMPLETED",
     )
     .map((row) => row.round);
 }
@@ -745,10 +788,57 @@ export function pendingReportsOf(applicationId: string): number {
 }
 
 // ── 시연 데이터 ────────────────────────────────────────────
-// 기업 웹이 낸 실적과 지급 요청을 접수한 뒤 직원이 처리한 모습을 실제 처리 규칙대로 만든다.
+// 기업 웹이 낸 실적을 직원이 승인해 분배금을 산정한 모습과, 지급 요청까지 접수된 모습을 실제 처리 규칙대로 만든다.
 function seed() {
-  const listing = allListings().find((item) =>
-    item.history.some((entry) => entry.action === TRADABLE_ACTION),
+  seedSettledApplication();
+  seedAlbumApplication();
+}
+
+/** '하늘결' 미니앨범: 예상 매출 2.4억 − 비용 1.9억 = 순이익 5천만 원, 투자자 몫 40% = 2천만 원. 지급은 직원이 실행한다. */
+function seedAlbumApplication() {
+  const listing = allListings().find(
+    (item) =>
+      item.applicationId === SEED_EXACT_APPLICATION &&
+      item.history.some((entry) => entry.action === TRADABLE_ACTION),
+  );
+  const tradingAt = listing?.history.find(
+    (entry) => entry.action === TRADABLE_ACTION,
+  )?.at;
+  if (!listing || !tradingAt) return;
+  const at = (hours: number) =>
+    new Date(Date.parse(tradingAt) + hours * 3_600_000).toISOString();
+  const report = submitReport(
+    {
+      applicationId: listing.applicationId,
+      revenueWon: "240000000",
+      costWon: "190000000",
+      summary:
+        "미니앨범 발매 후 음원·음반 판매와 공연·콘텐츠 수익 정산 결과(예상치 기준)",
+      evidenceName: "사업_결산_증빙.pdf",
+    },
+    at(6),
+  );
+  approveReport(report.id, REVIEWER, at(6.2));
+  const round = createRound(
+    {
+      reportId: report.id,
+      recordAt: at(7),
+      distributableAmount: (
+        BigInt(report.revenueWon) - BigInt(report.costWon)
+      ).toString(),
+    },
+    REVIEWER,
+    at(7),
+  );
+  confirmRoundPayment(round.id, round.version, REVIEWER, at(7.05));
+  receivePayoutRequest(round.id, round.investorTotalWon, at(7.1));
+}
+
+function seedSettledApplication() {
+  const listing = allListings().find(
+    (item) =>
+      item.applicationId === SEED_SETTLED_APPLICATION &&
+      item.history.some((entry) => entry.action === TRADABLE_ACTION),
   );
   const tradingAt = listing?.history.find(
     (entry) => entry.action === TRADABLE_ACTION,
@@ -758,7 +848,7 @@ function seed() {
   const at = (hours: number) =>
     new Date(Date.parse(tradingAt) + hours * 3_600_000).toISOString();
 
-  // 첫 제출은 증빙 부족으로 반려, 재제출본(같은 분배의 새 버전)이 확정되어 이익 분배가 만들어졌다.
+  // 첫 제출은 증빙 부족으로 반려, 재제출본(같은 분배의 새 버전)이 승인되어 이익 분배가 만들어졌다.
   const first = submitReport(
     {
       applicationId: appId,
@@ -769,7 +859,6 @@ function seed() {
     },
     at(6),
   );
-  startReview(first.id, REVIEWER, at(6.1));
   rejectReport(
     first.id,
     "비용 증빙(세금계산서) 일부가 누락되어 있습니다. 보완 후 다시 제출해 주세요.",
@@ -786,32 +875,21 @@ function seed() {
     },
     at(6.4),
   );
-  startReview(second.id, REVIEWER, at(6.5));
-  confirmReport(second.id, REVIEWER, at(6.6));
-  const round1 = createRound(second.id, REVIEWER, at(7));
-  receivePayoutRequest(round1.id, round1.investorTotalWon, at(7.1));
-  executePayout(round1.id, REVIEWER, at(7.2));
-  // 일부 계좌의 이체 응답이 지연되어 실패로 남은 상태
-  const payout = state().payouts.get(round1.id);
-  if (payout && payout.items.length >= 3) {
-    for (const item of payout.items.slice(-3)) {
-      item.status = "FAILED";
-      item.paidAt = undefined;
-      item.ref = undefined;
-      item.failReason = "이체 응답 지연(결과 미확인)";
-    }
-    payout.completedAt = undefined;
-    record(
-      payout.history,
-      "시스템",
-      "일부 이체 실패",
-      "3명 · 이체 응답 지연(결과 미확인)",
-      at(7.25),
-    );
-  }
+  approveReport(second.id, REVIEWER, at(6.6));
+  createRound(
+    {
+      reportId: second.id,
+      recordAt: at(7),
+      distributableAmount: (
+        BigInt(second.revenueWon) - BigInt(second.costWon)
+      ).toString(),
+    },
+    REVIEWER,
+    at(7),
+  );
 }
 
-export { PAYOUT_STATUSES, REPORT_STATUSES };
+export { REPORT_STATUSES };
 
 /** 사업별 분배 회차(발행인 정산 내역 API가 읽는다) */
 export function roundRowsOfApplication(applicationId: string): RoundRow[] {

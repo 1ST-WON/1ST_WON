@@ -16,7 +16,7 @@ export function ApprovalTiles() {
       title="결재/요청"
       action={
         <Link
-          href="/applications?status=PENDING_APPROVAL"
+          href="/applications?stage=RECEIVED"
           aria-label="결재/요청 더보기"
           className="text-muted transition-colors hover:text-brand"
         >
@@ -43,7 +43,7 @@ export function ApprovalTiles() {
         ))}
       </ul>
       <Link
-        href="/applications?status=PENDING_APPROVAL"
+        href="/applications?stage=RECEIVED"
         className="mt-3 flex h-11 items-center justify-center gap-1.5 rounded-lg bg-brand-soft text-small font-bold text-brand transition-colors hover:bg-brand hover:text-white"
       >
         결재함 바로가기

@@ -8,7 +8,7 @@ import {
   type Offering,
 } from "@/features/offerings/store";
 import {
-  SEED_SETTLED_APPLICATION,
+  SEED_SETTLED_APPLICATIONS,
   getListing,
   seedSettledAt,
 } from "@/features/subscriptions/store";
@@ -38,19 +38,28 @@ function nextRegistrationNo(map: Map<string, Registration>): string {
 }
 
 /**
- * 시연 데이터: 배정·환불까지 끝난 하늘진바이오(APP-2611-0001) 한 건만 전자등록이 완료된 상태로 시작한다.
+ * 시연 데이터: 배정까지 끝난 하늘진바이오(APP-2611-0001)와 '하늘결'(APP-2611-0020)만 전자등록이 완료된 상태로 시작한다.
  * 나머지 상품은 배정·납입이 끝나야 요청할 수 있다.
  */
 function seed(): Map<string, Registration> {
   const map = new Map<string, Registration>();
-  const appId = SEED_SETTLED_APPLICATION;
+  SEED_SETTLED_APPLICATIONS.forEach((appId, index) =>
+    seedOne(map, appId, `ER-2026-${String(121 + index).padStart(5, "0")}`),
+  );
+  return map;
+}
+
+function seedOne(
+  map: Map<string, Registration>,
+  appId: string,
+  registrationNo: string,
+) {
   const productNo = confirmedProductNos().get(appId);
   const closeAt = getOffering(appId)?.record.publication?.closeAt;
   const units = finalIssuedUnits(appId);
-  if (!productNo || !closeAt || !units) return map;
+  if (!productNo || !closeAt || !units) return;
   const requestedAt = seedSettledAt(closeAt, 7);
   const decidedAt = seedSettledAt(closeAt, 8);
-  const registrationNo = "ER-2026-00121";
   map.set(appId, {
     applicationId: appId,
     productNo,
@@ -75,7 +84,6 @@ function seed(): Map<string, Registration> {
       },
     ],
   });
-  return map;
 }
 
 function store(): Map<string, Registration> {

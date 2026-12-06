@@ -4,6 +4,10 @@ import { getApplication } from "@/features/applications/store";
 import type { Application } from "@/features/applications/types";
 import { allListings, listingByCode } from "@/features/listing-support/store";
 import { TRADABLE_ACTION } from "@/features/listing-support/types";
+import {
+  SEED_SETTLED_APPLICATION,
+  SEED_SETTLED_APPLICATIONS,
+} from "@/features/subscriptions/store";
 import { issuanceOf, ledgerOf } from "@/features/token-issuance/store";
 import {
   cashOf,
@@ -294,7 +298,7 @@ export function placeOrder(
   if (!seeding && listing.status !== "TRADABLE") {
     throw new OrderRuleError(
       "ORD-409",
-      "거래 가능한 종목이 아닙니다. 발행이 확정되어 거래 가능 상태인 종목만 주문할 수 있습니다.",
+      "거래 가능한 종목이 아닙니다. 발행이 완료되어 거래 가능 상태인 종목만 주문할 수 있습니다.",
     );
   }
   const issuance = issuanceOf(listing.applicationId);
@@ -582,8 +586,15 @@ export function cancelOrder(id: string, nowIso: string) {
 // ── 시연 데이터 ────────────────────────────────────────────
 // 거래 중인 종목에 다자간·부분체결 사례를 만든다. 실제 접수·체결 규칙(placeOrder·receiveTrade)을 그대로 거친다.
 function seedOrders() {
-  const listing = allListings().find((item) =>
-    item.history.some((entry) => entry.action === TRADABLE_ACTION),
+  for (const applicationId of SEED_SETTLED_APPLICATIONS)
+    seedOrdersOf(applicationId);
+}
+
+function seedOrdersOf(applicationId: string) {
+  const listing = allListings().find(
+    (item) =>
+      item.applicationId === applicationId &&
+      item.history.some((entry) => entry.action === TRADABLE_ACTION),
   );
   const tradingAt = listing?.history.find(
     (entry) => entry.action === TRADABLE_ACTION,
@@ -633,6 +644,16 @@ function seedOrders() {
       hour(h),
     );
 
+  if (applicationId !== SEED_SETTLED_APPLICATION) {
+    // 발행가(1좌 10,000원) 그대로 체결: 정산 완료 1건(20좌), 결제 대기 1건(10좌)
+    const settledSell = place("SELL", 0, 20, 10_000, 1);
+    const settledBuy = place("BUY", 1, 20, 10_000, 1.2);
+    trade(6, settledBuy, settledSell, 20, 10_000, 1.5);
+    const pendingSell = place("SELL", 2, 10, 10_000, 2);
+    const pendingBuy = place("BUY", 3, 10, 10_000, 2.2);
+    trade(7, pendingBuy, pendingSell, 10, 10_000, 2.5);
+    return;
+  }
   // 다자간: A가 50좌 매도 → T1 A→B 10좌, T2 A→C 15좌, 잔여 25좌 취소, T3 D→B 5좌
   const aSell = place("SELL", 0, 50, 12_000, 1);
   const bBuy = place("BUY", 1, 15, 12_000, 1.2);

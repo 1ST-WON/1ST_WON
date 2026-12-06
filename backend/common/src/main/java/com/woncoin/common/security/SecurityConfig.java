@@ -1,8 +1,11 @@
 package com.woncoin.common.security;
 
+import java.util.ArrayList;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -13,6 +16,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
 import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 
@@ -21,12 +25,18 @@ import org.springframework.security.web.util.matcher.RequestMatcher;
 @RequiredArgsConstructor
 public class SecurityConfig {
 
+  // ALB 헬스 체크는 토큰 없이 온다. 다른 actuator 경로는 노출 설정과 별개로 아래 denyAll에 걸린다.
+  private static final RequestMatcher HEALTH =
+      PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/actuator/health/**");
+
   private final SecurityErrorHandler securityErrorHandler;
   private final SecurityPolicy securityPolicy;
 
   @Bean
   public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
-    RequestMatcher publicEndpoints = new OrRequestMatcher(securityPolicy.publicEndpoints());
+    List<RequestMatcher> permitted = new ArrayList<>(securityPolicy.publicEndpoints());
+    permitted.add(HEALTH);
+    RequestMatcher publicEndpoints = new OrRequestMatcher(permitted);
     http.csrf(AbstractHttpConfigurer::disable)
         .formLogin(AbstractHttpConfigurer::disable)
         .httpBasic(AbstractHttpConfigurer::disable)

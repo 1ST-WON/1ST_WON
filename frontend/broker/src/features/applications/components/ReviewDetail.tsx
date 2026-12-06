@@ -29,15 +29,6 @@ const FUND_USE_COLORS = [
   "bg-[#9aa6b8]",
 ];
 
-function ReceivedNotice() {
-  return (
-    <p className="mb-4 rounded-xl bg-[#fff6e5] px-4 py-2.5 text-small text-amber-800">
-      접수 대기 중인 신청입니다. 화면 오른쪽 위의 &lsquo;심사 접수&rsquo;를 눌러
-      검토를 시작하면 서류 확인, 체크리스트, 가치평가를 입력할 수 있습니다.
-    </p>
-  );
-}
-
 function InfoPanel({ application }: { application: Application }) {
   const { project, offer } = application;
   const fundUse = fundUsePlanOf(application);
@@ -254,9 +245,7 @@ function ValuationPanel({
     (valuation.status === "NOT_REGISTERED" ||
       valuation.status === "RETURNED" ||
       valuation.status === "FAILED");
-  const decidable =
-    valuation.status === "IN_REVIEW" &&
-    (editable || application.status === "PENDING_APPROVAL");
+  const decidable = valuation.status === "IN_REVIEW" && editable;
 
   return (
     // 승인 카드는 승인 대기일 때만 오른쪽에 나타나고, 그 외에는 결과가 전체 폭을 쓴다.
@@ -282,9 +271,7 @@ function ValuationPanel({
         {!requestable && valuation.status === "NOT_REGISTERED" && (
           <Card>
             <p className="py-10 text-center text-body text-muted">
-              {application.status === "RECEIVED"
-                ? "심사 접수 후 외부 심사·가치평가를 요청할 수 있습니다."
-                : "외부 심사·가치평가를 요청한 이력이 없습니다."}
+              외부 심사·가치평가를 요청한 이력이 없습니다.
             </p>
           </Card>
         )}
@@ -308,37 +295,22 @@ export const ReviewDetail = asyncView(async function ReviewDetail({
   application: Application;
   initialTab: DetailTab;
 }) {
-  const editable =
-    application.status === "REVIEW" || application.status === "SUPPLEMENT";
-  const received = application.status === "RECEIVED";
   const open = OPEN_STATUSES.includes(application.status);
-  const canReject = received || open;
+  const editable = open;
+  const canReject = open;
   const canConfirm = open;
 
   const panels: Record<DetailTab, ReactNode> = {
     info: <InfoPanel application={application} />,
     docs: (
-      <>
-        {received && <ReceivedNotice />}
-        <DocumentReview
-          applicationId={application.id}
-          documents={application.documents}
-          editable={editable}
-        />
-      </>
+      <DocumentReview
+        applicationId={application.id}
+        documents={application.documents}
+        editable={editable}
+      />
     ),
-    review: (
-      <>
-        {received && <ReceivedNotice />}
-        <ReviewPanel application={application} editable={editable} />
-      </>
-    ),
-    valuation: (
-      <>
-        {received && <ReceivedNotice />}
-        <ValuationPanel application={application} editable={editable} />
-      </>
-    ),
+    review: <ReviewPanel application={application} editable={editable} />,
+    valuation: <ValuationPanel application={application} editable={editable} />,
     history: <HistoryTimeline history={application.history} />,
   };
 
@@ -352,14 +324,13 @@ export const ReviewDetail = asyncView(async function ReviewDetail({
       title={application.project.title}
       initialTab={initialTab}
       docCount={application.documents.length}
+      canSupplement={open}
       canReject={canReject}
       canConfirm={canConfirm}
       confirmDisabledReason={
-        received
-          ? "먼저 심사 접수를 처리해 주세요."
-          : finished
-            ? "이미 심사가 끝난 신청입니다."
-            : "현재 상태에서는 확정할 수 없습니다."
+        finished
+          ? "이미 심사가 끝난 신청입니다."
+          : "현재 상태에서는 확정할 수 없습니다."
       }
       rejectDisabledReason="이미 심사가 끝난 신청입니다."
       desiredAmountWon={application.offer.targetAmountWon}

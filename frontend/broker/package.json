@@ -9,7 +9,7 @@
     "typecheck": "pnpm api && tsc --noEmit",
     "api": "openapi-typescript ../../backend/broker/openapi.json -o src/shared/api/schema.d.ts",
     "preview": "vite preview",
-    "test": "node --import tsx --test src/shared/api/browser-auth.test.ts"
+    "test": "node --import tsx --test src/shared/api/browser-auth.test.ts src/features/distribution/distribution.test.ts src/features/distribution/distribution-payout.test.ts src/features/distribution/distribution-settlement.test.ts"
   },
   "dependencies": {
     "@fontsource-variable/noto-sans-kr": "5.3.1",

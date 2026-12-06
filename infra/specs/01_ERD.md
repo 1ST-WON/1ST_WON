@@ -235,3 +235,19 @@ Broker의 Refresh Token 기록은 위 `broker.sessions`와 직원 관계를 재�
 `broker.issuance_applications`에 생성 시각 `created_at`(TIMESTAMPTZ NOT NULL, 기본 now())을 추가했다. 사업의 현재 계약은 가장 최근 발행 신청(created_at 내림차순, 같으면 id)에서 고른다. 기존 행은 마이그레이션 실행 시각으로 모두 같아 id 순이다. 컬럼 추가만 했으며 FK·제약 변경은 없다. [변경 DDL](../flyway/sql/V20261205075445__add_broker_issuance_application_created_at.sql)
 
 계약 거절 시 `broker.investment_contracts`에 거절한 Issuer 사용자 ID, 시각, 선택 사유를 기록한다. 계약 상태 CHECK에 REJECTED, 발행 신청 상태 CHECK에 CANCELLED를 추가했다. [변경 DDL](../flyway/sql/V20261205140322__add_broker_contract_outcomes.sql)
+
+## 공모 PDF 연결
+
+`broker.offering_filings.document_ref`는 신고서 PDF의 객체 키다. `broker.offerings.disclosure_ref`는 최신 투자설명서 PDF를 가리킨다. 신규 신고는 동일 PDF 객체를 두 필드에서 참조한다. PDF는 Broker 전용 객체 저장소에 보관한다. [변경 DDL](../flyway/sql/V20261205141412__add_broker_offering_documents.sql)
+
+## 증권신고 서류별 첨부
+
+`broker.offering_filing_attachments.filing_id`는 `broker.offering_filings.id`를 참조한다. 신고 건과 문서 유형에 한 파일만 연결한다. [변경 DDL](../flyway/sql/V20261205150913__add_broker_filing_attachments.sql)
+
+## 실적보고 심사
+
+`broker.performance_reports.security_id`는 발행 종목, `decided_by`는 심사한 Broker 직원을 참조한다. 기업 ID는 Issuer 논리 참조다. 기존 보고서에는 새 참조가 없을 수 있다.
+
+## 분배 회차 지급 이력
+
+회차 확정·완료 시각은 `broker.distribution_rounds`, 요청 접수 시각은 `broker.payout_requests`에 기록한다. 기존 FK와 지급 행별 PAID 유일 인덱스를 재사용한다.

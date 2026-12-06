@@ -21,6 +21,8 @@ interface SeedInput {
   category: "특허/IP 사업화" | "신제품 양산" | "콘텐츠 제작";
   summary: string;
   targetAmountWon: string;
+  /** 지정하지 않으면 희망 조달금액의 4배로 둔다 */
+  projectCostWon?: string;
   unitPriceWon: string;
   documentStatuses: DocumentStatus[];
   checklistDone: number;
@@ -35,6 +37,13 @@ const CORE_DOCUMENT_BY_CATEGORY: Record<SeedInput["category"], string> = {
   "콘텐츠 제작": "콘텐츠 제작 기획서",
 };
 
+function projectCostOf(input: SeedInput): string {
+  return (
+    input.projectCostWon ??
+    (BigInt(input.targetAmountWon) * BigInt(4)).toString()
+  );
+}
+
 function buildDocuments(input: SeedInput): ApplicationDocument[] {
   const { company, submittedAt, targetAmountWon, category, title } = input;
   const definitions: Array<
@@ -47,7 +56,7 @@ function buildDocuments(input: SeedInput): ApplicationDocument[] {
         { label: "사업명", value: title },
         {
           label: "총사업비",
-          value: formatWon((BigInt(targetAmountWon) * BigInt(4)).toString()),
+          value: formatWon(projectCostOf(input)),
         },
         { label: "희망 조달금액", value: formatWon(targetAmountWon) },
         { label: "사업 기간", value: "18개월" },
@@ -221,7 +230,7 @@ function toApplication(input: SeedInput): Application {
     ],
     offer: {
       // 시연 기준: 총사업비는 희망 조달금액의 4배(1억 원 조달 → 총사업비 4억 원)로 둔다.
-      projectCostWon: (BigInt(input.targetAmountWon) * BigInt(4)).toString(),
+      projectCostWon: projectCostOf(input),
       targetAmountWon: input.targetAmountWon,
       unitPriceWon: input.unitPriceWon,
       // 12/2 시연 정책: 최소 성립 비율은 100%로 고정한다.
@@ -358,7 +367,7 @@ const seeds: SeedInput[] = [
   {
     seq: 5,
     submittedAt: "2026-11-12T02:30:00Z",
-    status: "PENDING_APPROVAL",
+    status: "RECEIVED",
     assignee: "박심사",
     company: {
       name: "한결첨단소재",
@@ -384,7 +393,7 @@ const seeds: SeedInput[] = [
   {
     seq: 6,
     submittedAt: "2026-11-14T06:10:00Z",
-    status: "PENDING_APPROVAL",
+    status: "RECEIVED",
     assignee: "최검토",
     company: {
       name: "수소로에너지",
@@ -409,7 +418,7 @@ const seeds: SeedInput[] = [
   {
     seq: 7,
     submittedAt: "2026-11-16T01:00:00Z",
-    status: "REVIEW",
+    status: "RECEIVED",
     assignee: "박심사",
     company: {
       name: "누리로보틱스",
@@ -452,7 +461,7 @@ const seeds: SeedInput[] = [
   {
     seq: 9,
     submittedAt: "2026-11-18T07:50:00Z",
-    status: "REVIEW",
+    status: "RECEIVED",
     assignee: "박심사",
     company: {
       name: "소노케어메디칼",
@@ -524,7 +533,7 @@ const seeds: SeedInput[] = [
   {
     seq: 12,
     submittedAt: "2026-11-21T00:55:00Z",
-    status: "REVIEW",
+    status: "RECEIVED",
     assignee: "박심사",
     company: {
       name: "스왑모빌리티",
@@ -546,7 +555,7 @@ const seeds: SeedInput[] = [
   {
     seq: 13,
     submittedAt: "2026-11-22T23:30:00Z",
-    status: "REVIEW",
+    status: "RECEIVED",
     assignee: "최검토",
     company: {
       name: "뉴로칩랩스",
@@ -720,6 +729,29 @@ const seeds: SeedInput[] = [
       { at: "2026-11-17T00:30:00Z", actor: "최검토", action: "결재 요청" },
       { at: "2026-11-17T06:00:00Z", actor: "김우리", action: "승인" },
     ],
+  },
+  {
+    seq: 20,
+    submittedAt: "2026-11-24T02:00:00Z",
+    status: "RECEIVED",
+    assignee: "박심사",
+    company: {
+      name: "블루모먼트엔터테인먼트",
+      ceo: "서하윤",
+      businessNumber: "211-88-04217",
+      industry: "음악·공연",
+      foundedOn: "2022-03-14",
+    },
+    title: "신인 아티스트 '하늘결' 데뷔 미니앨범 제작 프로젝트",
+    category: "콘텐츠 제작",
+    summary:
+      "신인 아티스트 '하늘결'의 데뷔 미니앨범(타이틀곡 포함 5곡)을 기획·녹음·제작하고 음원과 실물 앨범을 유통합니다. 앨범 콘셉트는 '새벽 푸른빛'이며 발매 후 음원·음반 판매와 공연·콘텐츠 수익을 사업 성과로 정산합니다. 사업 기간은 2027-01-15부터 2027-08-31까지이고, 예상 매출은 추정치이며 실제 성과는 달라질 수 있습니다.",
+    targetAmountWon: "100000000",
+    projectCostWon: "150000000",
+    unitPriceWon: "10000",
+    documentStatuses: ["UNCHECKED", "UNCHECKED", "UNCHECKED", "UNCHECKED"],
+    checklistDone: 0,
+    ipValuation: "NOT_REGISTERED",
   },
 ];
 

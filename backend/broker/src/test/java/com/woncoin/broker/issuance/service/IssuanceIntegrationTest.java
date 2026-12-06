@@ -3,6 +3,10 @@ package com.woncoin.broker.issuance.service;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.woncoin.broker.blockchain.repository.SettlementSnapshotRepository;
 import com.woncoin.broker.blockchain.service.IssuanceChain;
@@ -10,8 +14,11 @@ import com.woncoin.broker.global.support.IntegrationTestSupport;
 import com.woncoin.broker.issuance.dto.IssuanceDtos.*;
 import com.woncoin.broker.issuance.repository.IssuanceRepository;
 import com.woncoin.common.exception.BusinessException;
+import com.woncoin.common.integration.OutboxWriter;
+import com.woncoin.common.security.JwtTokenProvider;
 import java.math.BigInteger;
 import java.nio.file.Files;
+import java.time.Instant;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,6 +26,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.web3j.crypto.Hash;
@@ -27,6 +35,7 @@ import tools.jackson.databind.ObjectMapper;
 @Transactional
 @TestPropertySource(
     properties = "BLOCKCHAIN_OWNER_ADDRESS=0x8888888888888888888888888888888888888888")
+@TestPropertySource(properties = "ISSUER_BROKER_SERVICE_TOKEN=issuer-performance-report-test-token")
 class IssuanceIntegrationTest extends IntegrationTestSupport {
   private static final UUID SECURITY = UUID.fromString("92000000-0000-4000-8000-000000000010");
   private static final UUID OFFERING = UUID.fromString("92000000-0000-4000-8000-000000000009");
@@ -41,6 +50,9 @@ class IssuanceIntegrationTest extends IntegrationTestSupport {
   @Autowired JdbcTemplate jdbc;
   @Autowired JdbcClient client;
   @Autowired ObjectMapper mapper;
+  @Autowired OutboxWriter outbox;
+  @Autowired JwtTokenProvider tokens;
+  @Autowired MockMvc mvc;
   @MockitoBean IssuanceChain chain;
 
   @Test
@@ -107,7 +119,8 @@ class IssuanceIntegrationTest extends IntegrationTestSupport {
     when(chain.isCanonical(receipt, BLOCK)).thenReturn(true);
     when(chain.supply(TOKEN, BLOCK)).thenReturn(BigInteger.valueOf(10000));
     var reconcile =
-        new IssuanceReconciliation(repository, service, chain, snapshots, transactions, client);
+        new IssuanceReconciliation(
+            repository, service, chain, snapshots, transactions, client, outbox);
     reconcile.reconcile(id);
     reconcile.reconcile(id);
     // then
@@ -122,6 +135,151 @@ class IssuanceIntegrationTest extends IntegrationTestSupport {
             jdbc.queryForObject(
                 "SELECT trading_status FROM broker.securities WHERE id=?", String.class, SECURITY))
         .isEqualTo("NOT_OPEN");
+    assertThat(
+            jdbc.queryForList(
+                """
+                SELECT payload->>'securityId' FROM broker.integration_outboxes
+                WHERE event_type='PROJECT_SECURITY_ISSUED' AND payload->>'securityId'=?
+                """,
+                String.class,
+                SECURITY.toString()))
+        .containsExactly(SECURITY.toString());
+    reviewAndCalculate();
+  }
+
+  private void reviewAndCalculate() throws Exception {
+    UUID project = UUID.fromString("92000000-0000-4000-8000-000000000002");
+    UUID company = UUID.randomUUID();
+    UUID report = UUID.randomUUID();
+    UUID document = UUID.randomUUID();
+    jdbc.update(
+        "UPDATE broker.project_reviews SET company_id=? WHERE external_project_id=?",
+        company,
+        project);
+    Long actor =
+        jdbc.queryForObject(
+            """
+            INSERT INTO broker.users (login_id, role, status) VALUES ('performance-review-test','STAFF','ACTIVE')
+            RETURNING id
+            """,
+            Long.class);
+    String staff = "Bearer " + tokens.issue(actor, "STAFF").value();
+    String issuer = "Bearer issuer-performance-report-test-token";
+    String event =
+        """
+        {"eventId":"%s","eventType":"PERFORMANCE_REPORT_SUBMITTED","aggregateId":"%s",
+         "occurredAt":"2026-12-05T00:00:00Z","payload":{"reportId":"%s","projectId":"%s",
+         "companyId":"%s","securityId":"%s","periodStart":"2026-11-01","periodEnd":"2026-11-30",
+         "summary":"Demo report","submittedAt":"2026-12-05T00:00:00Z","documents":[
+          {"documentId":"%s","documentType":"OTHER","version":1,
+           "objectRef":"project-documents/%s.pdf","checksum":"%s"}]}}
+        """
+            .formatted(
+                UUID.randomUUID(),
+                project,
+                report,
+                project,
+                company,
+                SECURITY,
+                document,
+                document,
+                "a".repeat(64));
+    String inbox = "/api/v1/internal/issuer/events";
+    mvc.perform(
+            post(inbox)
+                .header("Authorization", issuer)
+                .contentType("application/json")
+                .content(event))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.outcome").value("APPLIED"));
+    mvc.perform(
+            post(inbox)
+                .header("Authorization", issuer)
+                .contentType("application/json")
+                .content(event))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.outcome").value("DUPLICATE"));
+    String reports = "/api/v1/performance-reports";
+    mvc.perform(get(reports)).andExpect(status().isUnauthorized());
+    mvc.perform(get(reports).param("status", "SUBMITTED").header("Authorization", staff))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items[0].reportId").value(report.toString()));
+    mvc.perform(get(reports + "/" + report).header("Authorization", staff))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.documentIds[0]").value(document.toString()));
+    String decision = reports + "/" + report + "/decisions";
+    mvc.perform(
+            post(decision)
+                .header("Authorization", staff)
+                .header("Idempotency-Key", "invalid")
+                .contentType("application/json")
+                .content("{\"decision\":\"REJECTED\"}"))
+        .andExpect(status().isBadRequest());
+    mvc.perform(
+            post(decision)
+                .header("Authorization", staff)
+                .header("Idempotency-Key", "approve")
+                .contentType("application/json")
+                .content("{\"decision\":\"APPROVED\"}"))
+        .andExpect(status().isAccepted())
+        .andExpect(jsonPath("$.status").value("APPROVED"));
+    mvc.perform(
+            post(decision)
+                .header("Authorization", staff)
+                .header("Idempotency-Key", "approve")
+                .contentType("application/json")
+                .content("{\"decision\":\"APPROVED\"}"))
+        .andExpect(status().isAccepted())
+        .andExpect(jsonPath("$.status").value("APPROVED"));
+    mvc.perform(
+            get("/api/v1/internal/issuer/projects/" + project + "/performance-reports")
+                .header("Authorization", issuer)
+                .header("X-Issuer-Project-Id", project.toString()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items[0].reviewStatus").value("APPROVED"));
+    mvc.perform(
+            post("/api/v1/securities/" + SECURITY + "/distribution-rounds")
+                .header("Authorization", staff)
+                .header("Idempotency-Key", "round")
+                .contentType("application/json")
+                .content(
+                    """
+                    {"reportId":"%s","recordAt":"%s","timezone":"Asia/Seoul","distributableAmount":"10000"}
+                    """
+                        .formatted(report, Instant.now())))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.status").value("CALCULATED"))
+        .andExpect(jsonPath("$.issuerAmount").value("6000"));
+
+    UUID rejected = UUID.randomUUID();
+    String rejectedEvent =
+        event
+            .replace(report.toString(), rejected.toString())
+            .replace(
+                mapper.readTree(event).path("eventId").asString(), UUID.randomUUID().toString());
+    mvc.perform(
+            post(inbox)
+                .header("Authorization", issuer)
+                .contentType("application/json")
+                .content(rejectedEvent))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.outcome").value("APPLIED"));
+    mvc.perform(
+            post(reports + "/" + rejected + "/decisions")
+                .header("Authorization", staff)
+                .header("Idempotency-Key", "reject")
+                .contentType("application/json")
+                .content("{\"decision\":\"REJECTED\",\"reason\":\"Evidence missing\"}"))
+        .andExpect(status().isAccepted())
+        .andExpect(jsonPath("$.status").value("REJECTED"));
+    mvc.perform(
+            get("/api/v1/internal/issuer/projects/" + project + "/performance-reports")
+                .header("Authorization", issuer)
+                .header("X-Issuer-Project-Id", project.toString()))
+        .andExpect(status().isOk())
+        .andExpect(
+            jsonPath("$.items[?(@.reportId == '%s')].reason".formatted(rejected))
+                .value(org.hamcrest.Matchers.hasItem("Evidence missing")));
   }
 
   @Test

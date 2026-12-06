@@ -6,8 +6,8 @@ import type { Application } from "../types";
 
 const stageText: Record<ReviewStage, string> = {
   RECEIVED: "text-foreground/75",
-  IN_REVIEW: "text-accent",
-  COMPLETED: "text-emerald-700",
+  SUPPLEMENT: "text-accent",
+  APPROVED: "text-emerald-700",
   REJECTED: "text-up",
 };
 

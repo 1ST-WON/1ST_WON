@@ -1,6 +1,8 @@
 package com.woncoin.broker.integration.service;
 
 import com.woncoin.broker.company.repository.CompanyDecisionRepository;
+import com.woncoin.broker.distribution.dto.DistributionPayments.Requested;
+import com.woncoin.broker.distribution.service.DistributionPaymentService;
 import com.woncoin.broker.integration.dto.IssuerEvents.CompanyRegistration;
 import com.woncoin.broker.integration.dto.IssuerEvents.Outcome;
 import com.woncoin.broker.integration.dto.IssuerEvents.Request;
@@ -8,6 +10,8 @@ import com.woncoin.broker.integration.dto.IssuerEvents.Response;
 import com.woncoin.broker.issuanceapplication.dto.IssuanceApplications;
 import com.woncoin.broker.issuanceapplication.repository.IssuanceApplicationRepository;
 import com.woncoin.broker.issuanceapplication.service.IssuanceApplicationService;
+import com.woncoin.broker.performancereview.dto.PerformanceReviews;
+import com.woncoin.broker.performancereview.repository.PerformanceReviewRepository;
 import com.woncoin.broker.projectreview.dto.ProjectReviews.Document;
 import com.woncoin.broker.projectreview.dto.ProjectReviews.Submitted;
 import com.woncoin.broker.projectreview.repository.ProjectReviewRepository;
@@ -33,6 +37,8 @@ public class IssuerEventService {
   private final ProjectReviewRepository reviews;
   private final IssuanceApplicationRepository applications;
   private final IssuanceApplicationService issuance;
+  private final PerformanceReviewRepository performanceReviews;
+  private final DistributionPaymentService distributionPayments;
   private final Validator validator;
   private final ObjectMapper mapper;
 
@@ -109,6 +115,26 @@ public class IssuerEventService {
                 actor,
                 request.rejectedAt(),
                 request.reason());
+      }
+      case "PERFORMANCE_REPORT_SUBMITTED" -> {
+        var request = payload(event, PerformanceReviews.Submitted.class);
+        if (!request.projectId().toString().equals(event.aggregateId())
+            || request.documents().stream().map(Document::documentId).distinct().count()
+                != request.documents().size()) {
+          throw new BusinessException(CommonErrorCode.INVALID_INPUT);
+        }
+        yield () -> performanceReviews.receive(request);
+      }
+      case "PAYOUT_REQUESTED" -> {
+        var version = event.payload().path("expectedVersion");
+        if (!version.isIntegralNumber() || !version.canConvertToLong()) {
+          throw new BusinessException(CommonErrorCode.INVALID_INPUT);
+        }
+        var request = payload(event, Requested.class);
+        if (!request.projectId().toString().equals(event.aggregateId())) {
+          throw new BusinessException(CommonErrorCode.INVALID_INPUT);
+        }
+        yield () -> distributionPayments.receive(request);
       }
       default -> throw new BusinessException(CommonErrorCode.INVALID_INPUT);
     };

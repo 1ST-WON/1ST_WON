@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 
 import com.woncoin.common.exception.BusinessException;
 import com.woncoin.common.exception.CommonErrorCode;
+import com.woncoin.common.logging.LogFields;
 import com.woncoin.issuer.report.dto.IssuerReports.Events;
 import com.woncoin.issuer.report.dto.IssuerReports.Issuance;
 import com.woncoin.issuer.report.dto.IssuerReports.Rights;
@@ -23,6 +24,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.slf4j.MDC;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 
@@ -534,6 +536,36 @@ class BrokerIssuerReportClientTest {
   private Issuance issuance() {
     return client()
         .report("securities", SECURITY, "issuance-results", PROJECT, Map.of(), Issuance.class);
+  }
+
+  @Test
+  void 요청_처리_중이면_가짜_Broker가_같은_X_Request_Id를_받는다() {
+    // given
+    BROKER.json(ISSUANCE_PATH, ISSUANCE_JSON);
+    MDC.put(LogFields.REQUEST_ID, "req-propagated-1");
+
+    // when
+    try {
+      client()
+          .report("securities", SECURITY, "issuance-results", PROJECT, Map.of(), Issuance.class);
+    } finally {
+      MDC.remove(LogFields.REQUEST_ID);
+    }
+
+    // then
+    assertThat(BROKER.requests().getFirst().requestId()).isEqualTo("req-propagated-1");
+  }
+
+  @Test
+  void 요청_밖에서_부르면_X_Request_Id를_싣지_않는다() {
+    // given
+    BROKER.json(ISSUANCE_PATH, ISSUANCE_JSON);
+
+    // when
+    client().report("securities", SECURITY, "issuance-results", PROJECT, Map.of(), Issuance.class);
+
+    // then
+    assertThat(BROKER.requests().getFirst().requestId()).isNull();
   }
 
   private static BrokerIssuerReportClient client() {

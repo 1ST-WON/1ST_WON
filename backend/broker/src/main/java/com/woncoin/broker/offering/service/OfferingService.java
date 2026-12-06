@@ -6,6 +6,7 @@ import static com.woncoin.broker.offering.service.OfferingErrorCode.REQUIREMENTS
 import static com.woncoin.common.exception.CommonErrorCode.INVALID_INPUT;
 
 import com.woncoin.broker.global.idempotency.BrokerIdempotencyService;
+import com.woncoin.broker.global.outbox.CompanyDecisionRelayConfig;
 import com.woncoin.broker.global.web.BrokerStaffAccess;
 import com.woncoin.broker.offering.dto.OfferingRequests.Create;
 import com.woncoin.broker.offering.dto.OfferingRequests.Publish;
@@ -16,11 +17,13 @@ import com.woncoin.broker.offering.dto.OfferingResponses.Subscriptions;
 import com.woncoin.broker.offering.repository.OfferingRepository;
 import com.woncoin.common.exception.BusinessException;
 import com.woncoin.common.exception.CommonErrorCode;
+import com.woncoin.common.integration.OutboxWriter;
 import com.woncoin.common.mts.PublicOfferings.Filter;
 import com.woncoin.common.mts.PublicOfferings.Offering;
 import com.woncoin.common.mts.PublicOfferings.Page;
 import java.math.BigInteger;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -39,7 +42,10 @@ public class OfferingService {
   private final OfferingRepository repository;
   private final BrokerIdempotencyService idempotency;
   private final BrokerStaffAccess staff;
+  private final OutboxWriter outbox;
   private final Clock clock;
+
+  private record OfferingLinked(UUID projectId, UUID offeringId, Instant linkedAt) {}
 
   @Transactional
   public Created create(String actor, String key, Create request) {
@@ -101,17 +107,26 @@ public class OfferingService {
       throw new BusinessException(INVALID_INPUT);
     }
     UUID applicationId = request.applicationId();
-    String status =
+    var application =
         repository
             .lockApplication(applicationId)
             .orElseThrow(() -> new BusinessException(NOT_FOUND));
-    if (!"APPROVED".equals(status) || !repository.hasAcceptedContract(applicationId)) {
+    if (!"APPROVED".equals(application.status())
+        || !repository.hasAcceptedContract(applicationId)) {
       throw new BusinessException(REQUIREMENTS_NOT_MET);
     }
     if (repository.hasActiveOffering(applicationId)) {
       throw new BusinessException(CONFLICT);
     }
-    return repository.create(request, quantity, limit);
+    var created = repository.create(request, quantity, limit);
+    outbox.append(
+        CompanyDecisionRelayConfig.PROJECT_OFFERING_LINKED,
+        application.projectId().toString(),
+        new OfferingLinked(
+            application.projectId(),
+            created.offeringId(),
+            clock.instant().truncatedTo(ChronoUnit.MICROS)));
+    return created;
   }
 
   private Published publishOffering(UUID id, long expectedVersion) {

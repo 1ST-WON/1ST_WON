@@ -42,13 +42,17 @@ public class ProjectReviewRepository {
     return true;
   }
 
+  // Issuer가 보완 요청을 반영하고 사장님이 바로 보완을 낸 경우, Broker 상태 반영이 아직이어도 받는다.
   public boolean resubmit(Submitted input, Instant receivedAt) {
     int updated =
         jdbc.sql(
                 """
-                UPDATE broker.project_reviews SET status='RECEIVED', received_at=:at
+                UPDATE broker.project_reviews
+                SET status='RECEIVED', pending_status=NULL, received_at=:at
                 WHERE id=:id AND external_project_id=:project AND company_id=:company
-                  AND status='SUPPLEMENT_REQUIRED' AND received_at<:at
+                  AND (status='SUPPLEMENT_REQUIRED'
+                    OR (status='RECEIVED' AND pending_status='SUPPLEMENT_REQUIRED'))
+                  AND received_at<:at
                 """)
             .param("id", input.reviewId())
             .param("project", input.projectId())
@@ -80,12 +84,16 @@ public class ProjectReviewRepository {
     }
   }
 
-  public Optional<Status> lockStatus(UUID id) {
-    return jdbc.sql("SELECT status FROM broker.project_reviews WHERE id=? FOR UPDATE")
+  public Optional<Locked> lock(UUID id) {
+    return jdbc.sql(
+            "SELECT status, pending_status FROM broker.project_reviews WHERE id=? FOR UPDATE")
         .param(id)
-        .query(Status.class)
+        .query(
+            (row, index) -> new Locked(Status.valueOf(row.getString(1)), row.getString(2) != null))
         .optional();
   }
+
+  public record Locked(Status status, boolean decisionPending) {}
 
   public Transition recordAction(
       UUID id,
@@ -110,7 +118,8 @@ public class ProjectReviewRepository {
         .update();
     return jdbc.sql(
             """
-            UPDATE broker.project_reviews SET status=:status, status_sequence=status_sequence+1
+            UPDATE broker.project_reviews
+            SET pending_status=:status, status_sequence=status_sequence+1
             WHERE id=:id RETURNING external_project_id, status_sequence
             """)
         .param("status", status.name())
@@ -120,6 +129,19 @@ public class ProjectReviewRepository {
   }
 
   public record Transition(UUID projectId, long sequence) {}
+
+  // Issuer가 결정을 받은 뒤에만 심사 상태를 바꾼다. 같은 순번을 다시 반영해도, 보완 재접수가 먼저 처리했어도 바뀌는 행이 없다.
+  public boolean applyPending(UUID id, long sequence) {
+    return jdbc.sql(
+                """
+                UPDATE broker.project_reviews SET status=pending_status, pending_status=NULL
+                WHERE id=:id AND status_sequence=:sequence AND pending_status IS NOT NULL
+                """)
+            .param("id", id)
+            .param("sequence", sequence)
+            .update()
+        > 0;
+  }
 
   public List<Review> list(Status status, int page, int size) {
     var rows =

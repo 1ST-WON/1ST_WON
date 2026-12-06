@@ -101,7 +101,8 @@ public final class FakeBroker implements AutoCloseable {
             exchange.getRequestHeaders().getFirst("Authorization"),
             exchange.getRequestHeaders().getFirst("X-Issuer-Project-Id"),
             exchange.getRequestHeaders().getFirst("Content-Type"),
-            new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
+            new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8),
+            exchange.getRequestHeaders().getFirst("X-Request-Id")));
     Reply reply =
         replies.getOrDefault(path, new Reply(404, null, "", Duration.ZERO, null, Duration.ZERO));
     try {
@@ -147,5 +148,6 @@ public final class FakeBroker implements AutoCloseable {
       String authorization,
       String projectHeader,
       String contentType,
-      String body) {}
+      String body,
+      String requestId) {}
 }

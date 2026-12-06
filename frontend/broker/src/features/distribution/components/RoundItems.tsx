@@ -1,4 +1,3 @@
-import { formatKstDateTime } from "@/shared/lib/datetime";
 import { formatUnits, formatWon } from "@/shared/lib/money";
 import type { PayItemStatus } from "../types";
 import { PayItemText } from "./common";
@@ -8,27 +7,28 @@ export interface ItemRow {
   investorName: string;
   /** 기준 시각 보유 좌수. 없으면 열을 감춘다. */
   units?: string;
-  amountWon: string;
+  amountWon?: string;
   status?: PayItemStatus;
-  attempts?: number;
-  at?: string;
-  note?: string;
+  ref?: string;
 }
 
 /** 계좌별 분배금(또는 지급 결과) 표. 행이 많아도 높이를 제한해 스크롤한다. */
 export function RoundItems({
   rows,
   emptyText,
+  withResult = false,
 }: {
   rows: ItemRow[];
   emptyText: string;
+  /** 지급 요청 전에도 지급 상태·참조번호 칸을 두고 값이 없으면 —로 보여 준다. */
+  withResult?: boolean;
 }) {
   if (rows.length === 0)
     return (
       <p className="py-8 text-center text-small text-muted">{emptyText}</p>
     );
   const withUnits = rows.some((row) => row.units !== undefined);
-  const withStatus = rows.some((row) => row.status !== undefined);
+  const withStatus = withResult || rows.some((row) => row.status !== undefined);
   return (
     <div className="max-h-[360px] overflow-auto rounded-xl border border-line">
       <table className="w-full min-w-[520px] text-small">
@@ -53,11 +53,8 @@ export function RoundItems({
                 <th scope="col" className="px-4 py-2.5 text-left font-medium">
                   지급상태
                 </th>
-                <th scope="col" className="px-2 py-2.5 text-right font-medium">
-                  시도
-                </th>
                 <th scope="col" className="px-4 py-2.5 text-left font-medium">
-                  처리 결과
+                  지급 참조번호
                 </th>
               </>
             )}
@@ -75,24 +72,19 @@ export function RoundItems({
               <td className="px-2 py-2.5 font-medium">{row.investorName}</td>
               {withUnits && (
                 <td className="whitespace-nowrap px-2 py-2.5 text-right tabular-nums">
-                  {row.units ? formatUnits(row.units) : "-"}
+                  {row.units ? formatUnits(row.units) : "—"}
                 </td>
               )}
               <td className="whitespace-nowrap px-2 py-2.5 text-right font-bold tabular-nums">
-                {formatWon(row.amountWon)}
+                {row.amountWon ? formatWon(row.amountWon) : "—"}
               </td>
               {withStatus && (
                 <>
                   <td className="px-4 py-2.5">
-                    {row.status ? <PayItemText status={row.status} /> : "-"}
+                    {row.status ? <PayItemText status={row.status} /> : "—"}
                   </td>
-                  <td className="px-2 py-2.5 text-right tabular-nums">
-                    {row.attempts ?? 0}
-                  </td>
-                  <td
-                    className={`px-4 py-2.5 text-caption tabular-nums ${row.status === "FAILED" ? "text-up" : "text-muted"}`}
-                  >
-                    {row.note ?? (row.at ? formatKstDateTime(row.at) : "-")}
+                  <td className="px-4 py-2.5 text-caption tabular-nums text-muted">
+                    {row.ref ?? "—"}
                   </td>
                 </>
               )}

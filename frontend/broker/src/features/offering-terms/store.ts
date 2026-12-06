@@ -203,6 +203,20 @@ const SEEDS: Seed[] = [
     draft: { offerFrom: "2026-12-14" },
     events: [],
   },
+  {
+    appSeq: 20,
+    status: "REVIEWING",
+    assignee: "박재롬",
+    registeredAt: "2026-11-29T05:00:00Z",
+    termsVersion: 1,
+    draft: {
+      offerFrom: "2026-11-27",
+      offerTo: "2026-12-03",
+      allocationDate: "2026-12-05",
+      paymentDate: "2026-12-06",
+    },
+    events: [["2026-11-29T07:00:00Z", "임시 저장", "공모 조건 v1"]],
+  },
 ];
 
 function productNo(seq: number) {
@@ -418,7 +432,11 @@ function allRows(): ConditionRow[] {
   return [...store().values()]
     .map(toRow)
     .filter((row): row is ConditionRow => row !== null)
-    .sort((a, b) => a.condition.productNo.localeCompare(b.condition.productNo));
+    .sort(
+      (a, b) =>
+        b.condition.registeredAt.localeCompare(a.condition.registeredAt) ||
+        a.condition.productNo.localeCompare(b.condition.productNo),
+    );
 }
 
 export function searchConditions(query: TermsQuery): {

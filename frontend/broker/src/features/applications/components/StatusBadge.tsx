@@ -3,9 +3,7 @@ import { STATUS_LABELS, type ApplicationStatus } from "../types";
 
 const tones: Record<ApplicationStatus, StatusTone> = {
   RECEIVED: "neutral",
-  REVIEW: "progress",
   SUPPLEMENT: "caution",
-  PENDING_APPROVAL: "neutral",
   APPROVED: "done",
   REJECTED: "fail",
 };

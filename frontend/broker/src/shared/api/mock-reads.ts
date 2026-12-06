@@ -59,6 +59,7 @@ export const reads = {
   "features/distribution/store/searchRounds": module6.searchRounds,
   "features/distribution/store/countRounds": module6.countRounds,
   "features/distribution/store/getRoundRow": module6.getRoundRow,
+  "features/distribution/store/getSettlementRow": module6.getSettlementRow,
   "features/filings/store/eventsOf": module7.eventsOf,
   "features/offering-publish/store/periodLabelOf": module8.periodLabelOf,
   "features/filings/store/searchFilings": module7.searchFilings,

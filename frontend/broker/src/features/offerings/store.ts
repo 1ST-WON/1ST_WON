@@ -75,6 +75,7 @@ export const DEFAULT_RISK_NOTICE = `이 상품은 예금자보호법에 따라 �
 
 // APP-2611-0001: 청약 기간 종료(초과 청약) → 배정·환불·발행 시연
 // APP-2611-0003: 청약 진행 중 → 청약 현황·모의 청약 시연
+// APP-2611-0020: 청약 기간 종료(모집 좌수와 같은 청약) → 마감·성립 판정·발행 시연
 const SEED_OFFERINGS: SeedOffering[] = [
   {
     applicationId: "APP-2611-0001",
@@ -120,6 +121,17 @@ const SEED_OFFERINGS: SeedOffering[] = [
     },
     riskNotice: DEFAULT_RISK_NOTICE,
     stage: "ready",
+  },
+  {
+    applicationId: "APP-2611-0020",
+    schedule: {
+      submitted: -14,
+      accepted: -13,
+      effective: -8,
+      open: -6,
+      close: -1,
+    },
+    riskNotice: DEFAULT_RISK_NOTICE,
   },
 ];
 

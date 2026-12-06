@@ -2,6 +2,7 @@ package com.woncoin.mts.global.client;
 
 import com.woncoin.common.exception.BusinessException;
 import com.woncoin.common.exception.CommonErrorCode;
+import com.woncoin.common.logging.RequestIdPropagator;
 import com.woncoin.common.mts.InvestorDistributions.Detail;
 import com.woncoin.common.mts.InvestorDistributions.Page;
 import com.woncoin.common.mts.InvestorDistributions.PageRequest;
@@ -58,7 +59,12 @@ public class BrokerDistributionClient {
                 .followRedirects(HttpClient.Redirect.NEVER)
                 .build());
     factory.setReadTimeout(readTimeout);
-    this.broker = RestClient.builder().baseUrl(url).requestFactory(factory).build();
+    this.broker =
+        RestClient.builder()
+            .baseUrl(url)
+            .requestFactory(factory)
+            .requestInterceptor(RequestIdPropagator.INSTANCE)
+            .build();
     this.token = token;
     this.mapper = mapper;
     this.validator = validator;

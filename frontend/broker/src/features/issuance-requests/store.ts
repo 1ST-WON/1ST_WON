@@ -5,13 +5,15 @@ import { kstDateKey } from "@/shared/lib/datetime";
 import {
   MEMO_MAX,
   OPEN_REQUEST_STATUSES,
-  REQUEST_STATUSES,
+  REQUEST_TABS,
   REQUIRED_DOCUMENTS,
+  tabOf,
   type IssuanceRequest,
   type RequestCheck,
   type RequestDocument,
   type RequestQuery,
   type RequestStatus,
+  type RequestTab,
 } from "./types";
 
 export class RequestRuleError extends Error {
@@ -215,6 +217,16 @@ function createSeedRequests(): IssuanceRequest[] {
       receivedAt: "2026-11-17T01:00:00Z",
       contractAt: "2026-11-17T03:00:00Z",
     },
+    {
+      seq: 15,
+      appSeq: 20,
+      status: "RECEIVED",
+      submittedAt: "2026-11-28T01:00:00Z",
+      offerFrom: "2026-11-27",
+      offerTo: "2026-12-03",
+      assignee: REVIEWER,
+      receivedAt: "2026-11-28T05:00:00Z",
+    },
   ];
   return seeds
     .map(buildRequest)
@@ -268,7 +280,9 @@ export function searchRequests(query: RequestQuery): {
 } {
   const filtered = [...store().values()]
     .filter((request) => matches(request, query))
-    .filter((request) => !query.status || request.status === query.status)
+    .filter(
+      (request) => !query.status || tabOf(request.status) === query.status,
+    )
     .sort((a, b) => b.submittedAt.localeCompare(a.submittedAt))
     .map(toRow)
     .filter((row): row is RequestRow => row !== null);
@@ -281,13 +295,13 @@ export function searchRequests(query: RequestQuery): {
 
 export function countRequestsByStatus(
   filter: RequestFilter,
-): Record<RequestStatus | "ALL", number> {
+): Record<RequestTab | "ALL", number> {
   const counts = Object.fromEntries(
-    [...REQUEST_STATUSES, "ALL"].map((key) => [key, 0]),
-  ) as Record<RequestStatus | "ALL", number>;
+    [...REQUEST_TABS, "ALL"].map((key) => [key, 0]),
+  ) as Record<RequestTab | "ALL", number>;
   for (const request of store().values()) {
     if (!matches(request, filter)) continue;
-    counts[request.status] += 1;
+    counts[tabOf(request.status)] += 1;
     counts.ALL += 1;
   }
   return counts;

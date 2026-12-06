@@ -5,7 +5,6 @@ import {
   ApplicationRuleError,
   approveIpValuation,
   confirmReview,
-  receiveApplication,
   recordDocumentView,
   requestExternalValuation,
   reject,
@@ -81,12 +80,6 @@ export async function requestSupplementAction(
   const invalid = validateReason(reason);
   if (invalid) return invalid;
   return run(id, () => requestSupplement(id, reason.trim(), currentUser.name));
-}
-
-export async function receiveApplicationAction(
-  id: string,
-): Promise<ActionResult> {
-  return run(id, () => receiveApplication(id, currentUser.name));
 }
 
 export async function confirmReviewAction(

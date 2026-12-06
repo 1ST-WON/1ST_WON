@@ -519,7 +519,7 @@ Issuer 전달기(`issuer-outbox-relay`)를 서버 한 곳에서만 실행하는 
 
 ## `broker.project_reviews`
 
-[DDL](../flyway/sql/V20261201133245__create_broker_reviews_and_offerings.sql) · [접수 정보 DDL](../flyway/sql/V20261205032029__add_broker_project_review_intake_metadata.sql)
+[DDL](../flyway/sql/V20261201133245__create_broker_reviews_and_offerings.sql) · [접수 정보 DDL](../flyway/sql/V20261205032029__add_broker_project_review_intake_metadata.sql) · [반영 대기 결정 DDL](../flyway/sql/V20261205063935__add_broker_project_review_pending_status.sql)
 
 | 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
 |---|---|---|---|---|
@@ -528,6 +528,7 @@ Issuer 전달기(`issuer-outbox-relay`)를 서버 한 곳에서만 실행하는 
 | `company_id` | uuid | 예(기존 행) | — | Issuer 기업 ID |
 | `received_at` | timestamp with time zone | 예(기존 행) | — | 접수 이벤트 시각 |
 | `status_sequence` | bigint | 아니오 | `0` | Issuer로 보내는 상태 변경 순번. 같은 심사 재접수 시 유지 |
+| `pending_status` | text | 예 | — | 직원이 접수했지만 Issuer에 아직 반영되지 않은 결정(SUPPLEMENT_REQUIRED·APPROVED·REJECTED). 반영되면 `status`로 옮기고 비운다 |
 | `status` | text | 아니오 | `'RECEIVED'::text` |  |
 
 ## `broker.review_actions`
@@ -1392,3 +1393,25 @@ CORRECTION_APPROVED에는 원 기재와 승인량, CORRECTION_APPLIED에는 승�
 | lock_until | TIMESTAMP | 잠금 만료 시각 |
 | locked_at | TIMESTAMP | 잠금 취득 시각 |
 | locked_by | VARCHAR(255) | 실행 인스턴스 |
+
+## 이슈 #160 공모 문서 추가 필드
+
+`broker.offering_filings.submitted_at`은 신고 제출 시각, `document_ref`는 신고서 PDF 객체 키(TEXT, UNIQUE)다. `broker.offerings.disclosure_registered_at`은 설명서로 연결한 시각이다. 신규 신고에서는 두 참조가 같은 PDF를 가리킨다. 시각은 TIMESTAMPTZ, 기존 행 호환을 위해 새 컬럼은 NULL을 허용한다. [변경 DDL](../flyway/sql/V20261205141412__add_broker_offering_documents.sql)
+
+## `broker.offering_filing_attachments`
+
+| 필드 | 타입 | 제약 |
+|---|---|---|
+| `filing_id` | UUID | 복합 PK, offering_filings FK |
+| `document_type` | TEXT | 복합 PK, FILING·DISCLOSURE·IP_VALUATION |
+| `document_ref` | TEXT | NOT NULL, UNIQUE, 객체 키 |
+
+기존 `offering_filings.document_ref`는 신고서 다운로드 호환용이다. 신규 공모의 `disclosure_ref`는 DISCLOSURE 첨부를 가리킨다. [변경 DDL](../flyway/sql/V20261205150913__add_broker_filing_attachments.sql)
+
+## 이슈 #161 실적보고 심사 메타데이터
+
+`broker.performance_reports`에 company_id(UUID), security_id(UUID, 종목 FK), decided_by(bigint, Broker 사용자 FK), decided_at(timestamptz)을 추가했다. `broker.report_document_refs.document_type`에는 Issuer 증빙 유형을 저장한다. 신규 컬럼은 기존 행과 호환되도록 NULL을 허용한다.
+
+## 이슈 #162 분배 회차 시각
+
+`broker.distribution_rounds.confirmed_at`, `completed_at`, `broker.payout_requests.requested_at`은 TIMESTAMPTZ이며, 기존 행 호환을 위해 NULL을 허용한다.

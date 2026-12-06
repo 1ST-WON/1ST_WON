@@ -1,24 +1,24 @@
 import Link from "@/shared/ui/Link";
 import { requestsHref } from "../query";
 import {
-  REQUEST_STATUSES,
-  REQUEST_STATUS_LABELS,
+  REQUEST_TABS,
+  REQUEST_TAB_LABELS,
   type RequestQuery,
-  type RequestStatus,
+  type RequestTab,
 } from "../types";
 
 export function RequestStatusTabs({
   counts,
   query,
 }: {
-  counts: Record<RequestStatus | "ALL", number>;
+  counts: Record<RequestTab | "ALL", number>;
   query: RequestQuery;
 }) {
-  const tabs: Array<{ key: RequestStatus | "ALL"; label: string }> = [
+  const tabs: Array<{ key: RequestTab | "ALL"; label: string }> = [
     { key: "ALL", label: "전체" },
-    ...REQUEST_STATUSES.map((status) => ({
-      key: status,
-      label: REQUEST_STATUS_LABELS[status],
+    ...REQUEST_TABS.map((tab) => ({
+      key: tab,
+      label: REQUEST_TAB_LABELS[tab],
     })),
   ];
 

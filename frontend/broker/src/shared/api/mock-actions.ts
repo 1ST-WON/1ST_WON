@@ -33,8 +33,6 @@ export const actions = {
     module1.recordDocumentViewAction,
   "features/applications/actions/requestSupplementAction":
     module1.requestSupplementAction,
-  "features/applications/actions/receiveApplicationAction":
-    module1.receiveApplicationAction,
   "features/applications/actions/confirmReviewAction":
     module1.confirmReviewAction,
   "features/applications/actions/rejectAction": module1.rejectAction,
@@ -77,15 +75,15 @@ export const actions = {
   "features/contracts/actions/requestChangeAction": module5.requestChangeAction,
   "features/contracts/actions/saveContractMemoAction":
     module5.saveContractMemoAction,
-  "features/distribution/actions/startReviewAction": module6.startReviewAction,
-  "features/distribution/actions/confirmReportAction":
-    module6.confirmReportAction,
+  "features/distribution/actions/approveReportAction":
+    module6.approveReportAction,
   "features/distribution/actions/rejectReportAction":
     module6.rejectReportAction,
   "features/distribution/actions/createRoundAction": module6.createRoundAction,
+  "features/distribution/actions/confirmRoundPaymentAction":
+    module6.confirmRoundPaymentAction,
   "features/distribution/actions/executePayoutAction":
     module6.executePayoutAction,
-  "features/distribution/actions/retryPayoutAction": module6.retryPayoutAction,
   "features/filings/actions/submitFilingAction": module7.submitFilingAction,
   "features/issuance/actions/requestIssuanceAction":
     module8.requestIssuanceAction,
@@ -167,8 +165,6 @@ export const actions = {
     module21.finalizeIssuanceAction,
   "features/token-issuance/actions/simulateIssuanceFailureAction":
     module21.simulateIssuanceFailureAction,
-  "features/token-issuance/actions/confirmIssuanceAction":
-    module21.confirmIssuanceAction,
   "features/trade-settlement/actions/prepareSettlementAction":
     module22.prepareSettlementAction,
   "features/trade-settlement/actions/requestTransferAction":

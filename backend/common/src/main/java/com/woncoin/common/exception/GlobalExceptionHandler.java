@@ -1,5 +1,6 @@
 package com.woncoin.common.exception;
 
+import com.woncoin.common.logging.ExceptionTypes;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.net.URI;
@@ -85,7 +86,12 @@ public class GlobalExceptionHandler {
     if (handledElsewhere(e, chain)) {
       throw e;
     }
-    log.error("처리하지 못한 예외: {} {}", request.getMethod(), request.getRequestURI(), e);
+    // 예외 메시지에는 SQL 값·요청 원문이 섞일 수 있어 타입과 위치만 남긴다.
+    log.error(
+        "처리하지 못한 예외: {} {}\n{}",
+        request.getMethod(),
+        request.getRequestURI(),
+        ExceptionTypes.trace(e));
     return problem(CommonErrorCode.INTERNAL_ERROR, request);
   }
 

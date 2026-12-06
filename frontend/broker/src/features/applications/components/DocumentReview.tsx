@@ -87,7 +87,6 @@ export function DocumentReview({
       <ul className="divide-y divide-line border-y border-line">
         {documents.map((doc) => {
           const open = openId === doc.id;
-          const viewed = viewedIds.has(doc.id);
           const busy = pendingId === doc.id;
           return (
             <li key={doc.id}>
@@ -122,20 +121,33 @@ export function DocumentReview({
                   <div className="flex gap-1.5">
                     <button
                       type="button"
-                      disabled={busy || !viewed || doc.status === "CONFIRMED"}
-                      title={
-                        !viewed ? "원본을 먼저 열어 대조해 주세요." : undefined
+                      disabled={busy}
+                      aria-pressed={doc.status === "CONFIRMED"}
+                      onClick={() =>
+                        changeStatus(
+                          doc.id,
+                          doc.status === "CONFIRMED"
+                            ? "UNCHECKED"
+                            : "CONFIRMED",
+                        )
                       }
-                      onClick={() => changeStatus(doc.id, "CONFIRMED")}
-                      className="h-8 rounded-lg bg-accent px-3 text-small font-bold text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:bg-[#c9d6ea]"
+                      className="h-8 rounded-lg bg-accent px-3 text-small font-bold text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:bg-[#c9d6ea] aria-pressed:bg-navy aria-pressed:shadow-[inset_0_2px_4px_rgb(0_0_0/0.25)]"
                     >
                       확인 완료
                     </button>
                     <button
                       type="button"
-                      disabled={busy || doc.status === "NEEDS_FIX"}
-                      onClick={() => changeStatus(doc.id, "NEEDS_FIX")}
-                      className="h-8 rounded-lg border border-line px-3 text-small font-bold text-foreground/80 transition hover:border-up hover:text-up disabled:cursor-not-allowed disabled:opacity-40"
+                      disabled={busy}
+                      aria-pressed={doc.status === "NEEDS_FIX"}
+                      onClick={() =>
+                        changeStatus(
+                          doc.id,
+                          doc.status === "NEEDS_FIX"
+                            ? "UNCHECKED"
+                            : "NEEDS_FIX",
+                        )
+                      }
+                      className="h-8 rounded-lg border border-line px-3 text-small font-bold text-foreground/80 transition hover:border-up hover:text-up disabled:cursor-not-allowed disabled:opacity-40 aria-pressed:border-up aria-pressed:bg-[#fdecee] aria-pressed:text-up"
                     >
                       보완 필요
                     </button>
@@ -145,15 +157,45 @@ export function DocumentReview({
 
               {open && (
                 <div className="mb-4 grid gap-3 md:grid-cols-2">
-                  <div className="flex min-h-[180px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-line bg-[#f7f9fc] text-center">
-                    <FileTextIcon
-                      className="h-10 w-10 text-muted"
-                      strokeWidth={1.2}
-                    />
-                    <p className="text-body font-bold text-foreground/80">
-                      원본 문서
-                    </p>
-                    <p className="text-small text-muted">{doc.name}.pdf</p>
+                  <div className="flex items-start justify-center rounded-xl border border-line bg-[#e9edf3] p-3">
+                    <div
+                      role="img"
+                      aria-label={`${doc.name} 원본 미리보기`}
+                      className="relative aspect-[1/1.35] w-full max-w-[260px] overflow-hidden rounded-sm bg-white px-5 py-6 shadow-[0_2px_10px_rgb(18_63_109/0.18)]"
+                    >
+                      <p className="text-center text-body font-bold tracking-[0.3em]">
+                        {doc.name}
+                      </p>
+                      <div className="mx-auto mt-1 h-px w-2/3 bg-foreground/60" />
+                      <dl className="mt-4 flex flex-col gap-1.5 text-[10px] leading-tight">
+                        {doc.ocr.slice(0, 4).map((field) => (
+                          <div
+                            key={field.label}
+                            className="grid grid-cols-[56px_1fr] gap-2 border-b border-line pb-1"
+                          >
+                            <dt className="text-muted">{field.label}</dt>
+                            <dd className="truncate font-medium">
+                              {field.value}
+                            </dd>
+                          </div>
+                        ))}
+                      </dl>
+                      <div className="mt-4 flex flex-col gap-1.5">
+                        {[100, 92, 96, 70, 88, 60].map((width, index) => (
+                          <span
+                            key={index}
+                            className="h-[3px] rounded-full bg-[#dde3ec]"
+                            style={{ width: `${width}%` }}
+                          />
+                        ))}
+                      </div>
+                      <div className="absolute bottom-5 right-5 flex h-11 w-11 -rotate-12 items-center justify-center rounded-full border-2 border-up/70 text-[9px] font-bold leading-tight text-up/70">
+                        직인
+                      </div>
+                      <p className="absolute bottom-6 left-5 text-[9px] text-muted">
+                        제출 {formatKstDate(doc.submittedAt)}
+                      </p>
+                    </div>
                   </div>
                   <div className="rounded-xl border border-line">
                     <p className="border-b border-line bg-[#f1f4f9] px-4 py-2 text-small font-bold text-muted">

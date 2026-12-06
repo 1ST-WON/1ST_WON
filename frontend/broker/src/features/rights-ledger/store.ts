@@ -245,7 +245,7 @@ export function eventsOf(row: SecurityRow): RightsEvent[] {
   const events: RightsEvent[] = [];
   const { issuance } = row;
   events.push({
-    at: issuance.confirmedAt ?? issuance.finalizedAt ?? issuance.readyAt,
+    at: issuance.finalizedAt ?? issuance.readyAt,
     kind: "최초 등록",
     units: issuance.units,
     detail: `전자등록 ${issuance.registrationNo} · 고객계좌부 ${issuance.holders}개 계좌 최초 기재`,

@@ -185,7 +185,7 @@ export const sidebarItems: SidebarItem[] = [
   {
     label: "결재함",
     icon: "approval",
-    href: "/applications?status=PENDING_APPROVAL",
+    href: "/applications?stage=RECEIVED",
     badge: 4,
   },
   { label: "업무요청", icon: "request", href: "/issuance-requests" },
@@ -241,7 +241,7 @@ export const approvalTiles: ApprovalTile[] = [
     count: 4,
     tone: "blue",
     icon: "document",
-    href: "/applications?status=PENDING_APPROVAL",
+    href: "/applications?stage=RECEIVED",
   },
   {
     label: "요청 처리",
@@ -309,7 +309,7 @@ export const todos: TodoItem[] = [
     requirementId: "SEC-006",
     title: "사업 심사 결재 요청 4건 확인",
     due: "오늘 17:00",
-    href: "/applications?status=PENDING_APPROVAL",
+    href: "/applications?stage=RECEIVED",
   },
   {
     key: "t6",
@@ -420,8 +420,8 @@ export const notices: Notice[] = [
     date: "2026-11-28",
     writer: "운영팀",
     body: [
-      "이익 분배는 사업당 1회만 확정할 수 있습니다. 사업 실적을 확정한 뒤 분배를 확정해 주세요.",
-      "분배금 지급 중 일부가 실패한 경우에는 분배금 지급 관리 화면에서 실패 건만 다시 처리할 수 있습니다. 이미 지급된 건은 다시 지급되지 않습니다.",
+      "분배금 산정은 사업당 1회만 할 수 있습니다. 실적보고를 승인한 뒤 분배금을 산정해 주세요.",
+      "지급 실행은 대상 계좌 전체가 한 번에 처리됩니다. 이미 지급이 끝난 회차는 다시 지급되지 않습니다.",
     ],
   },
   {
@@ -517,7 +517,7 @@ export const notifications: PortalNotification[] = [
     title: "결재 요청 4건이 도착했습니다",
     detail: "사업 심사 승인 결재를 확인해 주세요.",
     time: "10분 전",
-    href: "/applications?status=PENDING_APPROVAL",
+    href: "/applications?stage=RECEIVED",
   },
   {
     id: "a2",

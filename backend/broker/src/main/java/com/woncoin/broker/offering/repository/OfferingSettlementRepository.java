@@ -315,7 +315,8 @@ public class OfferingSettlementRepository {
             SELECT EXISTS(SELECT 1 FROM broker.securities s JOIN broker.offerings o ON o.id=s.offering_id
             JOIN broker.issuance_applications a ON a.id=o.application_id JOIN broker.project_reviews p ON p.id=a.review_id
             JOIN broker.performance_reports r ON r.external_project_id=p.external_project_id
-            WHERE s.id=? AND s.lifecycle_status='ISSUED' AND r.id=? AND r.review_status='APPROVED')
+            WHERE s.id=? AND s.lifecycle_status='ISSUED' AND r.id=? AND r.review_status='APPROVED'
+              AND (r.security_id IS NULL OR r.security_id=s.id))
             """)
         .params(security, report)
         .query(Boolean.class)
