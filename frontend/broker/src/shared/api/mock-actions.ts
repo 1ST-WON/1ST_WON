@@ -75,15 +75,15 @@ export const actions = {
   "features/contracts/actions/requestChangeAction": module5.requestChangeAction,
   "features/contracts/actions/saveContractMemoAction":
     module5.saveContractMemoAction,
-  "features/distribution/actions/startReviewAction": module6.startReviewAction,
-  "features/distribution/actions/confirmReportAction":
-    module6.confirmReportAction,
+  "features/distribution/actions/approveReportAction":
+    module6.approveReportAction,
   "features/distribution/actions/rejectReportAction":
     module6.rejectReportAction,
   "features/distribution/actions/createRoundAction": module6.createRoundAction,
+  "features/distribution/actions/confirmRoundPaymentAction":
+    module6.confirmRoundPaymentAction,
   "features/distribution/actions/executePayoutAction":
     module6.executePayoutAction,
-  "features/distribution/actions/retryPayoutAction": module6.retryPayoutAction,
   "features/filings/actions/submitFilingAction": module7.submitFilingAction,
   "features/filings/actions/startReviewAction": module7.startReviewAction,
   "features/filings/actions/acceptFilingAction": module7.acceptFilingAction,

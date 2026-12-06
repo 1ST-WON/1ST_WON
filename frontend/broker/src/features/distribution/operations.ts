@@ -2,12 +2,11 @@ import { currentUser } from "@/features/portal/data";
 import { SESSION_EXPIRED_MESSAGE, hasValidSession } from "@/shared/lib/auth";
 import {
   DistributionRuleError,
-  confirmReport,
+  approveReport,
+  confirmRoundPayment,
   createRound,
   executePayout,
   rejectReport,
-  retryFailedPayouts,
-  startReview,
 } from "./store";
 import type { ActionResult } from "./types";
 
@@ -25,16 +24,10 @@ async function run(mutate: (nowIso: string) => void): Promise<ActionResult> {
   return { ok: true };
 }
 
-export async function startReviewAction(
+export async function approveReportAction(
   reportId: string,
 ): Promise<ActionResult> {
-  return run((now) => startReview(reportId, currentUser.name, now));
-}
-
-export async function confirmReportAction(
-  reportId: string,
-): Promise<ActionResult> {
-  return run((now) => confirmReport(reportId, currentUser.name, now));
+  return run((now) => approveReport(reportId, currentUser.name, now));
 }
 
 export async function rejectReportAction(
@@ -46,20 +39,32 @@ export async function rejectReportAction(
 
 export async function createRoundAction(
   reportId: string,
+  recordAt: string,
+  distributableAmount: string,
 ): Promise<ActionResult> {
   return run((now) => {
-    createRound(reportId, currentUser.name, now);
+    createRound(
+      { reportId, recordAt, distributableAmount },
+      currentUser.name,
+      now,
+    );
   });
+}
+
+export async function confirmRoundPaymentAction(
+  roundId: string,
+  expectedVersion: number,
+): Promise<ActionResult> {
+  return run((now) =>
+    confirmRoundPayment(roundId, expectedVersion, currentUser.name, now),
+  );
 }
 
 export async function executePayoutAction(
   roundId: string,
+  payoutRequestId: string,
 ): Promise<ActionResult> {
-  return run((now) => executePayout(roundId, currentUser.name, now));
-}
-
-export async function retryPayoutAction(
-  roundId: string,
-): Promise<ActionResult> {
-  return run((now) => retryFailedPayouts(roundId, currentUser.name, now));
+  return run((now) =>
+    executePayout(roundId, payoutRequestId, currentUser.name, now),
+  );
 }

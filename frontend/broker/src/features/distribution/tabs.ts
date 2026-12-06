@@ -6,19 +6,18 @@ export interface TabDef {
   statuses: string[];
 }
 
-/** 사업 실적 확정(SEC-027) 상태 탭 */
+/** 사업 실적(SEC-059) 상태 탭. 검토 중(REVIEWING)은 예전 데이터라 전체 탭에서만 보인다. */
 export const TABS_REPORT: TabDef[] = [
-  { key: "submitted", label: "제출", statuses: ["SUBMITTED"] },
-  { key: "reviewing", label: "검토 중", statuses: ["REVIEWING"] },
-  { key: "confirmed", label: "확정", statuses: ["CONFIRMED"] },
+  { key: "submitted", label: "심사 대기", statuses: ["SUBMITTED"] },
+  { key: "approved", label: "승인", statuses: ["APPROVED"] },
   { key: "rejected", label: "반려", statuses: ["REJECTED"] },
 ];
 
-/** 분배금 지급(SEC-028) 상태 탭. 이익 분배 상태(명세 v9)로 나눈다. */
+/** 분배금 지급 상태 탭. 보류(ON_HOLD)는 전체 탭에서만 보인다. */
 export const TABS_PAYOUT: TabDef[] = [
-  { key: "confirmed", label: "분배 확정", statuses: ["CONFIRMED"] },
-  { key: "pending", label: "지급 진행", statuses: ["PAYMENT_PENDING"] },
-  { key: "paid", label: "지급 완료", statuses: ["PAID"] },
+  { key: "calculated", label: "산정 완료", statuses: ["CALCULATED"] },
+  { key: "confirmed", label: "지급 전", statuses: ["CONFIRMED"] },
+  { key: "completed", label: "지급 완료", statuses: ["COMPLETED"] },
 ];
 
 /** 이익분배 정산 내역(SEC-029) 탭 */
