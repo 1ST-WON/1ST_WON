@@ -29,6 +29,24 @@ const signupSchema = z.object({
     .regex(/^\P{Cc}+$/u),
 });
 
+const signupSteps = ["정보 입력", "계좌 개설", "투자 시작"] as const;
+
+function SignupSteps({ current }: { current: (typeof signupSteps)[number] }) {
+  return (
+    <ol className="signup-steps" aria-label="가입 순서">
+      {signupSteps.map((step) => (
+        <li
+          key={step}
+          className={step === current ? "on" : undefined}
+          aria-current={step === current ? "step" : undefined}
+        >
+          {step}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 function Signup({
   back,
   onRegistered,
@@ -71,11 +89,7 @@ function Signup({
   });
   return (
     <form className="signup" onSubmit={submit}>
-      <ol className="signup-steps" aria-label="가입 순서">
-        <li className="on">정보 입력</li>
-        <li>계좌 개설</li>
-        <li>투자 시작</li>
-      </ol>
+      <SignupSteps current="정보 입력" />
       <fieldset>
         <legend>로그인 정보</legend>
         <label className="field">
@@ -153,10 +167,12 @@ export default function AuthScreen({
   initialMethod,
   onBack,
   onDone,
+  onStartInvesting,
 }: {
   initialMethod: AuthMethod;
   onBack: () => void;
   onDone: () => void;
+  onStartInvesting: () => void;
 }) {
   const { signedIn, signIn, signOut, sessionNotice } = useAuth();
   const [tab, setTab] = useState<LoginTab>(
@@ -233,26 +249,20 @@ export default function AuthScreen({
             aria-hidden="true"
           />
         )}
-        <h1>
-          {signedIn
-            ? signup
-              ? "계좌 개설"
-              : "로그인 관리"
-            : signup
-              ? "회원가입"
-              : "로그인"}
-        </h1>
-        <p className="auth-intro">
-          {signedIn
-            ? signup
-              ? "가입을 완료했어요. 모의 증권계좌를 개설할 수 있어요."
-              : "로그인했어요."
-            : signup
-              ? "가입한 뒤 증권계좌를 개설하면 청약·거래를 시작할 수 있어요."
-              : setupSimple
-                ? "간편비밀번호를 등록하려면 먼저 로그인해 주세요."
-                : "등록한 아이디와 비밀번호로 로그인해 주세요."}
-        </p>
+        {(!signedIn || !signup) && (
+          <>
+            <h1>{signedIn ? "로그인 관리" : signup ? "회원가입" : "로그인"}</h1>
+            <p className="auth-intro">
+              {signedIn
+                ? "로그인했어요."
+                : signup
+                  ? "가입한 뒤 증권계좌를 개설하면 청약·거래를 시작할 수 있어요."
+                  : setupSimple
+                    ? "간편비밀번호를 등록하려면 먼저 로그인해 주세요."
+                    : "등록한 아이디와 비밀번호로 로그인해 주세요."}
+            </p>
+          </>
+        )}
         {!signedIn && sessionNotice && (
           <p role="status" className="auth-notice">
             {sessionNotice}
@@ -260,12 +270,26 @@ export default function AuthScreen({
         )}
         {signedIn && signup ? (
           <div className="auth-fields">
-            <ol className="signup-steps" aria-label="가입 순서">
-              <li>정보 입력</li>
-              <li className="on">계좌 개설</li>
-              <li>투자 시작</li>
-            </ol>
-            <AccountStatus />
+            <AccountStatus
+              beforeActivation={
+                <>
+                  <h1>계좌 개설</h1>
+                  <p className="auth-intro">
+                    가입을 완료했어요. 모의 증권계좌를 개설할 수 있어요.
+                  </p>
+                  <SignupSteps current="계좌 개설" />
+                </>
+              }
+            >
+              <h1>투자 시작</h1>
+              <p className="auth-intro" role="status">
+                모의 증권계좌 개설을 완료했어요.
+              </p>
+              <SignupSteps current="투자 시작" />
+              <button className="auth-primary" onClick={onStartInvesting}>
+                투자 시작하기
+              </button>
+            </AccountStatus>
             <button className="auth-link" onClick={onDone}>
               MY로 돌아가기
             </button>
