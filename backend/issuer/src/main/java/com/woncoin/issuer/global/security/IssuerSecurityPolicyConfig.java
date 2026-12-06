@@ -22,7 +22,9 @@ public class IssuerSecurityPolicyConfig {
             PathPatternRequestMatcher.withDefaults()
                 .matcher(HttpMethod.POST, "/api/v1/issuer/auth/login"),
             PathPatternRequestMatcher.withDefaults()
-                .matcher(HttpMethod.POST, "/api/v1/issuer/auth/register")),
+                .matcher(HttpMethod.POST, "/api/v1/issuer/auth/register"),
+            PathPatternRequestMatcher.withDefaults()
+                .matcher(HttpMethod.POST, "/api/v1/issuer/auth/refresh")),
         "/api/v1/issuer/**",
         List.of(
             PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/api/v1/companies"),
@@ -36,6 +38,8 @@ public class IssuerSecurityPolicyConfig {
             PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/v1/projects"),
             PathPatternRequestMatcher.withDefaults()
                 .matcher(HttpMethod.POST, "/api/v1/projects/{id}/documents"),
+            PathPatternRequestMatcher.withDefaults()
+                .matcher(HttpMethod.GET, "/api/v1/projects/{id}/documents"),
             PathPatternRequestMatcher.withDefaults()
                 .matcher(HttpMethod.POST, "/api/v1/projects/{id}/review-requests"),
             PathPatternRequestMatcher.withDefaults()

@@ -1,6 +1,11 @@
 import { useState } from "react";
-import { DOC_TYPES, type DocType } from "../labels";
-import { useUploadDocument, messageOf, type UploadedDoc } from "../api";
+import { DOC_TYPES, dateTime, type DocType } from "../labels";
+import {
+  useUploadDocument,
+  messageOf,
+  type ProjectDocument,
+  type UploadedDoc,
+} from "../api";
 import { ErrorNote } from "./ui";
 
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -15,7 +20,7 @@ export function DocUpload({
   hint = DEFAULT_HINT,
 }: {
   projectId: string;
-  onUploaded: (doc: UploadedDoc) => void;
+  onUploaded?: (doc: UploadedDoc) => void;
   defaultType?: DocType;
   hint?: string;
 }) {
@@ -23,7 +28,7 @@ export function DocUpload({
   const [file, setFile] = useState<File | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const upload = useUploadDocument(projectId, (doc) => {
-    onUploaded(doc);
+    onUploaded?.(doc);
     setFile(null);
   });
 
@@ -117,6 +122,30 @@ export function DocTable({
                 )}
               </td>
             )}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+// 서버에 저장된 증빙 목록이다. 원본 파일명은 서버가 저장하지 않아 종류와 버전으로 구분한다.
+export function ProjectDocTable({ docs }: { docs: ProjectDocument[] }) {
+  return (
+    <table className="pg-table">
+      <thead>
+        <tr>
+          <th>유형</th>
+          <th className="num">버전</th>
+          <th>올린 일시</th>
+        </tr>
+      </thead>
+      <tbody>
+        {docs.map((doc) => (
+          <tr key={doc.documentId}>
+            <td>{DOC_TYPES[doc.documentType]}</td>
+            <td className="num">v{doc.version}</td>
+            <td>{dateTime(doc.uploadedAt)}</td>
           </tr>
         ))}
       </tbody>

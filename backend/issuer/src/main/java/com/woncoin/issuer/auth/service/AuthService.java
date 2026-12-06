@@ -39,6 +39,11 @@ public class AuthService {
 
   @Transactional(readOnly = true)
   public LoginResponse login(LoginRequest request) {
+    return authenticate(request).response();
+  }
+
+  @Transactional(readOnly = true)
+  public AuthenticatedLogin authenticate(LoginRequest request) {
     User user = userRepository.findByLoginId(request.loginId()).orElse(null);
     boolean hasHash = user != null && user.getPasswordHash() != null;
     String hash = hasHash ? user.getPasswordHash() : DUMMY_PASSWORD_HASH;
@@ -52,8 +57,11 @@ public class AuthService {
     }
 
     IssuedToken token = jwtTokenProvider.issue(user.getId(), user.getRole().name());
-    return new LoginResponse(token.value(), token.expiresAt());
+    return new AuthenticatedLogin(
+        user.getId(), new LoginResponse(token.value(), token.expiresAt()));
   }
+
+  public record AuthenticatedLogin(long userId, LoginResponse response) {}
 
   @Transactional(readOnly = true)
   public MeResponse me(long userId) {

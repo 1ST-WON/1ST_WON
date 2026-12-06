@@ -107,7 +107,11 @@ Broker는 이 테이블에 Refresh Token의 SHA-256 해시와 최초 만료 시�
 
 ## `issuer.sessions`
 
-[DDL](../flyway/sql/V20261201133239__extend_service_accounts.sql)
+[DDL](../flyway/sql/V20261201133239__extend_service_accounts.sql) · [상태 값 확장](../flyway/sql/V20261206153541__allow_rotated_issuer_sessions.sql)
+
+Issuer는 이 테이블에 Refresh Token의 SHA-256 해시(소문자 16진수 64자)와 최초 로그인 기준 만료 시각을 저장한다. 원문은 저장하지 않는다. 갱신(CEO-043)은 쓴 행을 `ROTATED`로 바꾸고 같은 `expires_at`의 새 `ACTIVE` 행을 만든다. `ROTATED` 해시가 다시 오면(재사용) 그 사용자의 `ACTIVE` 행을 모두 `REVOKED`로 바꾼다. 로그아웃은 그 행을 `REVOKED`로, 비활성 사용자의 갱신 시도는 그 사용자의 `ACTIVE` 행을 모두 `REVOKED`로 바꾼다.
+
+- `status`: `ACTIVE`, `ROTATED`, `REVOKED`, `EXPIRED`(CHECK `sessions_status_check`). `EXPIRED`는 지금 쓰지 않고 만료는 `expires_at`으로 판단한다.
 
 | 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
 |---|---|---|---|---|

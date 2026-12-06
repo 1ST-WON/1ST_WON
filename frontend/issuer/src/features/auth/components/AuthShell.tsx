@@ -8,9 +8,10 @@ type AuthShellProps = {
   description: string;
   children: ReactNode;
   footer: ReactNode;
+  headerAction?: ReactNode;
 };
 
-const assetUrl = (path: string) => `${import.meta.env.BASE_URL}${path}`;
+const assetUrl = (path: string) => `${import.meta.env?.BASE_URL ?? "/"}${path}`;
 
 export function AuthShell({
   heading,
@@ -19,6 +20,7 @@ export function AuthShell({
   description,
   children,
   footer,
+  headerAction,
 }: AuthShellProps) {
   return (
     <div className="flex min-h-screen flex-col bg-paper text-ink">
@@ -31,12 +33,14 @@ export function AuthShell({
           />
         </Link>
         <nav aria-label="메인 메뉴">
-          <Link
-            to="/login"
-            className="rounded-full bg-brand px-[30px] py-3 text-[0.98rem] font-bold tracking-tight text-white hover:bg-brand-dark"
-          >
-            로그인
-          </Link>
+          {headerAction ?? (
+            <Link
+              to="/login"
+              className="rounded-full bg-brand px-[30px] py-3 text-[0.98rem] font-bold tracking-tight text-white hover:bg-brand-dark"
+            >
+              로그인
+            </Link>
+          )}
         </nav>
       </header>
 

@@ -440,6 +440,21 @@ function handleGet(path: string, url: URL): Response | undefined {
       issuanceApplicationId: applicationIdOf(p),
     });
   }
+  if ((m = path.match(/^\/projects\/([\w-]+)\/documents$/))) {
+    const p = find(m[1]);
+    if (!p)
+      return problem(404, "COMMON-004", "요청한 정보를 찾을 수 없습니다.");
+    return json({
+      items: [...p.documents]
+        .reverse()
+        .map(({ documentId, documentType, version, uploadedAt }) => ({
+          documentId,
+          documentType,
+          version,
+          uploadedAt,
+        })),
+    });
+  }
   if ((m = path.match(/^\/projects\/([\w-]+)\/contracts$/))) {
     const p = find(m[1]);
     const proposed = p && p.step >= STEP.contractProposed;
@@ -525,6 +540,20 @@ function handleGet(path: string, url: URL): Response | undefined {
       closesAt: iso(7),
       subscribedQuantity: subscribed,
       enrollmentCount: p.step >= STEP.offeringOpen ? 4 : 0,
+    });
+  }
+  if ((m = path.match(/^\/offerings\/([\w-]+)\/subscription-trends$/))) {
+    const p = projects.find((x) => offeringId(x) === m![1]);
+    if (!p)
+      return problem(404, "COMMON-004", "요청한 정보를 찾을 수 없습니다.");
+    if (p.step < STEP.offeringOpen) return json({ items: [] });
+    const days = ["2500", "6000", TARGET_QUANTITY];
+    return json({
+      items: days.map((quantity, index) => ({
+        bucketAt: iso(index - 7),
+        cumulativeQuantity: quantity,
+        cumulativeAmount: (BigInt(quantity) * BigInt(UNIT_PRICE)).toString(),
+      })),
     });
   }
   if ((m = path.match(/^\/issuer\/offerings\/(\d+)\/allocation-summary$/))) {

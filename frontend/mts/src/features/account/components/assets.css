@@ -1,0 +1,360 @@
+.asset-page {
+  padding: 0 0 8cqw;
+  background: #fff;
+  color: #1f2733;
+}
+.asset-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.asset-top {
+  padding: 6.4cqw 5.6cqw 0;
+}
+.asset-label {
+  display: flex;
+  align-items: center;
+  gap: 1.6cqw;
+  font-size: 4.2cqw;
+  color: #6b7684;
+}
+.asset-help {
+  display: grid;
+  place-items: center;
+  width: 4.8cqw;
+  height: 4.8cqw;
+  border: 0.35cqw solid #aab3c0;
+  border-radius: 50%;
+  color: #8a94a3;
+  font-size: 3cqw;
+  font-weight: 700;
+  line-height: 1;
+}
+.asset-total {
+  display: block;
+  margin-top: 2.4cqw;
+  font-size: 10.6cqw;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.asset-fee {
+  display: flex;
+  align-items: center;
+  gap: 2cqw;
+  margin-top: 3.4cqw;
+  font-size: 4.2cqw;
+  font-weight: 600;
+  color: #2b6df2;
+}
+.asset-fee svg {
+  width: 5.6cqw;
+  height: 5.6cqw;
+}
+.asset-sum {
+  display: grid;
+  gap: 3.8cqw;
+  margin: 8.4cqw 0 0;
+}
+.asset-sum div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.asset-sum dt {
+  display: flex;
+  align-items: center;
+  gap: 1.6cqw;
+  font-size: 4.2cqw;
+  color: #8a94a3;
+}
+.asset-sum dd {
+  margin: 0;
+  font-size: 4.4cqw;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.up {
+  color: var(--up, #f13547);
+}
+.down {
+  color: var(--down, #2865ed);
+}
+.asset-mix-toggle {
+  display: flex;
+  align-items: center;
+  gap: 4.4cqw;
+  width: 100%;
+  margin-top: 6cqw;
+  padding: 5.4cqw 0.4cqw;
+  border-top: 0.3cqw solid #eceff4;
+  text-align: left;
+}
+.asset-mix-toggle span {
+  flex: 1;
+  font-size: 4.6cqw;
+  font-weight: 700;
+  color: #3a4452;
+}
+.asset-mix-toggle svg {
+  color: #aab3c0;
+  transition: transform 0.2s;
+}
+.asset-mix-toggle[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+.asset-donut {
+  width: 8cqw;
+  height: 8cqw;
+  border-radius: 50%;
+  background: conic-gradient(#2fc08a 0 33%, #f5b324 0 55%, #2b6df2 0 100%);
+  -webkit-mask: radial-gradient(circle, transparent 38%, #000 40%);
+  mask: radial-gradient(circle, transparent 38%, #000 40%);
+}
+.asset-mix {
+  padding: 0 0 5cqw;
+}
+.asset-bar {
+  display: flex;
+  height: 2.6cqw;
+  border-radius: 2cqw;
+  overflow: hidden;
+  background: #e6ebf3;
+}
+.asset-bar i {
+  display: block;
+  height: 100%;
+}
+.asset-mix ul {
+  display: grid;
+  gap: 2.4cqw;
+  margin: 4cqw 0 0;
+  padding: 0;
+  list-style: none;
+}
+.asset-mix li {
+  display: flex;
+  align-items: center;
+  gap: 2cqw;
+  font-size: 3.9cqw;
+  color: #4a586b;
+}
+.asset-mix li i {
+  width: 2.4cqw;
+  height: 2.4cqw;
+  border-radius: 50%;
+  flex: none;
+}
+.asset-mix li span {
+  flex: 1;
+}
+.asset-mix li b {
+  color: #1f2733;
+  font-variant-numeric: tabular-nums;
+}
+.asset-band {
+  height: 3.6cqw;
+  background: #f3f5fa;
+}
+.asset-holdings {
+  padding: 7cqw 5.6cqw 0;
+}
+.asset-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.asset-head h2 {
+  font-size: 5.6cqw;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+.asset-link {
+  color: #2b6df2;
+  font-size: 4.2cqw;
+  font-weight: 600;
+}
+.asset-link.small {
+  margin-left: auto;
+  font-size: 3.5cqw;
+}
+.asset-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2cqw;
+  margin-top: 5cqw;
+}
+.asset-tools-right {
+  display: flex;
+  gap: 2cqw;
+}
+.asset-chip {
+  display: flex;
+  align-items: center;
+  gap: 1.6cqw;
+  padding: 2.4cqw 3.2cqw;
+  border-radius: 3cqw;
+  background: #f3f4f6;
+  color: #6b7684;
+  font-size: 3.7cqw;
+  font-weight: 600;
+}
+.asset-chip[aria-pressed="true"] {
+  background: #e8f0ff;
+  color: #2b6df2;
+}
+.asset-chip svg {
+  width: 4.6cqw;
+  height: 4.6cqw;
+}
+.asset-seg {
+  display: flex;
+  padding: 0.8cqw;
+  gap: 0.4cqw;
+  border-radius: 3cqw;
+  background: #f3f4f6;
+}
+.asset-seg button {
+  min-width: 7.6cqw;
+  padding: 1.6cqw 2.4cqw;
+  border-radius: 2.4cqw;
+  color: #9aa3b0;
+  font-size: 3.6cqw;
+  font-weight: 600;
+}
+.asset-seg button[aria-pressed="true"] {
+  background: #fff;
+  color: #1f2733;
+  box-shadow: 0 0.3cqw 1.2cqw #1f273322;
+}
+.asset-group {
+  margin-top: 7cqw;
+}
+.asset-group h3 {
+  display: flex;
+  align-items: center;
+  margin-bottom: 1.4cqw;
+  font-size: 3.9cqw;
+  font-weight: 500;
+  color: #8a94a3;
+}
+.asset-group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.asset-row {
+  display: flex;
+  align-items: center;
+  gap: 4cqw;
+  width: 100%;
+  padding: 3cqw 0;
+  text-align: left;
+}
+.asset-logo {
+  width: 12.4cqw;
+  height: 12.4cqw;
+  border-radius: 30%;
+  flex: none;
+  overflow: hidden;
+}
+.asset-sub-logo {
+  display: grid;
+  place-items: center;
+  background: #eef2fb;
+  color: #5a6a80;
+}
+.asset-sub-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.asset-name,
+.asset-amount {
+  display: grid;
+  gap: 0.6cqw;
+}
+.asset-name {
+  flex: 1;
+  min-width: 0;
+}
+.asset-amount {
+  text-align: right;
+}
+.asset-row strong {
+  font-size: 4.8cqw;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.asset-row small {
+  font-size: 3.7cqw;
+  color: #8a94a3;
+  font-variant-numeric: tabular-nums;
+}
+.asset-row small.up {
+  color: var(--up, #f13547);
+}
+.asset-row small.down {
+  color: var(--down, #2865ed);
+}
+.asset-empty {
+  padding: 3cqw 0;
+  font-size: 3.8cqw;
+  color: #8a94a3;
+}
+.asset-note {
+  margin: 7cqw 0 0;
+  font-size: 3.1cqw;
+  line-height: 1.5;
+  color: #98a1ae;
+}
+.asset-head-links {
+  display: flex;
+  gap: 3.4cqw;
+}
+.asset-head-links .asset-link {
+  font-size: 3.8cqw;
+}
+
+.asset-open {
+  margin: 12cqw 6cqw;
+  padding: 8cqw 6cqw;
+  border-radius: 4cqw;
+  background: #f5f7fb;
+  text-align: center;
+}
+.asset-open h2 {
+  margin: 0 0 3cqw;
+  font-size: 5cqw;
+}
+.asset-open p {
+  margin: 0 0 5cqw;
+  color: #5b6472;
+  font-size: 3.6cqw;
+  line-height: 1.6;
+}
+.asset-open-go {
+  width: 100%;
+  padding: 3.6cqw;
+  border: 0;
+  border-radius: 3cqw;
+  background: #2b6df2;
+  color: #fff;
+  font-size: 4cqw;
+  font-weight: 700;
+}
+.asset-deposit {
+  margin-left: 2cqw;
+  padding: 0.8cqw 2.4cqw;
+  border: 0;
+  border-radius: 4cqw;
+  background: #2b6df224;
+  color: #2b6df2;
+  font-size: 3cqw;
+  font-weight: 700;
+}

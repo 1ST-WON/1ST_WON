@@ -68,6 +68,7 @@ nonce 조회나 초안 생성 실패는 거래 시도 행 없이 `broker.chain_o
 | `mts.sessions` | `(user_id) → mts.users(id)` |
 
 Broker의 Refresh Token 기록은 위 `broker.sessions`와 직원 관계를 재사용한다.
+Issuer의 Refresh Token 기록은 위 `issuer.sessions`와 사용자 관계를 재사용한다. 갱신할 때마다 같은 사용자의 새 행이 생기고 쓴 행은 `ROTATED`로 남는다([allow_rotated_issuer_sessions](../flyway/sql/V20261206153541__allow_rotated_issuer_sessions.sql), FK 변경 없음).
 
 ### create_service_integration_tables
 

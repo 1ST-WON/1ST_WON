@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.woncoin.issuer.auth.controller.AuthController;
 import com.woncoin.issuer.auth.service.AuthService;
+import com.woncoin.issuer.auth.service.RefreshTokenService;
 import java.time.Duration;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -35,6 +36,7 @@ class SecurityConfigTest {
   @Autowired private MockMvc mockMvc;
 
   @MockitoBean private AuthService authService;
+  @MockitoBean private RefreshTokenService refreshTokens;
 
   @Test
   void aud가_issuer인_정상_토큰이면_보호_API에_접근하고_userId와_role을_꺼낼_수_있다() throws Exception {

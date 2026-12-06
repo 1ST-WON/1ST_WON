@@ -2,6 +2,9 @@ import { mockIssuer, selectMockAccount } from "./mock-issuer";
 
 let mockToken = "";
 let userId = "";
+// HttpOnly 쿠키 흉내. 메모리에만 있어 새로고침하면 사라지므로 mock 모드에서는 새로고침 뒤 로그인 화면으로 간다.
+let mockRefresh = "";
+let mockRefreshUser = "";
 const LATENCY_MS = 200;
 const LOGIN_ID = /^[a-z][a-z0-9]{3,19}$/;
 const PASSWORD = /^(?=.*[A-Za-z])(?=.*[0-9])[!-~]{8,64}$/;
@@ -18,6 +21,26 @@ function problem(status: number, code: string, detail: string) {
 
 const wait = () => new Promise((resolve) => setTimeout(resolve, LATENCY_MS));
 
+// 화면이 JWT의 sub로 같은 사용자인지 보므로 모양만 JWT로 만든다. 서명은 없다.
+function mockJwt(sub: string) {
+  const payload = btoa(JSON.stringify({ sub }))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+  return `mock.${payload}.${crypto.randomUUID()}`;
+}
+
+function accessFor(sub: string) {
+  mockToken = mockJwt(sub);
+  return Response.json({
+    accessToken: mockToken,
+    expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+  });
+}
+
+const isBrowser = (request: Request) =>
+  request.headers.get("X-Issuer-Auth") === "browser";
+
 export async function mockFetch(request: Request) {
   await wait();
   const path = new URL(request.url).pathname;
@@ -32,12 +55,21 @@ export async function mockFetch(request: Request) {
       );
     }
     selectMockAccount(body.loginId);
-    mockToken = crypto.randomUUID();
     userId = String([...users.keys()].indexOf(body.loginId) + 1);
-    return Response.json({
-      accessToken: mockToken,
-      expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
-    });
+    if (isBrowser(request)) {
+      mockRefresh = crypto.randomUUID();
+      mockRefreshUser = userId;
+    }
+    return accessFor(userId);
+  }
+
+  if (path.endsWith("/auth/refresh")) {
+    if (!isBrowser(request))
+      return problem(403, "COMMON-003", "접근 권한이 없습니다.");
+    if (!mockRefresh || mockRefreshUser !== userId)
+      return problem(401, "AUTH-004", "로그인이 필요합니다.");
+    mockRefresh = crypto.randomUUID();
+    return accessFor(userId);
   }
 
   if (path.endsWith("/auth/register")) {
@@ -64,7 +96,10 @@ export async function mockFetch(request: Request) {
   }
   const issuer = await mockIssuer(request);
   if (issuer) return issuer;
-  if (path.endsWith("/auth/logout")) return new Response(null, { status: 204 });
+  if (path.endsWith("/auth/logout")) {
+    mockRefresh = "";
+    return new Response(null, { status: 204 });
+  }
   if (path.endsWith("/auth/me")) {
     return Response.json({
       userId,

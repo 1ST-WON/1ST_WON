@@ -27,6 +27,7 @@ import {
   ErrorNote,
   Kv,
   Loaded,
+  Stepper,
 } from "../components/ui";
 import {
   DOC_TYPES,
@@ -41,6 +42,8 @@ import type { TabProps } from "./types";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_SUMMARY = 2000;
+// 분배 회차는 실적이 확정된 뒤에만 생기므로 회차가 있으면 실적 확정은 끝난 것이다.
+const PROFIT_STEPS = ["실적 확정", "분배금 지급"] as const;
 const REPORT_UPLOAD_HINT =
   "PDF·JPG·PNG · 10MB 이하 · 올린 증빙은 아래에서 고를 수 있어요.";
 
@@ -73,6 +76,8 @@ function ReportForm({ projectId }: { projectId: string }) {
   const [summary, setSummary] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
+  const [confirmed, setConfirmed] = useState(false);
+  const [asking, setAsking] = useState(false);
 
   const toggle = (documentId: string) =>
     setSelected((prev) =>
@@ -81,7 +86,7 @@ function ReportForm({ projectId }: { projectId: string }) {
         : [...prev, documentId],
     );
 
-  const send = () => {
+  const validate = () => {
     const text = summary.trim();
     if (!DATE.test(periodStart) || !DATE.test(periodEnd))
       return setProblem("보고 기간을 입력해 주세요.");
@@ -92,8 +97,18 @@ function ReportForm({ projectId }: { projectId: string }) {
       return setProblem(`실적 요약은 ${MAX_SUMMARY}자 이하로 입력해 주세요.`);
     if (!selected.length) return setProblem("증빙을 1개 이상 선택해 주세요.");
     setProblem(null);
+    setAsking(true);
+  };
+
+  const send = () => {
+    setAsking(false);
     submit.mutate(
-      { periodStart, periodEnd, summary: text, documentIds: selected },
+      {
+        periodStart,
+        periodEnd,
+        summary: summary.trim(),
+        documentIds: selected,
+      },
       {
         onSuccess: (
           data,
@@ -105,6 +120,7 @@ function ReportForm({ projectId }: { projectId: string }) {
           setPeriodEnd("");
           setSummary("");
           setSelected([]);
+          setConfirmed(false);
           setSentReportId(data.reportId);
           watchReport(data.reportId);
         },
@@ -198,12 +214,41 @@ function ReportForm({ projectId }: { projectId: string }) {
           </button>
         </Callout>
       )}
+      <label className="pg-check">
+        <input
+          type="checkbox"
+          checked={confirmed}
+          onChange={(e) => setConfirmed(e.target.checked)}
+        />
+        입력한 실적과 증빙이 사실과 같음을 확인했어요. 제출한 실적은 수정할 수
+        없어요.
+      </label>
+      {asking && (
+        <div role="dialog" aria-label="실적 제출 확인" className="pg-callout">
+          <p>
+            {periodStart} ~ {periodEnd} 실적을 증빙 {selected.length}개와 함께
+            제출할까요? 제출하면 증권사 검토가 시작되고 되돌릴 수 없어요.
+          </p>
+          <div className="pg-right">
+            <button
+              className="pg-btn"
+              type="button"
+              onClick={() => setAsking(false)}
+            >
+              취소
+            </button>
+            <button className="pg-btn primary" type="button" onClick={send}>
+              제출하기
+            </button>
+          </div>
+        </div>
+      )}
       <div className="pg-right">
         <button
           className="pg-btn primary"
           type="button"
-          disabled={submit.isPending}
-          onClick={send}
+          disabled={!confirmed || asking || submit.isPending}
+          onClick={validate}
         >
           {submit.isPending ? "제출 중…" : "실적 제출"}
         </button>
@@ -335,6 +380,10 @@ export function ProfitTab({ project }: TabProps) {
               </Badge>
             }
           >
+            <Stepper
+              names={PROFIT_STEPS}
+              done={[true, round.status === "COMPLETED"]}
+            />
             <Kv
               rows={[
                 ["기준일", dateTime(round.recordAt).slice(0, 10)],
@@ -356,6 +405,7 @@ export function PayoutTab({ project }: TabProps) {
   const pay = useRequestPayment();
   const settle = useSettle();
   const [sent, setSent] = useState<SentPayout | null>(null);
+  const [funded, setFunded] = useState(false);
   const securityId = project.securityId;
   if (!securityId) return <BeforeIssue />;
   // 목록 맨 위 회차가 아니라 요청한 회차에 그 요청 ID가 보일 때만 반영된 것으로 본다.
@@ -408,6 +458,7 @@ export function PayoutTab({ project }: TabProps) {
                   version: round.version,
                 };
                 setSent(target);
+                setFunded(false);
                 watchPayout(target);
               },
               onError: (error, _input, started) => {
@@ -460,17 +511,34 @@ export function PayoutTab({ project }: TabProps) {
                 )}
               </Callout>
             )}
+            {round.status === "ON_HOLD" && (
+              <Callout tone="warn">
+                <b>지급이 보류되었어요.</b> 증권사가 원인을 확인하고 있어요.
+                다시 요청하지 않아도 확인이 끝나면 증권사가 이어서 처리해요.
+              </Callout>
+            )}
             {canRequest && (
-              <div className="pg-right">
-                <button
-                  className="pg-btn primary"
-                  type="button"
-                  disabled={pay.isPending}
-                  onClick={request}
-                >
-                  {pay.isPending ? "요청 중…" : "지급 요청"}
-                </button>
-              </div>
+              <>
+                <label className="pg-check">
+                  <input
+                    type="checkbox"
+                    checked={funded}
+                    onChange={(e) => setFunded(e.target.checked)}
+                  />
+                  분배 예정액 {formatWon(round.totalPayableAmount)}을 지급할
+                  재원을 확보했어요. 지급을 요청하면 취소할 수 없어요.
+                </label>
+                <div className="pg-right">
+                  <button
+                    className="pg-btn primary"
+                    type="button"
+                    disabled={!funded || pay.isPending}
+                    onClick={request}
+                  >
+                    {pay.isPending ? "요청 중…" : "지급 요청"}
+                  </button>
+                </div>
+              </>
             )}
             {conflict === BUSINESS_RULE && (
               <Callout tone="warn">

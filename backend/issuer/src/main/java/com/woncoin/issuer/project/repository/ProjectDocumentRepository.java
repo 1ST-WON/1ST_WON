@@ -21,4 +21,6 @@ public interface ProjectDocumentRepository extends JpaRepository<ProjectDocument
   boolean existsByObjectRef(String objectRef);
 
   List<ProjectDocument> findAllByProjectIdAndIdIn(UUID projectId, Collection<UUID> ids);
+
+  List<ProjectDocument> findAllByProjectIdOrderByUploadedAtDescIdAsc(UUID projectId);
 }

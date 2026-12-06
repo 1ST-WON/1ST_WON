@@ -1,0 +1,19 @@
+.tr-logo {
+  display: grid;
+  place-items: center;
+  width: 10.2cqw;
+  height: 10.2cqw;
+  flex: none;
+  border-radius: 50%;
+  background: #f1f2f5;
+  font-size: 5cqw;
+}
+.tr-neutral {
+  color: #5a6a80;
+}
+.tr-empty {
+  padding: 6cqw 0;
+  text-align: center;
+  font-size: 3.6cqw;
+  color: #8a94a3;
+}

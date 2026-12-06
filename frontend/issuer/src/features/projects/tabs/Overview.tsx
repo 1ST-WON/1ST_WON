@@ -1,13 +1,23 @@
 import { formatWon } from "@/shared/lib/money";
 import {
+  useContract,
   useFundingSettlement,
   useOffering,
-  useUploadedDocs,
+  useProjectDocuments,
   useReviews,
+  type ProjectDocument,
 } from "../api";
 import { useRequestReview } from "../actions";
-import { DocTable, DocUpload } from "../components/DocUpload";
-import { Badge, Callout, Card, Empty, ErrorNote, Kv } from "../components/ui";
+import { DocUpload, ProjectDocTable } from "../components/DocUpload";
+import {
+  Badge,
+  Callout,
+  Card,
+  Empty,
+  ErrorNote,
+  Kv,
+  Stepper,
+} from "../components/ui";
 import { Link } from "react-router-dom";
 import { PROJECT_STATUS } from "../labels";
 import type { TabProps } from "./types";
@@ -21,41 +31,62 @@ const STEP_NAMES = [
   "발행·조달금",
 ];
 const REVIEW_PASSED = ["APPROVED", "IN_PROGRESS", "COMPLETED"];
-const ALLOCATED = ["ALLOCATED", "COMPLETED"];
+const OFFERING_DONE = ["ALLOCATED", "PAYMENT_CONFIRMED", "COMPLETED"];
 
-export function Stepper({ done }: { done: boolean[] }) {
-  const now = done.indexOf(false);
-  return (
-    <div className="pg-stepper">
-      {STEP_NAMES.map((name, index) => (
-        <div
-          key={name}
-          className={`pg-step ${done[index] ? "done" : index === now ? "now" : ""}`}
-        >
-          <i>{done[index] ? "✓" : index + 1}</i>
-          {name}
-        </div>
-      ))}
-    </div>
-  );
+// 공모가 열렸다면 그 앞 단계(발행 신청·계약)는 끝난 것이다. 계약 조회가 404(아직 없음)여도 공모가 있으면 완료로 본다.
+export function progressDone({
+  project,
+  contractStatus,
+  offeringStatus,
+  fundingStatus,
+}: {
+  project: Pick<
+    TabProps["project"],
+    "status" | "offeringId" | "issuanceApplicationId"
+  >;
+  contractStatus: string | undefined;
+  offeringStatus: string | undefined;
+  fundingStatus: string | undefined;
+}) {
+  const hasOffering = Boolean(project.offeringId);
+  return [
+    true,
+    REVIEW_PASSED.includes(project.status) || hasOffering,
+    Boolean(project.issuanceApplicationId) || hasOffering,
+    contractStatus === "ACCEPTED" || hasOffering,
+    OFFERING_DONE.includes(offeringStatus ?? ""),
+    fundingStatus === "PAID",
+  ];
+}
+
+// 같은 종류를 여러 번 올렸으면 심사에는 가장 높은 버전만 낸다.
+function latestPerType(docs: ProjectDocument[]) {
+  const latest = new Map<string, ProjectDocument>();
+  for (const doc of docs) {
+    const kept = latest.get(doc.documentType);
+    if (!kept || doc.version > kept.version) latest.set(doc.documentType, doc);
+  }
+  return [...latest.values()].map((doc) => doc.documentId);
 }
 
 export default function OverviewTab({ projectId, project }: TabProps) {
   const offering = useOffering(project.offeringId);
   const funding = useFundingSettlement(project.securityId);
   const reviews = useReviews(projectId);
-  const { docs, add } = useUploadedDocs(projectId);
+  const documents = useProjectDocuments(projectId);
+  const contract = useContract(
+    projectId,
+    Boolean(project.issuanceApplicationId) && !project.offeringId,
+  );
   const requestReview = useRequestReview(projectId);
 
-  const hasOffering = Boolean(project.offeringId);
-  const done = [
-    true,
-    REVIEW_PASSED.includes(project.status),
-    hasOffering,
-    hasOffering,
-    ALLOCATED.includes(offering.data?.status ?? ""),
-    funding.data?.status === "PAID",
-  ];
+  const done = progressDone({
+    project,
+    contractStatus: contract.data?.status,
+    offeringStatus: offering.data?.status,
+    fundingStatus: funding.data?.status,
+  });
+  const docs = documents.data ?? [];
   const draft = project.status === "DRAFT";
   const ready = docs.length > 0;
   const latestReview = reviews.data?.items[0];
@@ -63,11 +94,11 @@ export default function OverviewTab({ projectId, project }: TabProps) {
   return (
     <>
       <Card title="진행 현황">
-        <Stepper done={done} />
+        <Stepper names={STEP_NAMES} done={done} />
         {done[5] && (
           <Callout>
-            발행이 완료되었어요. 이후 운영 단계(실적·분배·종료)는 사이드바에서
-            확인해 주세요.
+            발행이 완료되었어요. 이후 운영 단계(실적·분배·종료)는{" "}
+            <Link to="/">홈의 진행 중인 사업</Link>에서 확인해 주세요.
           </Callout>
         )}
       </Card>
@@ -92,7 +123,7 @@ export default function OverviewTab({ projectId, project }: TabProps) {
           </p>
         </Card>
         <Card
-          title="이번에 올린 파일"
+          title="증빙서류"
           badge={
             draft ? (
               <Badge tone="warn">제출 전</Badge>
@@ -101,16 +132,24 @@ export default function OverviewTab({ projectId, project }: TabProps) {
             )
           }
         >
-          {docs.length ? (
-            <DocTable docs={docs} />
+          {documents.isError ? (
+            <ErrorNote error={documents.error} />
+          ) : docs.length ? (
+            <ProjectDocTable docs={docs} />
           ) : (
-            <Empty title="이 화면에서 첨부한 서류가 없어요">
+            <Empty
+              title={
+                documents.isPending
+                  ? "서류 목록을 불러오고 있어요"
+                  : "첨부한 서류가 없어요"
+              }
+            >
               증빙을 하나 이상 첨부해 주세요.
             </Empty>
           )}
           {draft ? (
             <>
-              <DocUpload projectId={projectId} onUploaded={add} />
+              <DocUpload projectId={projectId} />
               <div className="pg-check">
                 <div style={{ flex: 1 }}>
                   <b>사업 심사 신청</b>
@@ -124,9 +163,7 @@ export default function OverviewTab({ projectId, project }: TabProps) {
                   className="pg-btn primary"
                   type="button"
                   disabled={!ready || requestReview.isPending}
-                  onClick={() =>
-                    requestReview.mutate(docs.map((doc) => doc.documentId))
-                  }
+                  onClick={() => requestReview.mutate(latestPerType(docs))}
                 >
                   {requestReview.isPending ? "신청 중…" : "심사 신청"}
                 </button>

@@ -1,12 +1,16 @@
 import { Link } from "react-router-dom";
 import { useCompany } from "@/features/company/hooks/useCompany";
-import { useProjects } from "@/features/portal/hooks/useProjects";
+import { useProjectBoard } from "@/features/portal/hooks/useProjects";
 import { Badge, Card, Empty, Loaded } from "@/features/projects/components/ui";
-import { PROJECT_STATUS } from "@/features/projects/labels";
+import {
+  PROJECT_STATUS,
+  SECURITY_STATUS,
+  statusLabel,
+} from "@/features/projects/labels";
 
 export default function ProjectsPage() {
   const company = useCompany();
-  const projects = useProjects();
+  const { query: projects, overviewOf } = useProjectBoard();
   return (
     <>
       <div className="pg-title">
@@ -28,9 +32,8 @@ export default function ProjectsPage() {
                 <thead>
                   <tr>
                     <th>사업명</th>
-                    <th>상태</th>
-                    <th>공모</th>
-                    <th>증권</th>
+                    <th>심사</th>
+                    <th>증권 상태</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -46,8 +49,14 @@ export default function ProjectsPage() {
                           {PROJECT_STATUS[item.status].label}
                         </Badge>
                       </td>
-                      <td>{item.offeringId ? "생성됨" : "-"}</td>
-                      <td>{item.securityId ? "발행됨" : "-"}</td>
+                      <td>
+                        <SecurityCell
+                          securityId={item.securityId}
+                          lifecycle={
+                            overviewOf(item.securityId)?.lifecycleStatus
+                          }
+                        />
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -62,4 +71,18 @@ export default function ProjectsPage() {
       </Loaded>
     </>
   );
+}
+
+// 증권 상태를 아직 못 받았거나 조회가 실패하면 상태를 단정하지 않는다.
+function SecurityCell({
+  securityId,
+  lifecycle,
+}: {
+  securityId: string | null;
+  lifecycle: string | undefined;
+}) {
+  if (!securityId) return <>-</>;
+  if (!lifecycle) return <Badge>확인 중</Badge>;
+  const status = statusLabel(SECURITY_STATUS, lifecycle);
+  return <Badge tone={status.tone}>{status.label}</Badge>;
 }

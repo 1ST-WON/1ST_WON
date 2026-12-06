@@ -11,8 +11,13 @@ import { issuerApi } from "@/shared/api/browser-auth";
 import { allPages } from "@/shared/api/allPages";
 import { unwrap } from "@/features/projects/api";
 import { ErrorNote } from "@/features/projects/components/ui";
-import { CompanyContext, selectedCompany } from "./hooks/useCompany";
+import {
+  CompanyContext,
+  selectedCompany,
+  type Company,
+} from "./hooks/useCompany";
 import { LogoutButton } from "@/features/auth/components/LogoutButton";
+import { CompanyPendingGate, CompanyRegisterGate } from "./CompanyEntry";
 
 const COMPANY_PAGE_SIZE = 100;
 
@@ -20,6 +25,7 @@ export function CompanyGate({ children }: { children: ReactNode }) {
   const [id, setId] = useState("");
   const [skipAuto, setSkipAuto] = useState<string>();
   const [staleNotice, setStaleNotice] = useState(false);
+  const [awaiting, setAwaiting] = useState<string>();
   const location = useLocation();
   const navigate = useNavigate();
   const client = useQueryClient();
@@ -74,13 +80,39 @@ export function CompanyGate({ children }: { children: ReactNode }) {
       </>
     );
   if (!companies) return <p>소속 기업을 확인하고 있어요.</p>;
-  if (!selected && location.pathname !== "/companies")
+  const onCompanyList = location.pathname === "/companies";
+  if (!selected && companies.length && !onCompanyList)
     return <Navigate replace to="/companies" />;
+  const gate = entryGate(companies, selected, onCompanyList);
+  // 승인 대기 게이트를 본 기업이 승인되면 원래 주소가 아니라 업무 홈으로 들어간다(프로토타입 흐름).
+  if (gate && selected && awaiting !== selected.companyId)
+    setAwaiting(selected.companyId);
+  const approvedNow =
+    !gate &&
+    awaiting !== undefined &&
+    selected?.companyId === awaiting &&
+    selected.status === "APPROVED";
+  if (!gate && awaiting !== undefined && !approvedNow) setAwaiting(undefined);
+  if (approvedNow && location.pathname !== "/")
+    return <Navigate replace to="/" />;
+  if (approvedNow) setAwaiting(undefined);
   return (
     <CompanyContext.Provider
       value={{ companies, selected, select, forget, staleNotice }}
     >
-      {children}
+      {gate ?? children}
     </CompanyContext.Provider>
   );
+}
+
+// 기업 목록 화면(/companies)은 다른 기업을 고르거나 더 등록하는 곳이라 승인 전 기업을 골랐어도 연다.
+function entryGate(
+  companies: Company[],
+  selected: Company | undefined,
+  onCompanyList: boolean,
+) {
+  if (!companies.length) return <CompanyRegisterGate />;
+  if (selected && selected.status !== "APPROVED" && !onCompanyList)
+    return <CompanyPendingGate company={selected} />;
+  return null;
 }

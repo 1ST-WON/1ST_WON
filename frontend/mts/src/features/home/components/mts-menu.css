@@ -1,0 +1,24 @@
+.menu-group {
+  margin-top: 5cqw;
+}
+.menu-group h2 {
+  color: #3759a7;
+}
+.menu-group button {
+  width: 100%;
+  padding: 3.5cqw 0;
+  border-bottom: 1px solid #e7ebf2;
+  text-align: left;
+}
+.official-guide {
+  display: block;
+  margin: 5cqw 0;
+  font-size: 3.4cqw;
+  color: #3159a5;
+}
+.menu-group button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2cqw;
+}

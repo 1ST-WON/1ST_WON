@@ -1,0 +1,118 @@
+.order-page {
+  min-height: 100%;
+  padding: 6.4cqw 5.6cqw 8cqw;
+}
+.order-head h1 {
+  font-size: 5.6cqw;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+.order-tabs {
+  margin-top: 5cqw;
+  width: 100%;
+}
+.order-tabs button {
+  flex: 1;
+  padding: 2.4cqw;
+  font-size: 4cqw;
+}
+.order-list {
+  margin: 3cqw 0 0;
+  padding: 0;
+  list-style: none;
+}
+.order-list li {
+  padding: 3.6cqw 0;
+  border-bottom: 0.3cqw solid #eef0f3;
+}
+.order-row {
+  display: flex;
+  align-items: center;
+  gap: 3.4cqw;
+}
+.order-side {
+  flex: none;
+  width: 11cqw;
+  padding: 1.6cqw 0;
+  border-radius: 2.2cqw;
+  text-align: center;
+  font-size: 3.6cqw;
+  font-weight: 700;
+}
+.order-side.buy {
+  background: #fdecee;
+  color: var(--up, #f13547);
+}
+.order-side.sell {
+  background: #e8f0ff;
+  color: var(--down, #2865ed);
+}
+.order-main,
+.order-state {
+  display: grid;
+  gap: 0.8cqw;
+  min-width: 0;
+}
+.order-main {
+  flex: 1;
+}
+.order-state {
+  text-align: right;
+}
+.order-main strong {
+  font-size: 4.4cqw;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+.order-state b {
+  font-size: 4.2cqw;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.order-main small,
+.order-state small {
+  font-size: 3.4cqw;
+  color: #8a94a3;
+  font-variant-numeric: tabular-nums;
+}
+.order-cancel {
+  margin-top: 2.6cqw;
+  width: 100%;
+  padding: 2.6cqw;
+  border-radius: 2.6cqw;
+  background: #f3f4f6;
+  color: #1f2733;
+  font-size: 3.8cqw;
+  font-weight: 600;
+}
+.order-cancel:disabled {
+  opacity: 0.5;
+}
+.payout-demo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2.4cqw;
+  margin-top: 6cqw;
+  padding: 4cqw;
+  border-radius: 4cqw;
+  background: #f3f6fb;
+}
+.payout-demo p {
+  width: 100%;
+  font-size: 3.3cqw;
+  font-weight: 700;
+  color: #7a8799;
+}
+.payout-demo button {
+  padding: 2.6cqw 3.6cqw;
+  border-radius: 2.8cqw;
+  background: #fff;
+  color: #364152;
+  font-size: 3.6cqw;
+  font-weight: 650;
+  box-shadow: 0 0.4cqw 1.6cqw #1f273318;
+}
+.payout-demo button:disabled {
+  opacity: 0.5;
+}
