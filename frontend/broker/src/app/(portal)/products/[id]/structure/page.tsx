@@ -1,15 +1,5 @@
-import { Suspense } from "react";
-import { StructureView } from "@/features/products/components/StructureView";
-import { ProductViewSkeleton } from "@/features/products/components/TermsView";
+import { OfferingTermsDetail } from "@/features/offering-settlement/OfferingTermsDetail";
 
-export default function StructurePage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
-  return (
-    <Suspense fallback={<ProductViewSkeleton />}>
-      <StructureView params={params} />
-    </Suspense>
-  );
+export default function Page() {
+  return <OfferingTermsDetail mode="structure" />;
 }

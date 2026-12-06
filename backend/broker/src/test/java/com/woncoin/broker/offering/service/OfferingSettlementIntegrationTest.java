@@ -6,10 +6,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.woncoin.broker.global.support.IntegrationTestSupport;
 import com.woncoin.broker.offering.dto.SettlementDtos.*;
+import com.woncoin.broker.offering.repository.OfferingDocumentRepository;
 import com.woncoin.broker.subscription.service.InvestorSubscriptionService;
 import com.woncoin.common.exception.BusinessException;
 import java.nio.file.Files;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,9 +24,57 @@ class OfferingSettlementIntegrationTest extends IntegrationTestSupport {
   private static final UUID OFFER = UUID.fromString("92000000-0000-4000-8000-000000000009");
   private static final UUID SECURITY = UUID.fromString("92000000-0000-4000-8000-000000000010");
   @Autowired OfferingSettlementService service;
+  @Autowired SettlementProgressService progress;
+  @Autowired OfferingDocumentRepository offerings;
   @Autowired InvestorSubscriptionService investor;
   @Autowired JdbcTemplate jdbc;
   @Autowired MockMvc mvc;
+
+  @Test
+  void 공모를_다시_조회하면_등록_발행_지급_ID가_유지된다() throws Exception {
+    // given
+    var actor = seed();
+    order(101, 10000, 100000000);
+    var openView = offerings.view(OFFER).orElseThrow();
+    var available = progress.describe(openView, progress.rows(List.of(openView)).get(OFFER), true);
+    var run = service.allocate(actor, "allocate-progress", OFFER, new Allocate(0L));
+    var payment = service.settle(actor, "pay-progress", OFFER, new Settle(run.allocationRunId()));
+    var registration =
+        service.register(actor, "register-progress", OFFER, new Register(payment.settlementId()));
+    service.decide(
+        actor,
+        "approve-progress",
+        registration.registrationId(),
+        new Decide(Decision.APPROVED, "test-reference", "10000"));
+    var issuance =
+        id(
+            """
+            INSERT INTO broker.initial_issuances
+              (security_id, registration_id, allocation_run_id, approved_total, status, ledger_status, reconciled_at)
+            VALUES (?,?,?,10000,'COMPLETED','APPLIED',now()) RETURNING id
+            """,
+            SECURITY,
+            registration.registrationId(),
+            run.allocationRunId());
+    var payout = service.funding(actor, "funding-progress", SECURITY, new Funding(issuance));
+
+    // when
+    var view = offerings.view(OFFER).orElseThrow();
+    var row = progress.rows(List.of(view)).get(OFFER);
+    var detail = progress.describe(view, row, true);
+    var listing = progress.describe(view, row, false);
+
+    // then
+    assertThat(available.links()).containsOnlyKeys("allocate");
+    assertThat(detail.subscriptionCount()).isEqualTo("1");
+    assertThat(detail.allocation()).isEqualTo(run);
+    assertThat(detail.payment()).isEqualTo(payment);
+    assertThat(detail.registration().registrationId()).isEqualTo(registration.registrationId());
+    assertThat(detail.issuance().issuanceId()).isEqualTo(issuance);
+    assertThat(detail.payout().fundingPayoutId()).isEqualTo(payout.fundingPayoutId());
+    assertThat(listing.links()).isEmpty();
+    assertThat(detail.links()).isEmpty();
+  }
 
   @Test
   void 초과청약에서_균등배정하고_납입과_환불을_한_번만_반영한다() throws Exception {

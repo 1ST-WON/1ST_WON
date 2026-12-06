@@ -60,10 +60,17 @@ export async function listPublications(
   );
 }
 
-export async function getPublication(id: string, signal: AbortSignal) {
+export async function getPublication(
+  id: string,
+  signal: AbortSignal,
+  includeSettlement = false,
+) {
   return requireData(
     await brokerApi.GET("/api/v1/offerings/{id}/publications", {
-      params: { path: { id } },
+      params: {
+        path: { id },
+        query: includeSettlement ? { includeSettlement } : undefined,
+      },
       signal,
     }),
   );

@@ -1212,6 +1212,14 @@
               "maximum": 100,
               "default": 20
             }
+          },
+          {
+            "name": "includeSettlement",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
           }
         ],
         "responses": {
@@ -1328,6 +1336,9 @@
                           "marginRateBps": {
                             "type": "integer",
                             "minimum": 0
+                          },
+                          "settlement": {
+                            "$ref": "#/components/schemas/OfferingSettlementProgress"
                           }
                         },
                         "required": [
@@ -10238,6 +10249,14 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "includeSettlement",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
           }
         ],
         "responses": {
@@ -10349,6 +10368,9 @@
                     "marginRateBps": {
                       "type": "integer",
                       "minimum": 0
+                    },
+                    "settlement": {
+                      "$ref": "#/components/schemas/OfferingSettlementProgress"
                     }
                   },
                   "required": [
@@ -19965,6 +19987,339 @@
       }
     },
     "schemas": {
+      "OfferingSettlementProgress": {
+        "type": "object",
+        "required": [
+          "securityId",
+          "subscriptionStatus",
+          "subscriptionCount",
+          "requestedQuantity",
+          "allocation",
+          "payment",
+          "registration",
+          "registrationReference",
+          "issuance",
+          "payout"
+        ],
+        "properties": {
+          "securityId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "subscriptionStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "subscriptionCount": {
+            "type": "string",
+            "pattern": "^[0-9]+$"
+          },
+          "requestedQuantity": {
+            "type": "string",
+            "pattern": "^[0-9]+$"
+          },
+          "allocation": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "allocationRunId",
+              "validQuantity",
+              "allocatedTotal",
+              "status"
+            ],
+            "properties": {
+              "allocationRunId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "validQuantity": {
+                "type": "string",
+                "pattern": "^[0-9]+$"
+              },
+              "allocatedTotal": {
+                "type": "string",
+                "pattern": "^[0-9]+$"
+              },
+              "status": {
+                "type": "string"
+              }
+            }
+          },
+          "payment": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "settlementId",
+              "validPaidQuantity",
+              "refundedAmount",
+              "status"
+            ],
+            "properties": {
+              "settlementId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "validPaidQuantity": {
+                "type": "string",
+                "pattern": "^[0-9]+$"
+              },
+              "refundedAmount": {
+                "type": "string",
+                "pattern": "^[0-9]+$"
+              },
+              "status": {
+                "type": "string"
+              }
+            }
+          },
+          "registration": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "registrationId",
+              "status",
+              "approvedQuantity"
+            ],
+            "properties": {
+              "registrationId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "status": {
+                "type": "string"
+              },
+              "approvedQuantity": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^[0-9]+$"
+              }
+            }
+          },
+          "registrationReference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "issuance": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "issuanceId",
+              "status",
+              "ledgerStatus",
+              "issuedAt",
+              "reconciledAt"
+            ],
+            "properties": {
+              "issuanceId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "status": {
+                "type": "string"
+              },
+              "ledgerStatus": {
+                "type": "string"
+              },
+              "issuedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "reconciledAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              }
+            }
+          },
+          "payout": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "fundingPayoutId",
+              "grossAmount",
+              "feeAmount",
+              "paidAmount",
+              "status"
+            ],
+            "properties": {
+              "fundingPayoutId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "grossAmount": {
+                "type": "string",
+                "pattern": "^[0-9]+$"
+              },
+              "feeAmount": {
+                "type": "string",
+                "pattern": "^[0-9]+$"
+              },
+              "paidAmount": {
+                "type": "string",
+                "pattern": "^[0-9]+$"
+              },
+              "status": {
+                "type": "string"
+              }
+            }
+          },
+          "_links": {
+            "type": "object",
+            "properties": {
+              "allocate": {
+                "type": "object",
+                "required": [
+                  "method",
+                  "href"
+                ],
+                "properties": {
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "POST"
+                    ]
+                  },
+                  "href": {
+                    "type": "string"
+                  }
+                }
+              },
+              "settle": {
+                "type": "object",
+                "required": [
+                  "method",
+                  "href"
+                ],
+                "properties": {
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "POST"
+                    ]
+                  },
+                  "href": {
+                    "type": "string"
+                  }
+                }
+              },
+              "register": {
+                "type": "object",
+                "required": [
+                  "method",
+                  "href"
+                ],
+                "properties": {
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "POST"
+                    ]
+                  },
+                  "href": {
+                    "type": "string"
+                  }
+                }
+              },
+              "decide": {
+                "type": "object",
+                "required": [
+                  "method",
+                  "href"
+                ],
+                "properties": {
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "POST"
+                    ]
+                  },
+                  "href": {
+                    "type": "string"
+                  }
+                }
+              },
+              "issue": {
+                "type": "object",
+                "required": [
+                  "method",
+                  "href"
+                ],
+                "properties": {
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "POST"
+                    ]
+                  },
+                  "href": {
+                    "type": "string"
+                  }
+                }
+              },
+              "approve": {
+                "type": "object",
+                "required": [
+                  "method",
+                  "href"
+                ],
+                "properties": {
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "POST"
+                    ]
+                  },
+                  "href": {
+                    "type": "string"
+                  }
+                }
+              },
+              "pay": {
+                "type": "object",
+                "required": [
+                  "method",
+                  "href"
+                ],
+                "properties": {
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "POST"
+                    ]
+                  },
+                  "href": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
       "IssuerPayoutRequestedEvent": {
         "type": "object",
         "required": [

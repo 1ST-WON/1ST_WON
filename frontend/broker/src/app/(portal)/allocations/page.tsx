@@ -1,17 +1,5 @@
-import { Suspense } from "react";
-import {
-  AllocWorkspace,
-  AllocWorkspaceSkeleton,
-} from "@/features/allocation-mgmt/components/AllocWorkspace";
+import { SettlementWorkspace } from "@/features/offering-settlement/SettlementWorkspace";
 
-export default function AllocationsPage({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
-  return (
-    <Suspense fallback={<AllocWorkspaceSkeleton />}>
-      <AllocWorkspace searchParams={searchParams} />
-    </Suspense>
-  );
+export default function Page() {
+  return <SettlementWorkspace stage="allocation" />;
 }

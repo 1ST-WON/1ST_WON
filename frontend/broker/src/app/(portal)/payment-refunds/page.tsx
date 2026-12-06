@@ -1,17 +1,5 @@
-import { Suspense } from "react";
-import {
-  PrWorkspace,
-  PrWorkspaceSkeleton,
-} from "@/features/payment-refund/components/PrWorkspace";
+import { SettlementWorkspace } from "@/features/offering-settlement/SettlementWorkspace";
 
-export default function PaymentRefundsPage({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
-  return (
-    <Suspense fallback={<PrWorkspaceSkeleton />}>
-      <PrWorkspace searchParams={searchParams} />
-    </Suspense>
-  );
+export default function Page() {
+  return <SettlementWorkspace stage="payment" />;
 }

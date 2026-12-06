@@ -1,17 +1,5 @@
-import { Suspense } from "react";
-import {
-  IssueWorkspace,
-  IssueWorkspaceSkeleton,
-} from "@/features/token-issuance/components/IssueWorkspace";
+import { SettlementWorkspace } from "@/features/offering-settlement/SettlementWorkspace";
 
-export default function TokenIssuancePage({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
-  return (
-    <Suspense fallback={<IssueWorkspaceSkeleton />}>
-      <IssueWorkspace searchParams={searchParams} />
-    </Suspense>
-  );
+export default function Page() {
+  return <SettlementWorkspace stage="issuance" />;
 }

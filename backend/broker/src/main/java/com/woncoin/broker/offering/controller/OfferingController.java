@@ -115,14 +115,17 @@ public class OfferingController {
       @AuthenticationPrincipal Jwt jwt,
       @RequestParam(required = false) String status,
       @RequestParam(defaultValue = "0") int page,
-      @RequestParam(defaultValue = "20") int size) {
-    return documents.publications(jwt.getSubject(), status, page, size);
+      @RequestParam(defaultValue = "20") int size,
+      @RequestParam(defaultValue = "false") boolean includeSettlement) {
+    return documents.publications(jwt.getSubject(), status, page, size, includeSettlement);
   }
 
   @GetMapping("/{id}/publications")
   public OfferingDocumentService.Publication publication(
-      @AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
-    return documents.publication(jwt.getSubject(), id);
+      @AuthenticationPrincipal Jwt jwt,
+      @PathVariable UUID id,
+      @RequestParam(defaultValue = "false") boolean includeSettlement) {
+    return documents.publication(jwt.getSubject(), id, includeSettlement);
   }
 
   @GetMapping("/{id}/disclosures/file")
