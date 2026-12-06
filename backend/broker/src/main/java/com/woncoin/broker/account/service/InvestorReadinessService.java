@@ -8,6 +8,7 @@ import com.woncoin.broker.trading.service.TradeAmounts;
 import com.woncoin.common.exception.BusinessException;
 import com.woncoin.common.exception.CommonErrorCode;
 import com.woncoin.common.exception.ErrorCode;
+import com.woncoin.common.mts.AccountPin;
 import com.woncoin.common.mts.InvestorReadiness.Account;
 import com.woncoin.common.mts.InvestorReadiness.DisclosureAcknowledged;
 import com.woncoin.common.mts.InvestorReadiness.DisclosureRequest;
@@ -36,6 +37,7 @@ public class InvestorReadinessService {
   private final InvestorSubscriptionRepository subscriptions;
   private final BrokerIdempotencyService idempotency;
   private final Clock clock;
+  private final AccountPinService pins;
 
   @Transactional(readOnly = true)
   public Account account(long actor) {
@@ -43,12 +45,12 @@ public class InvestorReadinessService {
   }
 
   @Transactional
-  public Account open(long actor, String key) {
+  public Account open(long actor, String key, AccountPin request) {
     return idempotency.execute(
         "mts:" + actor,
         "/accounts",
         key,
-        null,
+        pins.fingerprint(actor, "/accounts", key, request),
         HttpStatus.ACCEPTED,
         Account.class,
         () -> {
@@ -56,7 +58,13 @@ public class InvestorReadinessService {
           if ("SUSPENDED".equals(investor.status())) {
             throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
           }
-          return repository.account(actor).orElseGet(() -> repository.open(investor.id()));
+          return repository
+              .account(actor)
+              .orElseGet(() -> {
+                var account = repository.open(investor.id());
+                pins.recordForNewAccount(account.accountId(), request);
+                return account(actor);
+              });
         });
   }
 

@@ -2,6 +2,7 @@ package com.woncoin.mts.subscription.controller;
 
 import com.woncoin.common.exception.BusinessException;
 import com.woncoin.common.exception.CommonErrorCode;
+import com.woncoin.common.mts.AccountPin;
 import com.woncoin.common.mts.InvestorReadiness.*;
 import com.woncoin.mts.global.client.BrokerInvestorClient;
 import com.woncoin.mts.subscription.dto.InvestorActivity.*;
@@ -31,10 +32,30 @@ public class InvestorActivityController {
   @PostMapping("/accounts")
   public ResponseEntity<Account> open(
       @AuthenticationPrincipal Jwt jwt,
-      @RequestHeader(value = "Idempotency-Key", required = false) String key) {
+      @RequestHeader(value = "Idempotency-Key", required = false) String key,
+      @Valid @RequestBody AccountPin request) {
     return ResponseEntity.accepted()
         .location(URI.create("/api/v1/accounts"))
-        .body(broker.open(jwt.getSubject(), requireKey(key)));
+        .body(broker.open(jwt.getSubject(), requireKey(key), request));
+  }
+
+  @PostMapping("/accounts/{id}/pin-registrations")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void registerPin(
+      @AuthenticationPrincipal Jwt jwt,
+      @PathVariable UUID id,
+      @RequestHeader(value = "Idempotency-Key", required = false) String key,
+      @Valid @RequestBody AccountPin request) {
+    broker.registerPin(jwt.getSubject(), id, requireKey(key), request);
+  }
+
+  @PostMapping("/accounts/{id}/pin-verifications")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void verifyPin(
+      @AuthenticationPrincipal Jwt jwt,
+      @PathVariable UUID id,
+      @Valid @RequestBody AccountPin request) {
+    broker.verifyPin(jwt.getSubject(), id, request);
   }
 
   @PostMapping("/offerings/{id}/disclosure-acknowledgments")

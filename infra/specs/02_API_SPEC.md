@@ -50,7 +50,7 @@ Owner 1명당 Operator 1명이며 Broker 업무 서명에는 단일 Operator 계
 
 CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자의 소속 기업을 Issuer에서 확인한다.
 
-1ST_WON 전체 API 명세 v2 기존 97개 유지 + 신규 38개. 추가 경로 및 인증 방식은 설계 제안. Issuer 35개, Broker 60개, MTS 27개, Blockchain 14개 (총 136개).
+1ST_WON 전체 API 명세 v2 기존 97개 유지 및 신규 API 추가. 추가 경로 및 인증 방식은 설계 제안. Issuer 35개, Broker 60개, MTS 29개, Blockchain 14개 (총 138개).
 
 ## v2 설계 공통 계약
 
@@ -1228,7 +1228,7 @@ SEC-044·046의 `Location`은 활성 Broker 직원용 `GET /api/v1/securities/{i
 - 처리/요구사항 근거: Broker
 - 오류: 공통 + COMMON 해당 코드 (04 참조)
 
-## MTS (27개)
+## MTS (29개)
 
 | ID | Method | 경로 | 기능 | 개발 담당 | 우선순위 |
 |---|---|---|---|---|---|
@@ -1262,13 +1262,15 @@ SEC-044·046의 `Location`은 활성 Broker 직원용 `GET /api/v1/securities/{i
 | MTS-025 | POST | /api/v1/auth/logout | 로그아웃 | MTS | P0 |
 | MTS-026 | GET | /api/v1/auth/me | 현재 사용자 조회 | MTS | P0 |
 | MTS-027 | POST | /api/v1/accounts | 모의 증권계좌 개설 | MTS | P1 |
+| MTS-028 | POST | /api/v1/accounts/{id}/pin-registrations | 기존 계좌 비밀번호 최초 등록 | MTS | P1 |
+| MTS-029 | POST | /api/v1/accounts/{id}/pin-verifications | 본인 계좌 비밀번호 검증 | MTS | P1 |
 
 ### MTS-001 · GET /api/v1/accounts
 
 - 서비스/담당: MTS / MTS · P1 · v1
 - 목적: 로그인한 투자자에게 연결된 모의 증권계좌를 조회합니다.
 - 요청: —
-- 응답: accountId, status, subscriptionEnabled, tradingEnabled
+- 응답: accountId, status, subscriptionEnabled, tradingEnabled, pinRegistered
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 로그인 투자자에게 연결된 유일한 Broker 계좌를 조회한다. 계좌 개설 전에는 404를 반환하며, 폐쇄 계좌도 기존 계좌로 조회한다.
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
@@ -1544,11 +1546,28 @@ MTS-007·022 목록 기본값은 `page=0`과 `size=20`이다. MTS-008은 경로 
 
 - 서비스/담당: MTS / MTS · P1 · v2 추가
 - 목적: 모의 증권계좌 개설
-- 요청: 본문 없음. Idempotency-Key 헤더 필수.
-- 응답: accountId, status, subscriptionEnabled, tradingEnabled
-- 성공 HTTP: 202
-- 처리/요구사항 근거: Broker가 기존 계좌를 반환하거나 최초 모의 계좌를 개설한다. 폐쇄 계좌도 한도에 포함하며 새 계좌를 만들지 않는다. 신규 계좌는 PENDING이며 청약·거래 플래그는 false, 초기 예수금은 0원이다. 응답의 Location으로 본인 계좌를 조회한다. 데모 주소는 별도 운영 단계에서 연결한다.
-- 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
+- 요청: 본문 `{"accountPin":"0123"}` 필수. 값은 ASCII 숫자 네 자리 문자열이다. `Idempotency-Key` 헤더와 MTS Bearer JWT가 필요하다.
+- 응답: accountId, status, subscriptionEnabled, tradingEnabled, pinRegistered
+- 성공 HTTP: 202. Location은 `/api/v1/accounts`.
+- 처리: 신규 계좌는 비밀번호 등록·초기 예수금 0원 생성과 함께 커밋한다. 신규 상태는 PENDING이며 청약·거래 플래그는 false다. 기존 계좌가 있으면 그대로 반환한다. 폐쇄 계좌도 투자자당 한 계좌 제한에 포함한다. 이 요청으로 기존 계좌 비밀번호를 등록하거나 바꾸지 않는다.
+- 오류: 비밀번호 누락이나 잘못된 형식은 400 COMMON-001. 동일 멱등 키에 다른 본문은 409 COMMON-006.
+- 프런트 전환: #210 화면의 본문 없는 개설 요청은 400을 받으므로 계좌 개설 화면에서 비밀번호를 수집하고 전달해야 한다.
+
+### MTS-028 · POST /api/v1/accounts/{id}/pin-registrations
+
+- 요청: 경로에 본인 계좌 UUID, 본문에 MTS-027과 동일한 `accountPin` 필수. `Idempotency-Key` 헤더와 MTS Bearer JWT가 필요하다.
+- 성공 HTTP: 204, 본문 없음.
+- 처리: PENDING 또는 ACTIVE 상태의 기존 본인 계좌에 한 번 등록한다. 계좌 ID·상태·예수금은 그대로 유지한다. 같은 멱등 키와 같은 본문은 같은 성공 응답을 반환한다.
+- 오류: 400 COMMON-001(입력), 401(인증), 403 COMMON-003(허용되지 않은 계좌·투자자 상태), 404 COMMON-004(없거나 타인 계좌), 409 PIN-002(이미 등록됨) 또는 COMMON-006(같은 키에 다른 입력).
+
+### MTS-029 · POST /api/v1/accounts/{id}/pin-verifications
+
+- 요청: 경로에 본인 계좌 UUID, 본문에 MTS-027과 동일한 `accountPin` 필수. MTS Bearer JWT가 필요하다. 검증 요청마다 실패 횟수를 판정한다.
+- 성공 HTTP: 204, 본문 없음. 별도의 승인 토큰은 발급하지 않는다.
+- 처리: PENDING 또는 ACTIVE 본인 계좌의 비밀번호를 확인한다. 연속 다섯 번째 실패부터 15분간 429를 반환한다. 잠금 중에는 올바른 입력도 거절하고 잠금 시간을 연장하지 않는다. 잠금 만료 후 다시 시도할 수 있고 성공 시 실패 횟수를 초기화한다.
+- 오류: 400 COMMON-001(입력), 401(인증), 403 COMMON-003(허용되지 않은 계좌·투자자 상태), 404 COMMON-004(없거나 타인 계좌), 409 PIN-001(미등록), 422 PIN-003(불일치), 429 PIN-004(잠금).
+- 연동: 세 개설·등록·검증 요청은 Broker의 동일 경로에 `/api/v1/internal/mts` 접두사를 사용하며 MTS JWT 사용자 ID와 서버 간 인증을 전달한다. PIN과 검증용 데이터는 로그·응답에 포함하지 않는다. PIN 저장 해시와 멱등 입력 지문은 서로 다른 용도의 서버 키 기반 입력을 사용한다. 현재 Broker JWT 설정 키로부터 용도를 분리하여 계산하므로 기존 PIN의 지속 사용이 필요한 환경에서는 키 교체 전에 재등록 계획을 마련한다.
+- 후속 업무: 매수·매도·청약은 최종 접수 요청 안에서 자산 예약 및 계좌 행 잠금 전에 Broker 비밀번호 검증을 재사용할 수 있다. 비밀번호 실패 횟수는 접수 트랜잭션과 독립적으로 저장한다. 이 검증 응답은 거래 승인 권한으로 재사용할 수 없다. 이번 변경에서 기존 주문·청약 계약의 PIN을 필수화하지 않는다.
 
 ## Blockchain (14개)
 
