@@ -6,6 +6,9 @@ import { BrokerAuthError, signInBroker } from "@/shared/api/browser-auth";
 const FALLBACK_ERROR =
   "로그인 중 문제가 발생했습니다. 잠시 후 다시 시도해 주세요.";
 
+/** 개발 환경(import.meta.env.DEV)에서만 노출되는 시연용 계정. */
+const DEMO_ACCOUNT = { id: "admin", password: "1234" };
+
 const iconProps = {
   viewBox: "0 0 24 24",
   fill: "none",
@@ -130,6 +133,32 @@ export function LoginForm({ glass = false }: { glass?: boolean }) {
           </button>
         </span>
       </label>
+
+      {import.meta.env.DEV && (
+        <div className="-mt-1 flex flex-col gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setEmployeeId(DEMO_ACCOUNT.id);
+              setPassword(DEMO_ACCOUNT.password);
+              setError(null);
+            }}
+            className={`h-11 rounded-xl border border-dashed text-small font-bold transition ${
+              glass
+                ? "border-white/50 bg-white/10 text-white hover:bg-white/20"
+                : "border-brand/40 bg-brand/5 text-brand hover:bg-brand/10"
+            }`}
+          >
+            데모 계정 자동 입력
+          </button>
+          <p
+            className={`text-center text-small ${glass ? "text-white/75" : "text-muted"}`}
+          >
+            데모 계정 · ID <code>{DEMO_ACCOUNT.id}</code> / 비밀번호{" "}
+            <code>{DEMO_ACCOUNT.password}</code>
+          </p>
+        </div>
+      )}
 
       {failed && (
         <p
