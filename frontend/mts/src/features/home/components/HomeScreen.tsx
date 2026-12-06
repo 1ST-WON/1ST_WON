@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Icon } from "@/shared/components/Icon";
-import { demoName, useDemoAuth } from "@/features/auth/hooks/demoAuth";
+import { useAuth } from "@/features/auth/hooks/useAuth";
 import { useTokenList } from "@/features/trading/hooks/useTokenList";
 import { domesticStocks, overseasStocks, sortStocks } from "../mocks/stocks";
 import HomeExtras, { PromoBanner } from "./HomeExtras";
@@ -25,11 +25,11 @@ export function Hero({
   openAuth: () => void;
   openAssets?: () => void;
 }) {
-  const { signedIn } = useDemoAuth();
+  const { signedIn, sessionNotice } = useAuth();
   return (
     <div className="hero-card">
       <div className="hero-copy">
-        <p>{signedIn ? `${demoName}님의 투자 생활` : "나의 투자 생활"}</p>
+        <p>나의 투자 생활</p>
         <h1>
           오늘의 혁신을
           <br />
@@ -42,6 +42,7 @@ export function Hero({
         )}
         <BeeMascot />
       </div>
+      {!signedIn && sessionNotice && <p role="status">{sessionNotice}</p>}
       {!signedIn && (
         <button className="login-banner" onClick={openAuth}>
           <img
