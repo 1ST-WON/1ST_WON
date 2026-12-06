@@ -91,7 +91,8 @@ function projectRoute(pathname: string) {
 export function PortalSidebar() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const { data: projects = [] } = useProjects();
+  const { data: page } = useProjects();
+  const projects = page?.items ?? [];
   const grouped = groupProjects(projects);
   const demo = isMockMode ? demoKindOf(pathname) : null;
   const route = projectRoute(pathname);

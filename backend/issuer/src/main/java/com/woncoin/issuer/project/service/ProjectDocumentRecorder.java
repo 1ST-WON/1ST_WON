@@ -28,7 +28,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-// 심사에 낸 뒤에는 제출한 증빙이 바뀌지 않도록 작성 중이거나 보완을 요청받은 사업에만 받는다.
+// 심사에 낸 뒤에는 제출한 증빙이 바뀌지 않도록 작성 중·보완 요청·반려된 사업에만 받는다.
+// 반려된 사업은 새 서류를 올려 새 심사로 다시 신청한다(CEO-006). 올려도 사업 상태는 바뀌지 않고 버전만 늘어난다.
 // 사업 상태는 새 요청에만 적용해야 같은 키 재요청이 처음 결과를 받으므로, 멱등 처리 뒤 저장 단계에서만 본다.
 @Service
 @RequiredArgsConstructor
@@ -36,7 +37,10 @@ public class ProjectDocumentRecorder {
 
   private static final String ROUTE = "/api/v1/projects/{id}/documents";
   private static final Set<String> UPLOADABLE_STATUSES =
-      Set.of(ProjectStatus.DRAFT.name(), ProjectStatus.SUPPLEMENT_REQUIRED.name());
+      Set.of(
+          ProjectStatus.DRAFT.name(),
+          ProjectStatus.SUPPLEMENT_REQUIRED.name(),
+          ProjectStatus.REJECTED.name());
 
   private final UserRepository userRepository;
   private final ProjectRepository projectRepository;

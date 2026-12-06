@@ -65,10 +65,15 @@ public class ProjectService {
   @Transactional(readOnly = true)
   public ProjectListResponse list(long userId, ProjectSearchCondition condition) {
     requireActiveUser(userId);
+    UUID companyId = condition.companyFilter();
+    if (companyId != null) {
+      companyAccessService.requireMember(userId, companyId);
+    }
     Page<Project> projects =
         projectRepository.findAllOfMember(
             userId,
             condition.statusFilter(),
+            companyId,
             PageRequest.of(condition.pageNumber(), condition.pageSize(), LIST_SORT));
     return new ProjectListResponse(
         projects.map(ProjectService::toSummary).getContent(),

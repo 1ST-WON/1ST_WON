@@ -1,6 +1,10 @@
+import { useEffect, useRef } from "react";
 import { useForm } from "react-hook-form";
 import { useNavigate } from "react-router-dom";
-import { registerIssuer } from "@/shared/api/browser-auth";
+import {
+  currentIssuerSession,
+  registerIssuer,
+} from "@/shared/api/browser-auth";
 import { ApiError, DUPLICATE_LOGIN_ID } from "@/shared/api/errors";
 import { TextField } from "@/shared/components/TextField";
 import { zodResolver } from "@/shared/lib/zodResolver";
@@ -8,6 +12,14 @@ import { registerSchema, type RegisterValues } from "../schema";
 
 export function RegisterForm() {
   const navigate = useNavigate();
+  // 가입 응답이 늦게 오는 동안 화면을 떠났거나 로그인 상태가 바뀌었으면 로그인 화면으로 끌고 가지 않는다.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const {
     register,
     handleSubmit,
@@ -19,9 +31,11 @@ export function RegisterForm() {
     defaultValues: { loginId: "", password: "", passwordConfirm: "" },
   });
 
-  const submit = handleSubmit(async ({ loginId, password }) => {
+  const signUp = async ({ loginId, password }: RegisterValues) => {
+    const started = currentIssuerSession();
     try {
       await registerIssuer(loginId, password);
+      if (!mounted.current || currentIssuerSession() !== started) return;
       navigate("/login", {
         replace: true,
         state: { registeredLoginId: loginId },
@@ -36,10 +50,10 @@ export function RegisterForm() {
       resetField("password");
       resetField("passwordConfirm");
     }
-  });
+  };
 
   return (
-    <form onSubmit={submit} noValidate>
+    <form onSubmit={(event) => handleSubmit(signUp)(event)} noValidate>
       <TextField
         label="아이디"
         placeholder="영문 소문자로 시작, 소문자·숫자 4~20자"

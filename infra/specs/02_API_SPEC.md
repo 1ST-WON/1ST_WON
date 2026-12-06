@@ -49,7 +49,7 @@ Owner 1명당 Operator 1명이며 Broker 업무 서명에는 단일 Operator 계
 
 CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자의 소속 기업을 Issuer에서 확인한다.
 
-1ST_WON 전체 API 명세 v2 기존 97개 유지 + 신규 37개. 추가 경로 및 인증 방식은 설계 제안. Issuer 34개, Broker 60개, MTS 27개, Blockchain 14개 (총 135개).
+1ST_WON 전체 API 명세 v2 기존 97개 유지 + 신규 38개. 추가 경로 및 인증 방식은 설계 제안. Issuer 35개, Broker 60개, MTS 27개, Blockchain 14개 (총 136개).
 
 ## v2 설계 공통 계약
 
@@ -59,14 +59,14 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 서버는 수량·가격·상태·계좌 소유권을 재검증; 본문에서 임의 주소/키/역할을 받지 않는다. 원화는 PostgreSQL, 좌수 권리는 Sepolia(11155111), Owner 수동 배포·승인, Operator 업무 실행. Owner 개인키 서버 전달 금지. 투자자 데모 키는 서버 보안 설정으로 제한하고 고객 지갑 UI 없음. OCR/실제 거래소 매칭 엔진 제외.
 - 개별 API 성공 코드는 제안이며 비동기 처리 여부가 실제 구현과 다르면 문서와 함께 변경. 공통 오류 외 업무 오류는 도메인 코드 적용. 목록 필드는 items 요소 기준. 배열 객체 세부 DTO 및 실제 ABI 검증은 착수 전 확인.
 
-## Issuer (34개)
+## Issuer (35개)
 
 | ID | Method | 경로 | 기능 | 개발 담당 | 우선순위 |
 |---|---|---|---|---|---|
 | CEO-001 | GET | /api/v1/companies/{companyId}/registration | 소속 기업의 승인·반려 상태와 사유를 확인합니다. | Issuer | P2 |
 | CEO-002 | POST | /api/v1/projects | 승인된 기업의 신규 사업과 자금 사용 목적을 등록합니다. | Issuer | P2 |
 | CEO-003 | POST | /api/v1/projects/{id}/documents | 사업 심사에 사용할 증빙 파일을 올리고 버전을 부여합니다. | Issuer | P2 |
-| CEO-004 | GET | /api/v1/projects | 소속 기업이 등록한 사업을 목록으로 확인합니다. | Issuer | P2 |
+| CEO-004 | GET | /api/v1/projects | 소속 기업의 사업을 조회하며 companyId로 기업을 선택할 수 있습니다. | Issuer | P2 |
 
 | ID | Method | 경로 | 기능 | 개발 담당 | 우선순위 |
 |---|---|---|---|---|---|
@@ -94,15 +94,16 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 
 | ID | Method | 경로 | 기능 | 개발 담당 | 우선순위 |
 |---|---|---|---|---|---|
-| CEO-026 | POST | /api/v1/auth/signup | 회원가입 | Issuer | P0 |
-| CEO-027 | POST | /api/v1/auth/login | 로그인 | Issuer | P0 |
-| CEO-028 | POST | /api/v1/auth/logout | 로그아웃 | Issuer | P0 |
+| CEO-026 | POST | /api/v1/issuer/auth/register | 회원가입 | Issuer | P0 |
+| CEO-027 | POST | /api/v1/issuer/auth/login | 로그인 | Issuer | P0 |
+| CEO-028 | POST | /api/v1/issuer/auth/logout | 로그아웃 | Issuer | P0 |
 | CEO-029 | GET | /api/v1/issuer/auth/me | 현재 사용자 조회 | Issuer | P0 |
 | CEO-030 | POST | /api/v1/companies | 기업 등록 | Issuer | P2 |
 | CEO-031 | POST | /api/v1/companies/{companyId}/documents | 기업 증빙 등록 | Issuer | P2 |
 | CEO-032 | POST | /api/v1/projects/{id}/review-supplements | 보완 자료 제출 | Issuer | P2 |
 | CEO-039 | POST | /api/v1/companies/{companyId}/registration-requests | 반려된 기업의 승인 재신청 | Issuer | P2 |
 | CEO-040 | POST | /api/v1/contracts/{id}/rejections | 확인한 버전의 투자계약을 발행인이 거절합니다. | Issuer | P2 |
+| CEO-041 | GET | /api/v1/companies | 내 소속 기업 목록을 확인합니다. | Issuer | P2 |
 
 ### CEO-001 · GET /api/v1/companies/{companyId}/registration
 
@@ -132,20 +133,30 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 입력 규칙: 파일 정책과 documentType 규칙은 CEO-031과 같다(허용 값만 다르다).
 - 응답: documentId(UUID 문자열), documentType, version(정수), uploadedAt(ISO 8601 UTC)
 - 성공 HTTP: 201
-- 처리/요구사항 근거: 증빙 버전과 저장소 참조 · CEO-007. 사업이 DRAFT·SUPPLEMENT_REQUIRED일 때만 받는다. 처리 순서는 CEO-031과 같다. 사전 확인은 사용자 존재·상태와 소속(사업이 있고 요청자가 그 기업의 멤버)만 본다. 사업 상태는 저장 트랜잭션의 멱등 처리 뒤 새 요청에서만 본다. 이때 사업 행을 FOR NO KEY UPDATE로 잠그면서 상태를 읽는다. 그래서 처음 201 뒤 사업이 제출돼도 같은 키·같은 파일 재요청은 처음 결과(201)를 돌려주고, 상태가 맞지 않는 새 요청은 업로드한 뒤 422이며 올린 파일은 정리한다. version은 같은 사업·같은 documentType마다 0부터 1씩 오른다. object_ref는 project-documents/{uuid}.{pdf|jpg|png}다.
-- 오류: 400 COMMON-001(파일·documentType·멱등 키·id 형식), 401 AUTH-003·004·005, 403 AUTH-002(비활성 계정), 404 COMMON-004(없는 사업·멤버가 아닌 기업의 사업, 본문은 같고 instance만 다름), 409 COMMON-006(같은 멱등 키에 다른 대상·documentType·파일), 415 COMMON-002(multipart가 아닌 요청), 422 COMMON-007(새 요청인데 사업이 DRAFT·SUPPLEMENT_REQUIRED가 아님. 같은 키 재요청은 처음 결과), 500 COMMON-999(저장소 설정 오류 등), 503 COMMON-009(저장소 일시 장애). 오류 코드는 [04_ERROR_CODE](04_ERROR_CODE.md)의 "현재 구현" 표 기준이다.
+- 처리/요구사항 근거: 증빙 버전과 저장소 참조 · CEO-007. 사업이 DRAFT·SUPPLEMENT_REQUIRED·REJECTED일 때만 받는다. REJECTED는 새 서류를 올려 새 심사로 다시 신청(CEO-006)하기 위해서다. 업로드는 사업 상태를 바꾸지 않는다. 처리 순서는 CEO-031과 같다. 사전 확인은 사용자 존재·상태와 소속(사업이 있고 요청자가 그 기업의 멤버)만 본다. 사업 상태는 저장 트랜잭션의 멱등 처리 뒤 새 요청에서만 본다. 이때 사업 행을 FOR NO KEY UPDATE로 잠그면서 상태를 읽는다. 그래서 처음 201 뒤 사업이 제출돼도 같은 키·같은 파일 재요청은 처음 결과(201)를 돌려주고, 상태가 맞지 않는 새 요청은 업로드한 뒤 422이며 올린 파일은 정리한다. version은 같은 사업·같은 documentType마다 0부터 1씩 오른다. object_ref는 project-documents/{uuid}.{pdf|jpg|png}다.
+- 오류: 400 COMMON-001(파일·documentType·멱등 키·id 형식), 401 AUTH-003·004·005, 403 AUTH-002(비활성 계정), 404 COMMON-004(없는 사업·멤버가 아닌 기업의 사업, 본문은 같고 instance만 다름), 409 COMMON-006(같은 멱등 키에 다른 대상·documentType·파일), 415 COMMON-002(multipart가 아닌 요청), 422 COMMON-007(새 요청인데 사업이 DRAFT·SUPPLEMENT_REQUIRED·REJECTED가 아님. 같은 키 재요청은 처음 결과), 500 COMMON-999(저장소 설정 오류 등), 503 COMMON-009(저장소 일시 장애). 오류 코드는 [04_ERROR_CODE](04_ERROR_CODE.md)의 "현재 구현" 표 기준이다.
+
+### CEO-041 · GET /api/v1/companies
+
+- 서비스/담당: Issuer / Issuer · P2 · v2 추가
+- 목적: 내 소속 기업 목록을 확인합니다.
+- 요청: 쿼리 page?(0 이상, 기본 0), size?(1~100, 기본 20). 입력 규칙은 CEO-004의 page·size와 같다
+- 응답: { items[{companyId, name, status(PENDING·APPROVED·REJECTED)}], page, size, totalCount }
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 요청자가 ACTIVE인지 확인한 뒤 요청자가 멤버인 기업만 ID 오름차순으로 페이징한다. 다른 사람의 기업은 items와 totalCount 모두에서 빠지고, 소속이 없으면 빈 목록이다. 읽기 전용, 잠금 없음.
+- 오류: 400 COMMON-001(page·size 형식·범위), 401 AUTH-003·004·005, 403 AUTH-002(비활성 계정). 오류 코드는 [04_ERROR_CODE](04_ERROR_CODE.md)의 "현재 구현" 표 기준이다.
 
 ### CEO-004 · GET /api/v1/projects
 
 - 서비스/담당: Issuer / Issuer · P2 · v1
-- 목적: 소속 기업이 등록한 사업을 목록으로 확인합니다.
-- 요청: 쿼리 status?(ProjectStatus 값만, 대소문자 구분), page?(0 이상, 기본 0), size?(1~100, 기본 20)
+- 목적: 소속 기업의 사업을 조회하며 companyId로 기업을 선택할 수 있습니다.
+- 요청: 쿼리 companyId?(UUID), status?(ProjectStatus 값만, 대소문자 구분), page?(0 이상, 기본 0), size?(1~100, 기본 20)
 - 제한: page × size가 2147483647(Integer.MAX_VALUE)을 넘으면 400 COMMON-001
-- 입력 규칙: 쿼리 파라미터에서만 읽고 같은 이름의 HTTP 헤더는 무시한다. 빈 값(page=, size=, status=)은 지정하지 않은 것과 같다(기본값 0·20, 필터 없음). 앞뒤 공백을 지우지 않아 공백이 섞인 값(" DRAFT", " 1")은 400이다. page·size는 부호 없는 10진수만 받는다(+1, 01 불가). 같은 이름이 두 번 이상 오면 400이다
+- 입력 규칙: 쿼리 파라미터에서만 읽고 같은 이름의 HTTP 헤더는 무시한다. 빈 값(companyId=, page=, size=, status=)은 지정하지 않은 것과 같다(기본값 0·20, 필터 없음). 앞뒤 공백을 지우지 않아 공백이 섞인 값(" DRAFT", " 1")은 400이다. page·size는 부호 없는 10진수만 받는다(+1, 01 불가). 같은 이름이 두 번 이상 오면 400이다
 - 응답: { items[{projectId, name, status, offeringId, securityId}], page, size, totalCount }. offeringId·securityId는 Broker 연결 통보(`PROJECT_OFFERING_LINKED`·`PROJECT_SECURITY_ISSUED`)로 저장한 값이고 받기 전에는 null
 - 성공 HTTP: 200
-- 처리/요구사항 근거: 자기 사업 목록·상세 · CEO-010. 요청자가 ACTIVE인지 확인한 뒤, 요청자가 멤버인 모든 기업의 사업을 페이징한다(company_id IN 요청자의 company_members). 쿼리는 사용자 확인 1회, 목록 1회, 필요하면 카운트 1회다(가져온 행이 size보다 적으면 카운트를 생략한다. 단, 첫 페이지가 아닌데 0건이면 카운트한다). 남의 기업 사업은 items와 totalCount 모두에서 빠지고, 소속 기업이 없으면 빈 목록이다. 정렬은 created_at 내림차순(최근 등록 먼저), 같으면 id 오름차순이다(ADR-92). ADR-92 마이그레이션 전 사업은 created_at이 모두 같아 id 순이다. 읽기 전용, 잠금 없음.
-- 오류: 400 COMMON-001(status가 ProjectStatus 값이 아님, page 음수·정수 아님, size 1~100 밖·정수 아님, page × size가 Integer.MAX_VALUE 초과, 공백이 섞인 값, 같은 이름 중복), 401 AUTH-003·004·005(AUTH-004는 토큰의 사용자가 없을 때 포함), 403 AUTH-002(비활성 계정). 오류 코드는 [04_ERROR_CODE](04_ERROR_CODE.md)의 "현재 구현" 표 기준이다.
+- 처리/요구사항 근거: 자기 사업 목록·상세 · CEO-010. 요청자가 ACTIVE인지 확인한 뒤, 요청자가 멤버인 모든 기업의 사업을 페이징한다(company_id IN 요청자의 company_members). companyId를 보내면 사용자 확인 다음에 그 기업의 멤버인지 확인하고(CEO-001과 같은 소속 확인), 소속 조건과 기업 조건을 함께 적용한다. 멤버가 아닌 기업과 없는 기업은 존재 여부를 숨기려고 같은 404 COMMON-004다(같은 본문). totalCount도 같은 조건으로 센다. 쿼리는 사용자 확인 1회, (companyId가 있으면) 소속 확인 1회, 목록 1회, 필요하면 카운트 1회다(가져온 행이 size보다 적으면 카운트를 생략한다. 단, 첫 페이지가 아닌데 0건이면 카운트한다). 남의 기업 사업은 items와 totalCount 모두에서 빠지고, 소속 기업이 없으면 빈 목록이다. 정렬은 created_at 내림차순(최근 등록 먼저), 같으면 id 오름차순이다(ADR-92). ADR-92 마이그레이션 전 사업은 created_at이 모두 같아 id 순이다. 읽기 전용, 잠금 없음.
+- 오류: 400 COMMON-001(companyId가 UUID 형식이 아님, status가 ProjectStatus 값이 아님, page 음수·정수 아님, size 1~100 밖·정수 아님, page × size가 Integer.MAX_VALUE 초과, 공백이 섞인 값, 같은 이름 중복), 401 AUTH-003·004·005(AUTH-004는 토큰의 사용자가 없을 때 포함), 403 AUTH-002(비활성 계정), 404 COMMON-004(companyId가 멤버가 아닌 기업·없는 기업, 같은 본문). 오류 코드는 [04_ERROR_CODE](04_ERROR_CODE.md)의 "현재 구현" 표 기준이다.
 
 ### CEO-005 · GET /api/v1/projects/{id}
 
@@ -378,34 +389,34 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 처리/요구사항 근거: 최종 정산·권리 소멸 집계 · CEO-037
 - 오류: 400 COMMON-001(id 형식), 401 AUTH-003·004·005(AUTH-004는 토큰의 사용자가 없을 때 포함), 403 AUTH-002(비활성 계정), 404 COMMON-004(없는 대상·다른 기업의 사업, 같은 본문), 500 COMMON-999(Broker 설정·응답 계약 오류), 503 COMMON-009(Broker 일시 장애). 확인 순서와 Broker 응답 분류는 위 "Broker 내부 HTTP 인증"을 따른다.
 
-### CEO-026 · POST /api/v1/auth/signup
+### CEO-026 · POST /api/v1/issuer/auth/register
 
 - 서비스/담당: Issuer / Issuer · P0 · v2 추가
 - 목적: 회원가입
-- 요청: loginId, password, name
-- 응답: userId, status
+- 요청: loginId, password
+- 응답: userId, loginId
 - 성공 HTTP: 201
-- 처리/요구사항 근거: 공개; 로그인 ID 중복 금지; MTS 투자자 프로비저닝 별도
+- 처리/요구사항 근거: 공개. 중복 아이디는 409 AUTH-006.
 - 오류: 공통 + AUTH 해당 코드 (04 참조)
 
-### CEO-027 · POST /api/v1/auth/login
+### CEO-027 · POST /api/v1/issuer/auth/login
 
 - 서비스/담당: Issuer / Issuer · P0 · v2 추가
 - 목적: 로그인
 - 요청: loginId, password
-- 응답: userId, role, expiresAt
+- 응답: accessToken, expiresAt
 - 성공 HTTP: 200
-- 처리/요구사항 근거: 공개; HttpOnly 세션 쿠키 발급; 직원 사전 등록
+- 처리/요구사항 근거: 공개. Issuer 액세스 토큰 발급.
 - 오류: 공통 + AUTH 해당 코드 (04 참조)
 
-### CEO-028 · POST /api/v1/auth/logout
+### CEO-028 · POST /api/v1/issuer/auth/logout
 
 - 서비스/담당: Issuer / Issuer · P0 · v2 추가
 - 목적: 로그아웃
 - 요청: —
 - 응답: —
 - 성공 HTTP: 204
-- 처리/요구사항 근거: 세션 폐기; 204
+- 처리/요구사항 근거: 클라이언트가 액세스 토큰을 폐기한다.
 - 오류: 공통 + AUTH 해당 코드 (04 참조)
 
 ### CEO-029 · GET /api/v1/issuer/auth/me

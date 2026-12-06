@@ -18,9 +18,13 @@ public interface ProjectRepository extends JpaRepository<Project, UUID> {
       "SELECT p FROM Project p"
           + " WHERE p.companyId IN"
           + " (SELECT m.id.companyId FROM CompanyMember m WHERE m.id.userId = :userId)"
+          + " AND p.companyId = COALESCE(:companyId, p.companyId)"
           + " AND (:status IS NULL OR p.status = :status)")
   Page<Project> findAllOfMember(
-      @Param("userId") Long userId, @Param("status") ProjectStatus status, Pageable pageable);
+      @Param("userId") Long userId,
+      @Param("status") ProjectStatus status,
+      @Param("companyId") UUID companyId,
+      Pageable pageable);
 
   // 엔티티를 영속성 컨텍스트에 올리지 않고 소속 확인에 쓸 기업 ID만 읽는다. 뒤에서 잠금 조회로 최신 행을 읽어야 해서다.
   @Query("SELECT p.companyId FROM Project p WHERE p.id = :id")

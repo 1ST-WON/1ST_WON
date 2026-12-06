@@ -1211,7 +1211,7 @@
         ],
         "x-api-id": "CEO-003",
         "x-priority": "P2",
-        "description": "검증·처리: 요청자가 사업 기업의 멤버이고 사업이 DRAFT·SUPPLEMENT_REQUIRED일 때만 받는다. 사업 상태는 저장 트랜잭션에서 사업 행을 FOR NO KEY UPDATE로 잠그면서 읽는다. issuer.project_documents에 저장하고 object_ref는 project-documents/{uuid}.{pdf|jpg|png}다\n파일: multipart 파트 file 1개, 1~10,485,760바이트(10MiB, 요청 전체 11MB). 형식은 파일 앞부분 시그니처로만 판별한다(PDF %PDF-, JPG FF D8 FF, PNG 89 50 4E 47 0D 0A 1A 0A). 확장자·Content-Type·파일명은 보지 않고 원본 파일명은 저장·로그하지 않는다. 파일 내용은 시그니처만 검사하고 구조는 검증하지 않는다. checksum은 SHA-256 소문자 16진수(0x 없음)\n입력: file·documentType은 multipart 파트에서만 읽고 각각 정확히 1개여야 한다(없거나 두 개 이상이면 400). 같은 이름의 쿼리 파라미터·헤더는 무시한다. documentType을 쿼리로만 보내면 파트가 없어 400이고, 파트와 쿼리에 모두 있으면 파트 값만 쓴다. documentType은 파일이 아닌 파트이며 허용 값과 정확히 같아야 한다(대소문자 구분, 앞뒤 공백 그대로)\n처리 순서: ① 형식 검사·checksum 계산 → ② 사전 확인(읽기 전용: 사용자 존재·상태, 소속) → ③ 저장소 업로드(트랜잭션·잠금 밖) → ④ 트랜잭션: 사용자 행 FOR UPDATE·상태 → 소속 → 멱등 처리 → (새 요청만) 사업 행 FOR NO KEY UPDATE·상태 확인 → version = 같은 사업·같은 documentType의 최대값 + 1(처음 0) → 저장 → ⑤ 정리(최선 노력): 업로드가 예외로 끝나면 그 키 삭제를 한 번 시도하고 원래 오류를 응답한다. 저장 트랜잭션이 예외로 끝나거나 멱등 재생이면 새 읽기로 그 object_ref를 가리키는 행이 있는지 확인해 없을 때만 삭제한다. 확인이 실패하면 지우지 않는다. 커밋 결과가 불명확하면 파일을 보존하고, 삭제 실패는 경고 로그에 키만 남긴다. ①·②에서 거절되면 업로드하지 않는다\n멱등: Idempotency-Key 필수(1~255자). 해시는 대상 ID·documentType·checksum·크기로 만들고 경로는 템플릿으로 기록한다. 같은 키에 다른 대상·documentType·파일이면 COMMON-006. 파일명만 다른 같은 파일은 같은 요청이다. 거절된 요청은 기록하지 않는다\n상태: 사업 상태는 멱등 처리 뒤 새 요청에서만 본다. 처음 201 뒤 사업이 제출돼도 같은 키·같은 파일 재요청은 처음 결과(201)이고, 상태가 맞지 않는 새 요청은 업로드한 뒤 422이며 올린 파일은 정리한다\n접근: 없는 사업과 멤버가 아닌 기업의 사업은 같은 404 COMMON-004\n인증·접근: aud=issuer 토큰 필요\n참조 테이블: issuer.users; issuer.company_members; issuer.projects; issuer.project_documents; issuer.idempotency_records",
+        "description": "검증·처리: 요청자가 사업 기업의 멤버이고 사업이 DRAFT·SUPPLEMENT_REQUIRED·REJECTED일 때만 받는다(REJECTED는 새 서류로 재신청하기 위해서이고, 업로드는 사업 상태를 바꾸지 않는다). 사업 상태는 저장 트랜잭션에서 사업 행을 FOR NO KEY UPDATE로 잠그면서 읽는다. issuer.project_documents에 저장하고 object_ref는 project-documents/{uuid}.{pdf|jpg|png}다\n파일: multipart 파트 file 1개, 1~10,485,760바이트(10MiB, 요청 전체 11MB). 형식은 파일 앞부분 시그니처로만 판별한다(PDF %PDF-, JPG FF D8 FF, PNG 89 50 4E 47 0D 0A 1A 0A). 확장자·Content-Type·파일명은 보지 않고 원본 파일명은 저장·로그하지 않는다. 파일 내용은 시그니처만 검사하고 구조는 검증하지 않는다. checksum은 SHA-256 소문자 16진수(0x 없음)\n입력: file·documentType은 multipart 파트에서만 읽고 각각 정확히 1개여야 한다(없거나 두 개 이상이면 400). 같은 이름의 쿼리 파라미터·헤더는 무시한다. documentType을 쿼리로만 보내면 파트가 없어 400이고, 파트와 쿼리에 모두 있으면 파트 값만 쓴다. documentType은 파일이 아닌 파트이며 허용 값과 정확히 같아야 한다(대소문자 구분, 앞뒤 공백 그대로)\n처리 순서: ① 형식 검사·checksum 계산 → ② 사전 확인(읽기 전용: 사용자 존재·상태, 소속) → ③ 저장소 업로드(트랜잭션·잠금 밖) → ④ 트랜잭션: 사용자 행 FOR UPDATE·상태 → 소속 → 멱등 처리 → (새 요청만) 사업 행 FOR NO KEY UPDATE·상태 확인 → version = 같은 사업·같은 documentType의 최대값 + 1(처음 0) → 저장 → ⑤ 정리(최선 노력): 업로드가 예외로 끝나면 그 키 삭제를 한 번 시도하고 원래 오류를 응답한다. 저장 트랜잭션이 예외로 끝나거나 멱등 재생이면 새 읽기로 그 object_ref를 가리키는 행이 있는지 확인해 없을 때만 삭제한다. 확인이 실패하면 지우지 않는다. 커밋 결과가 불명확하면 파일을 보존하고, 삭제 실패는 경고 로그에 키만 남긴다. ①·②에서 거절되면 업로드하지 않는다\n멱등: Idempotency-Key 필수(1~255자). 해시는 대상 ID·documentType·checksum·크기로 만들고 경로는 템플릿으로 기록한다. 같은 키에 다른 대상·documentType·파일이면 COMMON-006. 파일명만 다른 같은 파일은 같은 요청이다. 거절된 요청은 기록하지 않는다\n상태: 사업 상태는 멱등 처리 뒤 새 요청에서만 본다. 처음 201 뒤 사업이 제출돼도 같은 키·같은 파일 재요청은 처음 결과(201)이고, 상태가 맞지 않는 새 요청은 업로드한 뒤 422이며 올린 파일은 정리한다\n접근: 없는 사업과 멤버가 아닌 기업의 사업은 같은 404 COMMON-004\n인증·접근: aud=issuer 토큰 필요\n참조 테이블: issuer.users; issuer.company_members; issuer.projects; issuer.project_documents; issuer.idempotency_records",
         "parameters": [
           {
             "name": "id",
@@ -1328,7 +1328,7 @@
             }
           },
           "422": {
-            "description": "COMMON-007 새 요청인데 사업이 DRAFT·SUPPLEMENT_REQUIRED가 아님(같은 키 재요청은 처음 결과)",
+            "description": "COMMON-007 새 요청인데 사업이 DRAFT·SUPPLEMENT_REQUIRED·REJECTED가 아님(같은 키 재요청은 처음 결과)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2922,6 +2922,88 @@
       }
     },
     "/api/v1/companies": {
+      "get": {
+        "operationId": "getMyCompanies",
+        "summary": "내 소속 기업 목록",
+        "tags": [
+          "STEP 2"
+        ],
+        "x-api-id": "CEO-041",
+        "x-priority": "P2",
+        "description": "ACTIVE 사용자의 소속 기업만 ID 오름차순으로 조회한다.\n입력: page는 0 이상(기본 0), size는 1~100(기본 20), page × size는 2147483647 이하. page·size는 부호 없는 10진수만(+1, 01 불가)\n입력 규칙: 쿼리 파라미터에서만 읽고 같은 이름의 HTTP 헤더는 무시한다. 빈 값은 지정하지 않은 것과 같다. 앞뒤 공백이 섞이거나 같은 이름이 두 번 이상 오면 400",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "description": "0 이상의 부호 없는 10진수(기본 0). 빈 값이면 기본값. 공백이 섞이거나 두 번 오면 400"
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "description": "1~100의 부호 없는 10진수(기본 20). 빈 값이면 기본값. 공백이 섞이거나 두 번 오면 400"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "COMMON-001 페이지 입력 오류(page 음수·정수 아님, size 1~100 밖·정수 아님, page × size가 2147483647 초과, 공백이 섞인 값, 같은 이름 중복)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "AUTH-003 토큰 없음, AUTH-004 잘못된 토큰 또는 해당 사용자 없음, AUTH-005 토큰 만료. WWW-Authenticate: Bearer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "AUTH-002 비활성 계정",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
       "post": {
         "operationId": "postCompanies",
         "summary": "기업 등록",
@@ -3188,8 +3270,18 @@
         "x-api-id": "CEO-004",
         "x-priority": "P2",
         "x-requirements": "CEO010",
-        "description": "검증·처리: 요청자(토큰 sub)가 ACTIVE인지 확인한 뒤, 요청자가 멤버인 모든 기업의 사업을 페이징해 돌려준다(company_id IN 요청자의 company_members). 쿼리는 사용자 확인 1회, 목록 1회, 필요하면 카운트 1회다(가져온 행이 size보다 적으면 카운트 생략. 단, 첫 페이지가 아닌데 0건이면 카운트). 읽기 전용이며 잠금이 없다\n입력: status는 선택(ProjectStatus 값만, 대소문자 구분). page는 0 이상(기본 0), size는 1~100(기본 20), page × size는 2147483647 이하. page·size는 부호 없는 10진수만(+1, 01 불가)\n입력 규칙: 쿼리 파라미터에서만 읽고 같은 이름의 HTTP 헤더는 무시한다. 빈 값(page=, size=, status=)은 지정하지 않은 것과 같다(기본값, 필터 없음). 앞뒤 공백을 지우지 않아 공백이 섞인 값은 400. 같은 이름이 두 번 이상 오면 400\n정렬: created_at 내림차순(최근 등록 먼저), 같으면 id 오름차순(ADR-92)\n응답: 남의 기업 사업은 items와 totalCount 모두에서 빠진다. 소속 기업이 없으면 빈 목록. offeringId·securityId는 Broker 연결 통보(PROJECT_OFFERING_LINKED·PROJECT_SECURITY_ISSUED)로 저장한 값이고 받기 전에는 null\n인증·접근: aud=issuer 토큰 필요\n참조 테이블: issuer.users; issuer.company_members; issuer.projects",
+        "description": "검증·처리: 요청자(토큰 sub)가 ACTIVE인지 확인한 뒤, 요청자가 멤버인 모든 기업의 사업을 페이징해 돌려준다(company_id IN 요청자의 company_members). companyId를 보내면 사용자 확인 다음에 그 기업의 멤버인지 확인하고 소속 조건과 함께 적용한다. 멤버가 아닌 기업과 없는 기업은 같은 404 COMMON-004다. 쿼리는 사용자 확인 1회, (companyId가 있으면) 소속 확인 1회, 목록 1회, 필요하면 카운트 1회다(가져온 행이 size보다 적으면 카운트 생략. 단, 첫 페이지가 아닌데 0건이면 카운트). 읽기 전용이며 잠금이 없다\n입력: status는 선택(ProjectStatus 값만, 대소문자 구분). page는 0 이상(기본 0), size는 1~100(기본 20), page × size는 2147483647 이하. page·size는 부호 없는 10진수만(+1, 01 불가)\n입력 규칙: 쿼리 파라미터에서만 읽고 같은 이름의 HTTP 헤더는 무시한다. 빈 값(page=, size=, status=)은 지정하지 않은 것과 같다(기본값, 필터 없음). 앞뒤 공백을 지우지 않아 공백이 섞인 값은 400. 같은 이름이 두 번 이상 오면 400\n정렬: created_at 내림차순(최근 등록 먼저), 같으면 id 오름차순(ADR-92)\n응답: 남의 기업 사업은 items와 totalCount 모두에서 빠진다. 소속 기업이 없으면 빈 목록. offeringId·securityId는 Broker 연결 통보(PROJECT_OFFERING_LINKED·PROJECT_SECURITY_ISSUED)로 저장한 값이고 받기 전에는 null\n인증·접근: aud=issuer 토큰 필요\n참조 테이블: issuer.users; issuer.company_members; issuer.projects",
         "parameters": [
+          {
+            "name": "companyId",
+            "in": "query",
+            "description": "선택. 이 기업의 사업만 조회한다. 소속 조건은 항상 함께 적용한다. 빈 값이면 지정하지 않은 것과 같다. UUID 형식이 아니거나 두 번 오면 400, 멤버가 아니거나 없는 기업이면 같은 404 COMMON-004",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": false
+          },
           {
             "name": "status",
             "in": "query",
@@ -3235,7 +3327,7 @@
             }
           },
           "400": {
-            "description": "COMMON-001 입력값 오류(status가 ProjectStatus 값이 아님, page 음수·정수 아님, size 1~100 밖·정수 아님, page × size가 Integer.MAX_VALUE 초과, 공백이 섞인 값, 같은 이름 중복)",
+            "description": "COMMON-001 입력값 오류(companyId가 UUID 형식이 아님, status가 ProjectStatus 값이 아님, page 음수·정수 아님, size 1~100 밖·정수 아님, page × size가 Integer.MAX_VALUE 초과, 공백이 섞인 값, 같은 이름 중복)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3256,6 +3348,16 @@
           },
           "403": {
             "description": "AUTH-002 비활성 계정",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "COMMON-004 companyId가 멤버가 아닌 기업·없는 기업(같은 본문)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6962,6 +7064,55 @@
           "status",
           "offeringId",
           "securityId"
+        ]
+      },
+      "CompanyListResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "companyId",
+                "name",
+                "status"
+              ],
+              "properties": {
+                "companyId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "PENDING",
+                    "APPROVED",
+                    "REJECTED"
+                  ]
+                }
+              }
+            }
+          },
+          "page": {
+            "type": "integer"
+          },
+          "size": {
+            "type": "integer"
+          },
+          "totalCount": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "size",
+          "totalCount"
         ]
       },
       "ProjectListResponse": {

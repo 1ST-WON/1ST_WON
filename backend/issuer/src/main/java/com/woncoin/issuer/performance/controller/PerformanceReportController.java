@@ -1,11 +1,11 @@
 package com.woncoin.issuer.performance.controller;
 
+import com.woncoin.issuer.global.paging.PageCondition;
 import com.woncoin.issuer.performance.dto.PerformanceReportRequest;
 import com.woncoin.issuer.performance.dto.PerformanceReportResponse;
 import com.woncoin.issuer.performance.dto.PerformanceReports;
 import com.woncoin.issuer.performance.service.PerformanceReportService;
 import com.woncoin.issuer.report.controller.StrictUuidEditor;
-import com.woncoin.issuer.report.dto.ReportPageCondition;
 import jakarta.validation.Valid;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -38,7 +38,7 @@ public class PerformanceReportController {
   }
 
   // @ModelAttribute는 같은 이름의 헤더와 !·_ 접두사 파라미터도 바인딩한다. 페이지 조건은 그 이름의 쿼리 파라미터에서만 받는다.
-  @InitBinder("reportPageCondition")
+  @InitBinder("pageCondition")
   void queryParametersOnly(WebDataBinder binder) {
     ((ExtendedServletRequestDataBinder) binder).setHeaderPredicate(name -> false);
     binder.setFieldDefaultPrefix(null);
@@ -59,7 +59,7 @@ public class PerformanceReportController {
   public PerformanceReports list(
       @AuthenticationPrincipal Jwt jwt,
       @PathVariable UUID id,
-      @Valid @ModelAttribute ReportPageCondition page) {
+      @Valid @ModelAttribute PageCondition page) {
     return performanceReportService.list(Long.parseLong(jwt.getSubject()), id, page);
   }
 }

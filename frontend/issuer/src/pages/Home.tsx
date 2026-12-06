@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { HomeBanner } from "@/features/home/components/HomeBanner";
 import {
   MyProjectsTable,
@@ -19,17 +20,16 @@ const DEMO_DONE_COUNT = isMockMode ? 1 : 0;
 
 export default function Home() {
   const companyName = useCompany()?.name ?? "";
-  const { data: projects = [], error } = useProjects();
+  const { data: page, error } = useProjects();
+  const projects = page?.items ?? [];
   const { live, prep, done } = groupProjects(projects);
 
-  // 확정 조달금액은 명세의 프로젝트 응답에 없어 실제 사업은 '-'로 보여 준다
   const rows: ProjectRow[] = [
     ...live.map((p) => ({
       key: p.projectId,
       name: p.name,
       chip: "운영 중",
       tone: "live" as const,
-      amount: null,
       to: `/projects/${p.projectId}`,
     })),
     ...(isMockMode
@@ -39,7 +39,6 @@ export default function Home() {
             name: DEMO_LIVE.name,
             chip: "운영 중",
             tone: "live" as const,
-            amount: DEMO_LIVE.targetAmount,
             to: "/live/home",
           },
         ]
@@ -49,7 +48,6 @@ export default function Home() {
       name: p.name,
       chip: "준비 중",
       tone: "prep" as const,
-      amount: null,
       to: `/prep/${p.projectId}`,
     })),
     ...done.map((p) => ({
@@ -57,7 +55,6 @@ export default function Home() {
       name: p.name,
       chip: "정상 종료",
       tone: "done" as const,
-      amount: null,
       to: `/projects/${p.projectId}/closure`,
     })),
     ...(isMockMode
@@ -67,7 +64,6 @@ export default function Home() {
             name: DEMO_PAST.name,
             chip: "정상 종료",
             tone: "done" as const,
-            amount: DEMO_PAST.targetAmount,
             to: "/history/pilot",
           },
         ]
@@ -97,13 +93,28 @@ export default function Home() {
           <RunningBusinessCard />
         ) : (
           <section className="db-card db-main">
-            <p className="db-desc">진행 중인 사업이 없습니다.</p>
+            <p className="db-desc">
+              {live.length
+                ? live.map((p) => (
+                    <Link key={p.projectId} to={`/projects/${p.projectId}`}>
+                      {p.name}{" "}
+                    </Link>
+                  ))
+                : page
+                  ? "진행 중인 사업이 없습니다."
+                  : error
+                    ? "사업을 불러오지 못했어요."
+                    : "사업을 불러오고 있어요."}
+            </p>
           </section>
         )}
         {isMockMode && <MonthlyProgressCard />}
         <NoticeCard />
       </div>
-      <MyProjectsTable rows={rows} />
+      <MyProjectsTable
+        totalCount={(page?.totalCount ?? 0) + DEMO_LIVE_COUNT + DEMO_DONE_COUNT}
+        rows={rows}
+      />
     </>
   );
 }

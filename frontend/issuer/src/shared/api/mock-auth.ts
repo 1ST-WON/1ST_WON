@@ -1,6 +1,7 @@
-import { mockIssuer } from "./mock-issuer";
+import { mockIssuer, selectMockAccount } from "./mock-issuer";
 
-const MOCK_TOKEN = "test-mock-access";
+let mockToken = "";
+let userId = "";
 const LATENCY_MS = 200;
 const LOGIN_ID = /^[a-z][a-z0-9]{3,19}$/;
 const PASSWORD = /^(?=.*[A-Za-z])(?=.*[0-9])[!-~]{8,64}$/;
@@ -30,8 +31,11 @@ export async function mockFetch(request: Request) {
         "아이디 또는 비밀번호가 올바르지 않습니다.",
       );
     }
+    selectMockAccount(body.loginId);
+    mockToken = crypto.randomUUID();
+    userId = String([...users.keys()].indexOf(body.loginId) + 1);
     return Response.json({
-      accessToken: MOCK_TOKEN,
+      accessToken: mockToken,
       expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
     });
   }
@@ -50,12 +54,12 @@ export async function mockFetch(request: Request) {
     }
     users.set(body.loginId, body.password);
     return Response.json(
-      { userId: `test-${body.loginId}`, loginId: body.loginId },
+      { userId: String(users.size), loginId: body.loginId },
       { status: 201 },
     );
   }
 
-  if (request.headers.get("Authorization") !== `Bearer ${MOCK_TOKEN}`) {
+  if (request.headers.get("Authorization") !== `Bearer ${mockToken}`) {
     return problem(401, "AUTH-003", "로그인이 필요합니다.");
   }
   const issuer = await mockIssuer(request);
@@ -63,8 +67,8 @@ export async function mockFetch(request: Request) {
   if (path.endsWith("/auth/logout")) return new Response(null, { status: 204 });
   if (path.endsWith("/auth/me")) {
     return Response.json({
-      userId: "test-ceo01",
-      role: "ISSUER",
+      userId,
+      role: "USER",
       status: "ACTIVE",
     });
   }

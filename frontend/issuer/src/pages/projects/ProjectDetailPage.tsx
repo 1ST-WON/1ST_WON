@@ -1,7 +1,9 @@
 import { Link, Navigate, useParams } from "react-router-dom";
 import { isMockMode } from "@/shared/config/env";
+import { useCompany } from "@/features/company/hooks/useCompany";
 import { useProject } from "@/features/projects/api";
 import { Badge, Card, Empty, Loaded } from "@/features/projects/components/ui";
+import { isNotFound } from "@/shared/api/errors";
 import { PROJECT_STATUS } from "@/features/projects/labels";
 import ContractTab from "@/features/projects/tabs/Contract";
 import {
@@ -51,14 +53,25 @@ const TABS: Record<string, ComponentType<TabProps>> = {
 
 export default function ProjectDetailPage() {
   const { pid = "", tab = "overview" } = useParams();
+  const company = useCompany();
   const project = useProject(pid);
   const Tab = TABS[tab];
   if (!Tab) return <Navigate to={`/projects/${pid}/overview`} replace />;
+  if (isNotFound(project.error))
+    return (
+      <Card>
+        <Empty title="사업을 찾을 수 없어요">
+          <Link to="/projects">사업 목록으로 돌아가기</Link>
+        </Empty>
+      </Card>
+    );
 
   return (
     <>
       <Loaded query={project}>
         {(data) => {
+          if (data.companyId !== company?.companyId)
+            return <Navigate to="/projects" replace />;
           const status = PROJECT_STATUS[data.status];
           const showHead = HEAD_TABS.some(([key]) => key === tab);
           return (
@@ -85,18 +98,11 @@ export default function ProjectDetailPage() {
                   ))}
                 </nav>
               )}
-              <Tab projectId={pid} project={data} />
+              <Tab key={pid} projectId={pid} project={data} />
             </>
           );
         }}
       </Loaded>
-      {project.isError && (
-        <Card>
-          <Empty title="사업을 찾을 수 없어요">
-            <Link to="/projects">사업 목록으로 돌아가기</Link>
-          </Empty>
-        </Card>
-      )}
       {isMockMode && (
         <Suspense fallback={null}>
           <SimPanel />

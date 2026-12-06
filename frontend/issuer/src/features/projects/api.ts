@@ -7,6 +7,10 @@ import {
 } from "@tanstack/react-query";
 import { issuerApi } from "@/shared/api/browser-auth";
 import { ApiError, toApiError } from "@/shared/api/errors";
+import {
+  isSameIssuerSession,
+  rememberIssuerSession,
+} from "@/shared/api/sessionGuard";
 import type { DocType } from "./labels";
 
 const PAGE_SIZE = 20;
@@ -266,8 +270,10 @@ export function useUploadDocument(
       );
       return { res, input };
     },
-    onSuccess: ({ res, input }) => {
+    onMutate: rememberIssuerSession,
+    onSuccess: ({ res, input }, _variables, started) => {
       key.renew();
+      if (!isSameIssuerSession(started)) return;
       onDone({
         documentId: res.documentId,
         documentType: res.documentType,

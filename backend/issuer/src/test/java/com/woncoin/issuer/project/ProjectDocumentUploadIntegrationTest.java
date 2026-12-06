@@ -113,10 +113,29 @@ class ProjectDocumentUploadIntegrationTest extends StorageIntegrationTestSupport
     assertCounts(3, 3, 3);
   }
 
+  @Test
+  void 반려된_사업은_재신청할_새_서류를_올릴_수_있고_사업_상태는_그대로다() throws Exception {
+    // given
+    long userId = createUser("ceo01", "ACTIVE");
+    UUID projectId = createProject(createCompany("1234567890", userId), "REJECTED");
+
+    // when
+    ResultActions result =
+        upload(userId, "key-1", projectId, "BUSINESS_PLAN", TestDocuments.pdf(64));
+
+    // then
+    result.andExpect(status().isCreated());
+    assertThat(JsonPath.<Integer>read(content(result), "$.version")).isZero();
+    assertThat(
+            ADMIN_JDBC.queryForObject(
+                "SELECT status FROM issuer.projects WHERE id = ?", String.class, projectId))
+        .isEqualTo("REJECTED");
+    assertCounts(1, 1, 1);
+  }
+
   @ParameterizedTest
-  @ValueSource(
-      strings = {"SUBMITTED", "UNDER_REVIEW", "APPROVED", "REJECTED", "IN_PROGRESS", "COMPLETED"})
-  void DRAFT나_보완_요청이_아닌_새_요청은_올린_뒤_422_COMMON_007이고_올린_객체를_지운다(String projectStatus)
+  @ValueSource(strings = {"SUBMITTED", "UNDER_REVIEW", "APPROVED", "IN_PROGRESS", "COMPLETED"})
+  void DRAFT_보완_요청_반려가_아닌_새_요청은_올린_뒤_422_COMMON_007이고_올린_객체를_지운다(String projectStatus)
       throws Exception {
     // given
     long userId = createUser("ceo01", "ACTIVE");

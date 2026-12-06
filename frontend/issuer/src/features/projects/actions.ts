@@ -2,6 +2,10 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { issuerApi } from "@/shared/api/browser-auth";
 import { ApiError } from "@/shared/api/errors";
 import { isMockMode } from "@/shared/config/env";
+import {
+  isSameIssuerSession,
+  rememberIssuerSession,
+} from "@/shared/api/sessionGuard";
 import { unwrap, useIdempotencyKey } from "./api";
 
 // 아래 동작들은 명세에서 경로 ID가 정수(int64)로 정의된 /issuer/* 경로다.
@@ -16,8 +20,10 @@ function useAction<TInput, TOutput>(
   const client = useQueryClient();
   return useMutation({
     mutationFn: (input: TInput) => run(input, key.current()),
-    onSuccess: async () => {
+    onMutate: rememberIssuerSession,
+    onSuccess: async (_data, _input, started) => {
       key.renew();
+      if (!isSameIssuerSession(started)) return;
       await client.invalidateQueries();
     },
     // 상태·버전 충돌로 거절되면 최신 값으로 다시 요청하므로, 같은 키에 다른 본문이 가지 않게 키를 바꾼다.

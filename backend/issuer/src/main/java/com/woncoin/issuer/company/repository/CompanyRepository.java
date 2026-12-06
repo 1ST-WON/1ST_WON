@@ -14,6 +14,10 @@ import org.springframework.data.repository.query.Param;
 
 public interface CompanyRepository extends JpaRepository<Company, UUID> {
 
+  @Query(
+      "select c from Company c where c.id in (select m.id.companyId from CompanyMember m where m.id.userId = :userId) order by c.id")
+  Page<Company> findOfMember(@Param("userId") long userId, Pageable pageable);
+
   boolean existsByBusinessNumber(String businessNumber);
 
   Page<Company> findByStatus(CompanyStatus status, Pageable pageable);

@@ -22,6 +22,7 @@ type MockReport = { reportId: string; submittedAt: string };
 
 type MockProject = {
   projectId: string;
+  companyId: string;
   name: string;
   summary: string;
   fundingPurpose: string;
@@ -95,10 +96,78 @@ const STEP = {
   completed: LAST_STEP,
 };
 
-const projects: MockProject[] = [];
+type CompanyItem =
+  import("./schema").components["schemas"]["CompanyListResponse"]["items"][number];
+type MockCompany = CompanyItem & {
+  updatedAt: string;
+  reason: string | null;
+  versions: Map<string, number>;
+};
+function accountState(demo: boolean) {
+  const companies: MockCompany[] = demo
+    ? [
+        {
+          companyId: COMPANY_ID,
+          name: "(주)와튼온",
+          status: "APPROVED",
+          updatedAt: new Date().toISOString(),
+          reason: null,
+          versions: new Map(),
+        },
+      ]
+    : [];
+  return {
+    companies,
+    projects: [] as MockProject[],
+    keys: new Map<string, Response>(),
+    demo,
+  };
+}
+const accounts = new Map<string, ReturnType<typeof accountState>>();
+let account = accountState(true);
+let projects = account.projects;
+export function selectMockAccount(loginId: string) {
+  account = accounts.get(loginId) ?? accountState(loginId === "ceo01");
+  accounts.set(loginId, account);
+  projects = account.projects;
+  focusedId = null;
+}
+// Broker의 승인·반려 결과나 소속 해제를 흉내 낸다. 테스트와 시연에서 지금 로그인한 mock 계정에 적용한다.
+export function decideMockCompany(
+  companyId: string,
+  status: "APPROVED" | "REJECTED",
+  reason: string | null = null,
+) {
+  const company = account.companies.find((c) => c.companyId === companyId);
+  if (!company) throw new Error("mock 기업이 없습니다.");
+  company.status = status;
+  company.reason = status === "REJECTED" ? reason : null;
+  company.updatedAt = new Date().toISOString();
+}
+
+// 소속에서 빠진 상태를 만든다. 돌려받은 함수를 부르면 다시 소속된다.
+export function leaveMockCompany(companyId: string) {
+  const left = account.companies.find((c) => c.companyId === companyId);
+  const from = account;
+  from.companies = from.companies.filter((c) => c.companyId !== companyId);
+  return () => {
+    if (left) from.companies.push(left);
+  };
+}
+
+function pageOf<T>(items: T[], url: URL) {
+  const page = Number(url.searchParams.get("page") ?? 0);
+  const size = Number(url.searchParams.get("size") ?? 20);
+  return {
+    items: items.slice(page * size, (page + 1) * size),
+    page,
+    size,
+    totalCount: items.length,
+  };
+}
 const newId = () => crypto.randomUUID();
 const seedProject = () => {
-  if (projects.length) return;
+  if (projects.length || !account.demo) return;
   projects.push(
     makeProject(
       "WattON Biz 1.0",
@@ -117,6 +186,7 @@ function makeProject(
 ): MockProject {
   return {
     projectId: newId(),
+    companyId: COMPANY_ID,
     name,
     summary,
     fundingPurpose,
@@ -271,14 +341,13 @@ function idempotent(
   const key = request.headers.get("Idempotency-Key");
   if (!key)
     return problem(400, "COMMON-001", "Idempotency-Key 헤더가 필요합니다.");
-  const store = p?.idemKeys ?? globalKeys;
+  const store = p?.idemKeys ?? account.keys;
   const cached = store.get(key);
   if (cached) return cached.clone();
   const response = produce();
   if (response.ok) store.set(key, response.clone());
   return response;
 }
-const globalKeys = new Map<string, Response>();
 
 const REVIEW_REASON: Record<string, string> = {
   SUPPLEMENT_REQUIRED:
@@ -299,14 +368,47 @@ function handleGet(path: string, url: URL): Response | undefined {
     }));
     return json({ items, page: 0, size: 20, totalCount: items.length });
   }
+  if (path === "/companies")
+    return json(
+      pageOf(
+        account.companies.map(({ companyId, name, status }) => ({
+          companyId,
+          name,
+          status,
+        })),
+        url,
+      ),
+    );
+  if ((m = path.match(/^\/companies\/([\w-]+)\/registration$/))) {
+    const c = account.companies.find((c) => c.companyId === m![1]);
+    return c
+      ? json({
+          companyId: c.companyId,
+          status: c.status,
+          reason: c.reason,
+          updatedAt: c.updatedAt,
+        })
+      : problem(404, "COMMON-004", "기업을 찾을 수 없습니다.");
+  }
   if (path === "/projects") {
     seedProject();
-    return json({
-      items: projects.map(summary),
-      page: 0,
-      size: 20,
-      totalCount: projects.length,
-    });
+    const companyId = url.searchParams.get("companyId");
+    if (companyId && !account.companies.some((c) => c.companyId === companyId))
+      return problem(404, "COMMON-004", "요청한 리소스를 찾을 수 없습니다.");
+    const status = url.searchParams.get("status");
+    return json(
+      pageOf(
+        projects
+          .filter(
+            (p) =>
+              (!companyId || p.companyId === companyId) &&
+              (!status || statusOf(p) === status),
+          )
+          .map(summary)
+          .reverse(),
+        url,
+      ),
+    );
   }
   if ((m = path.match(/^\/projects\/([\w-]+)$/))) {
     const p = find(m[1]);
@@ -314,7 +416,7 @@ function handleGet(path: string, url: URL): Response | undefined {
       return problem(404, "COMMON-004", "요청한 정보를 찾을 수 없습니다.");
     return json({
       ...summary(p),
-      companyId: COMPANY_ID,
+      companyId: p.companyId,
       summary: p.summary,
       fundingPurpose: p.fundingPurpose,
       businessCost: p.businessCost,
@@ -331,7 +433,7 @@ function handleGet(path: string, url: URL): Response | undefined {
       items: [
         {
           reviewId: p.reviewId,
-          status: decided ? p.reviewOutcome : "SUBMITTED",
+          status: decided ? p.reviewOutcome : "RECEIVED",
           reason: decided ? (REVIEW_REASON[p.reviewOutcome] ?? null) : null,
           decidedAt: decided ? iso(0) : null,
         },
@@ -636,12 +738,61 @@ async function handlePost(
   let m: RegExpMatchArray | null;
   if (path === "/companies") {
     const body = await readBody(request);
-    return idempotent(undefined, request, () =>
-      json(
-        { companyId: COMPANY_ID, status: body.name ? "APPROVED" : "PENDING" },
+    return idempotent(undefined, request, () => {
+      const company: MockCompany = {
+        companyId: newId(),
+        name: body.name,
+        status: "PENDING",
+        updatedAt: new Date().toISOString(),
+        reason: null,
+        versions: new Map(),
+      };
+      account.companies.push(company);
+      return json(
+        { companyId: company.companyId, status: company.status },
         201,
-      ),
-    );
+      );
+    });
+  }
+  if (
+    (m = path.match(
+      /^\/companies\/([\w-]+)\/(documents|registration-requests)$/,
+    ))
+  ) {
+    const c = account.companies.find((c) => c.companyId === m![1]);
+    if (!c) return problem(404, "COMMON-004", "기업을 찾을 수 없습니다.");
+    if (m[2] === "documents") {
+      const form = await request.formData();
+      const documentType = String(form.get("documentType"));
+      return idempotent(undefined, request, () => {
+        const version = (c.versions.get(documentType) ?? -1) + 1;
+        c.versions.set(documentType, version);
+        return json(
+          {
+            documentId: newId(),
+            documentType,
+            version,
+            uploadedAt: new Date().toISOString(),
+          },
+          201,
+        );
+      });
+    }
+    return idempotent(undefined, request, () => {
+      if (c.status !== "REJECTED")
+        return problem(
+          422,
+          "COMMON-007",
+          "반려된 기업만 재신청할 수 있습니다.",
+        );
+      c.status = "PENDING";
+      c.reason = null;
+      c.updatedAt = new Date().toISOString();
+      return json(
+        { companyId: c.companyId, status: c.status, updatedAt: c.updatedAt },
+        202,
+      );
+    });
   }
   if (path === "/projects") {
     const body = await readBody(request);
@@ -652,6 +803,17 @@ async function handlePost(
         body.fundingPurpose,
         body.businessCost,
       );
+      if (
+        !account.companies.some(
+          (c) => c.companyId === body.companyId && c.status === "APPROVED",
+        )
+      )
+        return problem(
+          422,
+          "COMMON-007",
+          "승인된 기업만 사업을 등록할 수 있습니다.",
+        );
+      p.companyId = body.companyId;
       projects.push(p);
       focusedId = p.projectId;
       return json({ projectId: p.projectId, status: "DRAFT" }, 201);

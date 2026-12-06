@@ -6,6 +6,7 @@ import com.woncoin.common.idempotency.IdempotencyService;
 import com.woncoin.common.integration.OutboxWriter;
 import com.woncoin.issuer.global.client.BrokerIssuerReportClient;
 import com.woncoin.issuer.global.outbox.IssuerEventTypes;
+import com.woncoin.issuer.global.paging.PageCondition;
 import com.woncoin.issuer.performance.dto.PerformanceReportEvent;
 import com.woncoin.issuer.performance.dto.PerformanceReportRequest;
 import com.woncoin.issuer.performance.dto.PerformanceReportResponse;
@@ -16,7 +17,7 @@ import com.woncoin.issuer.project.entity.Project;
 import com.woncoin.issuer.project.entity.ProjectDocument;
 import com.woncoin.issuer.project.repository.ProjectDocumentRepository;
 import com.woncoin.issuer.project.service.ProjectMembershipService;
-import com.woncoin.issuer.report.dto.ReportPageCondition;
+import com.woncoin.issuer.report.dto.BrokerPageQuery;
 import com.woncoin.issuer.report.service.ReportAccessService;
 import java.time.Clock;
 import java.time.Instant;
@@ -61,7 +62,7 @@ public class PerformanceReportService {
         () -> record(projectId, companyId, request));
   }
 
-  public PerformanceReports list(long userId, UUID projectId, ReportPageCondition page) {
+  public PerformanceReports list(long userId, UUID projectId, PageCondition page) {
     access.requireActiveUser(userId);
     access.requireProject(userId, projectId);
     return broker.report(
@@ -69,7 +70,7 @@ public class PerformanceReportService {
         projectId,
         "performance-reports",
         projectId,
-        page.query(),
+        BrokerPageQuery.of(page),
         PerformanceReports.class);
   }
 
