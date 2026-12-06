@@ -8,6 +8,12 @@ export function formatInteger(amount: bigint) {
   return integerFormat.format(amount);
 }
 
+export function formatBasisPoints(basisPoints: bigint) {
+  const whole = basisPoints / BigInt(100);
+  const fractional = String(basisPoints % BigInt(100)).padStart(2, "0");
+  return `${formatInteger(whole)}.${fractional}%`;
+}
+
 export function formatCompactWon(amount: bigint, eokDigits = 1) {
   const wonPerEok = BigInt(100_000_000);
   const inEok = amount >= wonPerEok;
