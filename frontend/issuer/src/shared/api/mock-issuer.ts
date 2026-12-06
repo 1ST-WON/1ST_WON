@@ -18,6 +18,8 @@ type MockDocument = {
   uploadedAt: string;
 };
 
+type MockReport = { reportId: string; submittedAt: string };
+
 type MockProject = {
   projectId: string;
   name: string;
@@ -26,6 +28,7 @@ type MockProject = {
   businessCost: string;
   step: number;
   documents: MockDocument[];
+  reports: MockReport[];
   reviewId: string;
   reviewOutcome: "APPROVED" | "SUPPLEMENT_REQUIRED" | "REJECTED";
   idemKeys: Map<string, Response>;
@@ -120,6 +123,7 @@ function makeProject(
     businessCost,
     step: 0,
     documents: [],
+    reports: [],
     reviewId: newId(),
     reviewOutcome: "APPROVED",
     idemKeys: new Map(),
@@ -170,9 +174,7 @@ function offeringStatus(p: MockProject) {
 }
 
 function distributionStatus(p: MockProject) {
-  if (p.step >= STEP.paid) return "COMPLETED";
-  if (p.step >= STEP.paying) return "PAYING";
-  return "CONFIRMED";
+  return p.step >= STEP.paid ? "COMPLETED" : "CONFIRMED";
 }
 
 function closeoutStatus(p: MockProject) {
@@ -180,6 +182,17 @@ function closeoutStatus(p: MockProject) {
   if (p.step >= STEP.closing) return "CLOSING";
   return "NONE";
 }
+
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+const reportStatusOf = (p: MockProject) =>
+  p.step >= STEP.distributionConfirmed
+    ? "APPROVED"
+    : p.step >= STEP.reportSubmitted
+      ? "UNDER_REVIEW"
+      : "SUBMITTED";
+const MOCK_ROUND_VERSION = 1;
+const roundIdOf = (p: MockProject) => `round-${p.projectId}`;
+const payoutIdOf = (p: MockProject) => `payout-${p.projectId}`;
 
 function find(id: string) {
   seedProject();
@@ -262,7 +275,7 @@ function idempotent(
   const cached = store.get(key);
   if (cached) return cached.clone();
   const response = produce();
-  store.set(key, response.clone());
+  if (response.ok) store.set(key, response.clone());
   return response;
 }
 const globalKeys = new Map<string, Response>();
@@ -275,6 +288,17 @@ const REVIEW_REASON: Record<string, string> = {
 
 function handleGet(path: string, url: URL): Response | undefined {
   let m: RegExpMatchArray | null;
+  if ((m = path.match(/^\/projects\/([\w-]+)\/performance-reports$/))) {
+    const p = find(m[1]);
+    if (!p)
+      return problem(404, "COMMON-004", "요청한 정보를 찾을 수 없습니다.");
+    const items = [...p.reports].reverse().map((report) => ({
+      reportId: report.reportId,
+      reviewStatus: reportStatusOf(p),
+      reason: null,
+    }));
+    return json({ items, page: 0, size: 20, totalCount: items.length });
+  }
   if (path === "/projects") {
     seedProject();
     return json({
@@ -485,12 +509,13 @@ function handleGet(path: string, url: URL): Response | undefined {
     return json({
       items: [
         {
-          roundId: newId(),
+          roundId: roundIdOf(p),
           status,
           recordAt: iso(-1),
           totalPayableAmount: PROFIT_SHARE,
           paidAmount: status === "COMPLETED" ? PROFIT_SHARE : "0",
-          payoutRequestId: p.step >= STEP.paying ? newId() : null,
+          payoutRequestId: p.step >= STEP.paying ? payoutIdOf(p) : null,
+          version: MOCK_ROUND_VERSION,
         },
       ],
       page: 0,
@@ -707,37 +732,72 @@ async function handlePost(
       );
     });
   }
-  if (
-    (m = path.match(
-      /^\/issuer\/distribution-rounds\/(\d+)\/performance-reports$/,
-    ))
-  ) {
-    return idempotent(activeProject(), request, () =>
-      json({ reportId: 1, version: 1, status: "DRAFT" }, 201),
-    );
-  }
-  if ((m = path.match(/^\/issuer\/performance-reports\/(\d+)\/documents$/))) {
-    return idempotent(activeProject(), request, () =>
-      json({ documentId: 1, fileId: 1 }, 201),
-    );
-  }
-  if ((m = path.match(/^\/issuer\/performance-reports\/(\d+)\/submit$/))) {
-    const p = activeProject();
+  if ((m = path.match(/^\/projects\/([\w-]+)\/performance-reports$/))) {
+    const p = find(m[1]);
+    if (!p)
+      return problem(404, "COMMON-004", "요청한 정보를 찾을 수 없습니다.");
+    const body = await readBody(request);
     return idempotent(p, request, () => {
-      if (p) userAdvance(p, STEP.roundOpen);
+      const { periodStart, periodEnd, summary, documentIds } = body;
+      const text = typeof summary === "string" ? summary.trim() : "";
+      const ids: unknown[] = Array.isArray(documentIds) ? documentIds : [];
+      if (
+        !DATE_ONLY.test(String(periodStart)) ||
+        !DATE_ONLY.test(String(periodEnd)) ||
+        periodEnd < periodStart ||
+        !text ||
+        text.length > 2000 ||
+        !ids.length
+      )
+        return problem(400, "COMMON-001", "요청 형식이 올바르지 않습니다.");
+      if (!securityId(p))
+        return problem(
+          422,
+          "COMMON-007",
+          "아직 증권 발행이 끝나지 않았습니다.",
+        );
+      if (!ids.every((id) => p.documents.some((d) => d.documentId === id)))
+        return problem(
+          422,
+          "COMMON-007",
+          "이 사업의 증빙이 아닌 문서가 있습니다.",
+        );
+      userAdvance(p, STEP.roundOpen);
+      const report = {
+        reportId: newId(),
+        submittedAt: new Date().toISOString(),
+      };
+      p.reports.push(report);
       return json(
-        { reportId: 1, version: 1, status: "SUBMITTED", submittedAt: iso(0) },
-        201,
+        { reportId: report.reportId, reviewStatus: "SUBMITTED", reason: null },
+        202,
       );
     });
   }
-  if (
-    (m = path.match(/^\/issuer\/distribution-rounds\/(\d+)\/payment-requests$/))
-  ) {
-    const p = activeProject();
+  if ((m = path.match(/^\/distributions\/([\w-]+)\/payout-requests$/))) {
+    const roundId = m[1];
+    const p = projects.find((item) => roundIdOf(item) === roundId);
+    if (!p)
+      return problem(404, "COMMON-004", "요청한 정보를 찾을 수 없습니다.");
+    const body = await readBody(request);
     return idempotent(p, request, () => {
-      if (p) userAdvance(p, STEP.distributionConfirmed);
-      return json({ requestId: 1, status: "ACCEPTED" }, 201);
+      if (p.step >= STEP.paying)
+        return problem(
+          422,
+          "COMMON-007",
+          "이미 지급 요청이 접수된 회차입니다.",
+        );
+      if (body.expectedVersion !== MOCK_ROUND_VERSION)
+        return problem(
+          409,
+          "COMMON-005",
+          "회차 정보가 변경되었습니다. 최신 내용을 확인해 주세요.",
+        );
+      userAdvance(p, STEP.distributionConfirmed);
+      return json(
+        { payoutRequestId: payoutIdOf(p), roundId, status: "REQUESTED" },
+        202,
+      );
     });
   }
   if ((m = path.match(/^\/issuer\/offerings\/(\d+)\/shortfall-decisions$/))) {
