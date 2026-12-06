@@ -2,18 +2,13 @@ import { asyncView } from "@/shared/ui/asyncView";
 import { read } from "@/shared/api/portal";
 import Link from "@/shared/ui/Link";
 import { formatKstDateTime } from "@/shared/lib/datetime";
-import { formatUnits, formatWon } from "@/shared/lib/money";
+import { formatWon } from "@/shared/lib/money";
 import { ActionBar, type ActionItem } from "@/shared/ui/ActionBar";
 import { PageHeader } from "@/shared/ui/PageHeader";
-import {
-  confirmReportAction,
-  createRoundAction,
-  rejectReportAction,
-  startReviewAction,
-} from "../actions";
+import { approveReportAction, rejectReportAction } from "../actions";
 import { type ReportRow } from "../store";
 import { distHref, parseDistQuery } from "../tabs";
-import { REPORT_STATUS_LABELS, REASON_MAX, type DistQuery } from "../types";
+import { REASON_MAX, type DistQuery } from "../types";
 import {
   DistFilters,
   DistTabs,
@@ -25,7 +20,7 @@ import {
   panel,
   rowClass,
 } from "./common";
-import { RoundItems } from "./RoundItems";
+import { DistributionCalcCard } from "./DistributionCalcCard";
 
 type RawSearchParams = Record<string, string | string[] | undefined>;
 
@@ -128,69 +123,40 @@ function ReportTable({
 }
 
 function actionsOf(row: ReportRow): ActionItem[] {
-  const { report, round } = row;
+  const { report } = row;
   const id = report.id;
-  if (report.status === "SUBMITTED") {
-    return [
-      {
-        key: "review",
-        label: "검토 시작",
-        dialog: {
-          title: "검토를 시작할까요?",
-          body: "제출된 매출·비용과 증빙을 검토하는 단계로 넘깁니다.",
-          confirm: "검토 시작",
-        },
-        run: startReviewAction.bind(null, id),
+  if (report.status !== "SUBMITTED") return [];
+  return [
+    {
+      key: "approve",
+      label: "실적보고 승인",
+      dialog: {
+        title: "실적보고를 승인할까요?",
+        body: `매출 ${formatWon(report.revenueWon)} − 비용 ${formatWon(report.costWon)} = 순이익 ${formatWon(row.netProfitWon.toString())}으로 승인합니다. 승인하면 분배금을 산정할 수 있습니다.`,
+        confirm: "승인",
       },
-    ];
-  }
-  if (report.status === "REVIEWING") {
-    return [
-      {
-        key: "reject",
-        label: "반려",
-        tone: "danger",
-        dialog: {
-          title: "실적을 반려할까요?",
-          body: "반려하면 발행인이 새 버전으로 다시 제출할 수 있습니다. 이전 제출본과 검토 이력은 보존됩니다.",
-          confirm: "반려",
-          reasonLabel: "반려 사유 (필수)",
-          reasonMax: REASON_MAX,
-        },
-        run: rejectReportAction.bind(null, id),
+      run: approveReportAction.bind(null, id),
+    },
+    {
+      key: "reject",
+      label: "실적보고 반려",
+      tone: "danger",
+      dialog: {
+        title: "실적보고를 반려할까요?",
+        body: "반려하면 발행인이 새 버전으로 다시 제출할 수 있습니다. 이전 제출본과 처리 이력은 보존됩니다.",
+        confirm: "반려",
+        reasonLabel: "반려 사유 (필수)",
+        reasonMax: REASON_MAX,
       },
-      {
-        key: "confirm",
-        label: "실적 확정",
-        dialog: {
-          title: "실적을 확정할까요?",
-          body: `매출 ${formatWon(report.revenueWon)} − 비용 ${formatWon(report.costWon)} = 순이익 ${formatWon(row.netProfitWon.toString())}으로 확정 실적을 기록합니다.`,
-          confirm: "확정",
-        },
-        run: confirmReportAction.bind(null, id),
-      },
-    ];
-  }
-  if (report.status === "CONFIRMED" && !round) {
-    return [
-      {
-        key: "round",
-        label: "이익 분배 확정",
-        dialog: {
-          title: "이익 분배를 확정할까요?",
-          body: "지금 시각의 확정 고객계좌부로 권리자와 보유 좌수를 고정하고 계좌별 분배금을 산정합니다. 이후 거래가 확정되어도 권리자와 좌수는 바뀌지 않습니다. 사업당 1회만 확정할 수 있습니다.",
-          confirm: "분배 확정",
-        },
-        run: createRoundAction.bind(null, id),
-      },
-    ];
-  }
-  return [];
+      run: rejectReportAction.bind(null, id),
+    },
+  ];
 }
 
 function ReportDetail({ row }: { row: ReportRow }) {
   const { report, application, listingName, netProfitWon, round, versions } =
     row;
+  const approved = report.status === "APPROVED";
   const rejected = report.status === "REJECTED";
 
   return (
@@ -226,13 +192,12 @@ function ReportDetail({ row }: { row: ReportRow }) {
             <InfoRows
               rows={[
                 ["제출 버전", `v${report.version}`],
+                ["보고 기간", report.period],
                 ["기업", application.company.name],
                 ["매출", formatWon(report.revenueWon)],
                 ["비용", formatWon(report.costWon)],
                 [
-                  report.status === "CONFIRMED"
-                    ? "확정 순이익"
-                    : "순이익(제출값)",
+                  approved ? "승인 순이익" : "순이익(제출값)",
                   <span
                     key="n"
                     className={netProfitWon < BigInt(0) ? "text-up" : ""}
@@ -244,9 +209,9 @@ function ReportDetail({ row }: { row: ReportRow }) {
                 ["증빙", report.evidenceName],
                 ["제출일시", formatKstDateTime(report.submittedAt)],
                 [
-                  "확정",
-                  report.confirmedAt
-                    ? `${formatKstDateTime(report.confirmedAt)} · ${report.confirmedBy}`
+                  approved ? "승인" : "반려",
+                  report.decidedAt
+                    ? `${formatKstDateTime(report.decidedAt)} · ${report.decidedBy}`
                     : "-",
                 ],
               ]}
@@ -290,48 +255,11 @@ function ReportDetail({ row }: { row: ReportRow }) {
           </section>
         </div>
 
-        <section aria-label="분배 산정" className={panel}>
-          <h3 className="text-lead font-bold">분배 산정</h3>
-          {round ? (
-            <>
-              <div className="mt-3">
-                <InfoRows
-                  rows={[
-                    ["이익 분배", round.id],
-                    ["기준일", round.baseDate],
-                    [
-                      "기준 시각",
-                      `${formatKstDateTime(round.baseAt)} (${round.timezone})`,
-                    ],
-                    ["확정 분배 재원", formatWon(round.fundsWon)],
-                    [
-                      "투자자 배분율",
-                      `${Number(round.investorShareBp) / 100}%`,
-                    ],
-                    ["대상 좌수", formatUnits(round.totalUnits)],
-                    ["투자자 분배 합계", formatWon(round.investorTotalWon)],
-                    ["기업 몫", formatWon(round.companyWon)],
-                  ]}
-                />
-              </div>
-              <h4 className="mt-5 text-body font-bold">
-                계좌별 분배 예정액 ({round.items.length}명)
-              </h4>
-              <div className="mt-2">
-                <RoundItems
-                  rows={round.items}
-                  emptyText="기준일 권리자가 없습니다."
-                />
-              </div>
-            </>
-          ) : (
-            <p className="py-12 text-center text-small text-muted">
-              {report.status === "CONFIRMED"
-                ? "이익 분배를 아직 확정하지 않았습니다."
-                : `${REPORT_STATUS_LABELS[report.status]} 상태에서는 분배를 산정하지 않습니다. 실적이 확정되면 산정할 수 있습니다.`}
-            </p>
-          )}
-        </section>
+        <DistributionCalcCard
+          reportId={report.id}
+          status={report.status}
+          round={round}
+        />
       </div>
     </section>
   );

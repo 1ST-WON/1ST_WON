@@ -4,14 +4,12 @@ import { VIEW_PATH, VIEW_TABS, distHref, type DistView } from "../tabs";
 import { StatusText, type StatusTone } from "@/shared/ui/StatusText";
 import {
   PAY_ITEM_LABELS,
-  PAYOUT_STATUS_LABELS,
   REPORT_STATUS_LABELS,
-  ROUND_STATUS_LABELS,
+  ROUND_DISPLAY_LABELS,
   type DistQuery,
   type PayItemStatus,
-  type PayoutStatus,
   type ReportStatus,
-  type RoundStatus,
+  type RoundDisplay,
 } from "../types";
 
 export {
@@ -25,7 +23,7 @@ export {
 const REPORT_TONE: Record<ReportStatus, StatusTone> = {
   SUBMITTED: "neutral",
   REVIEWING: "progress",
-  CONFIRMED: "done",
+  APPROVED: "done",
   REJECTED: "fail",
 };
 
@@ -51,37 +49,20 @@ export function PayItemText({ status }: { status: PayItemStatus }) {
   );
 }
 
-/**
- * 이익 분배 상태(명세 v9: DRAFT → CONFIRMED → PAYMENT_PENDING → PAID).
- * 지급 진행 중에는 지급 현황(대기·부분 완료·실패)을 옆에 작게 덧붙인다.
- */
-export function RoundStatusText({
-  status,
-  progress,
-}: {
-  status: RoundStatus;
-  progress: PayoutStatus;
-}) {
-  const tone: StatusTone =
-    status === "CONFIRMED"
-      ? "neutral"
-      : status === "PAID"
-        ? "done"
-        : progress === "FAILED"
-          ? "fail"
-          : progress === "PARTIAL"
-            ? "caution"
-            : "progress";
-  const detail =
-    status === "PAYMENT_PENDING" &&
-    (progress === "PARTIAL" || progress === "FAILED")
-      ? PAYOUT_STATUS_LABELS[progress]
-      : null;
+const ROUND_TONE: Record<RoundDisplay, StatusTone> = {
+  CALCULATED: "neutral",
+  AWAITING_REQUEST: "neutral",
+  REQUEST_RECEIVED: "progress",
+  COMPLETED: "done",
+  NO_PAYOUT: "done",
+  ON_HOLD: "caution",
+};
+
+export function RoundStatusText({ display }: { display: RoundDisplay }) {
   return (
-    <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-      <StatusText tone={tone}>{ROUND_STATUS_LABELS[status]}</StatusText>
-      {detail && <span className="text-caption text-muted">· {detail}</span>}
-    </span>
+    <StatusText tone={ROUND_TONE[display]}>
+      {ROUND_DISPLAY_LABELS[display]}
+    </StatusText>
   );
 }
 
