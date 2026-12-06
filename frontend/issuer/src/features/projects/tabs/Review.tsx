@@ -1,6 +1,15 @@
 import { useQueryClient } from "@tanstack/react-query";
+import {
+  isSameIssuerSession,
+  type IssuerSessionContext,
+} from "@/shared/api/sessionGuard";
 import { formatWon } from "@/shared/lib/money";
-import { useReviews, useUploadedDocs, useValuations } from "../api";
+import {
+  fetchReviews,
+  useReviews,
+  useUploadedDocs,
+  useValuations,
+} from "../api";
 import { useRequestReview, useSubmitSupplement } from "../actions";
 import { DocTable, DocUpload } from "../components/DocUpload";
 import {
@@ -12,8 +21,30 @@ import {
   Kv,
   Loaded,
 } from "../components/ui";
-import { dateTime, REVIEW_STATUS } from "../labels";
+import { dateTime, REVIEW_STATUS, statusLabel } from "../labels";
+import { useSettle } from "../settle";
 import type { TabProps } from "./types";
+
+type Review = NonNullable<
+  ReturnType<typeof useReviews>["data"]
+>["items"][number];
+
+const DECIDED = new Set<string>([
+  "SUPPLEMENT_REQUIRED",
+  "APPROVED",
+  "REJECTED",
+]);
+const AWAITING_REVIEW = new Set<string>(["SUBMITTED", "UNDER_REVIEW"]);
+
+// 재신청·보완 제출은 Issuer에 바로 SUBMITTED로 남고 Broker 심사 목록에는 편지가 도착해야 바뀐다.
+// 그 사이 최신 심사가 이미 결정된 옛 심사라면 그 결과 대신 "전달 중"을 보여 준다.
+function isInTransit(projectStatus: string, latest: Review | undefined) {
+  return (
+    latest !== undefined &&
+    AWAITING_REVIEW.has(projectStatus) &&
+    DECIDED.has(latest.status)
+  );
+}
 
 export default function ReviewTab({ projectId, project }: TabProps) {
   const reviews = useReviews(projectId);
@@ -23,12 +54,32 @@ export default function ReviewTab({ projectId, project }: TabProps) {
   const supplement = useSubmitSupplement(projectId);
   const reapply = useRequestReview(projectId);
   const client = useQueryClient();
+  const settle = useSettle();
   // 보완 요청·반려 같은 행동 조건은 사업 상태에도 걸려 있어 심사 목록과 사업 상세를 함께 다시 받는다.
   const refresh = () =>
     void Promise.all([
       reviews.refetch(),
       client.invalidateQueries({ queryKey: ["project", projectId] }),
     ]);
+  const latestReview = async () => (await fetchReviews(projectId)).items[0];
+  const replacedBy = (reviewId: string) => async () =>
+    (await latestReview())?.reviewId === reviewId;
+  const movedFrom = (stale: Review) => async () => {
+    const latest = await latestReview();
+    return (
+      latest !== undefined &&
+      (latest.reviewId !== stale.reviewId || latest.status !== stale.status)
+    );
+  };
+  const whenSameSession =
+    (run: () => void) =>
+    (
+      _data: unknown,
+      _input: unknown,
+      started: IssuerSessionContext | undefined,
+    ) => {
+      if (isSameIssuerSession(started)) run();
+    };
 
   return (
     <Loaded query={reviews}>
@@ -51,10 +102,33 @@ export default function ReviewTab({ projectId, project }: TabProps) {
             </Card>
           );
         }
-        const status = REVIEW_STATUS[current.status] ?? {
-          label: current.status,
-          tone: "gray" as const,
-        };
+        if (isInTransit(project.status, current)) {
+          return (
+            <>
+              <Card
+                title="심사·가치평가 결과"
+                badge={<Badge tone="blue">접수됨</Badge>}
+              >
+                <Callout>
+                  증권사로 전달 중이에요. 전달되면 새 심사 상태가 표시돼요.{" "}
+                  {settle.waiting ? (
+                    "반영을 확인하고 있어요."
+                  ) : (
+                    <button
+                      className="pg-btn"
+                      type="button"
+                      onClick={() => settle.start(movedFrom(current), refresh)}
+                    >
+                      다시 확인
+                    </button>
+                  )}
+                </Callout>
+              </Card>
+              <ReviewHistory items={data.items} />
+            </>
+          );
+        }
+        const status = statusLabel(REVIEW_STATUS, current.status);
         const since = current.decidedAt ?? "";
         const fresh = docs.filter(
           (doc) => Date.parse(doc.uploadedAt) > (since ? Date.parse(since) : 0),
@@ -89,10 +163,17 @@ export default function ReviewTab({ projectId, project }: TabProps) {
                       type="button"
                       disabled={!fresh.length || supplement.isPending}
                       onClick={() =>
-                        supplement.mutate({
-                          reviewId: current.reviewId,
-                          documentIds: fresh.map((doc) => doc.documentId),
-                        })
+                        supplement.mutate(
+                          {
+                            reviewId: current.reviewId,
+                            documentIds: fresh.map((doc) => doc.documentId),
+                          },
+                          {
+                            onSuccess: whenSameSession(() =>
+                              settle.start(movedFrom(current), refresh),
+                            ),
+                          },
+                        )
                       }
                     >
                       보완 자료 제출
@@ -124,7 +205,15 @@ export default function ReviewTab({ projectId, project }: TabProps) {
                     type="button"
                     disabled={!fresh.length || reapply.isPending}
                     onClick={() =>
-                      reapply.mutate(docs.map((doc) => doc.documentId))
+                      reapply.mutate(
+                        docs.map((doc) => doc.documentId),
+                        {
+                          onSuccess: (data, input, started) =>
+                            whenSameSession(() =>
+                              settle.start(replacedBy(data.reviewId), refresh),
+                            )(data, input, started),
+                        },
+                      )
                     }
                   >
                     심사 다시 신청
@@ -138,7 +227,6 @@ export default function ReviewTab({ projectId, project }: TabProps) {
               badge={<Badge tone={status.tone}>{status.label}</Badge>}
             >
               {(current.status === "RECEIVED" ||
-                current.status === "SUBMITTED" ||
                 current.status === "UNDER_REVIEW") && (
                 <Callout>
                   증권사가 심사하고 있어요. 결과가 확정되면 이곳에 공개돼요.{" "}
@@ -177,33 +265,36 @@ export default function ReviewTab({ projectId, project }: TabProps) {
                 않아요.
               </p>
             </Card>
-            {data.items.length > 1 && (
-              <Card title="이전 심사 이력">
-                <table className="pg-table">
-                  <thead>
-                    <tr>
-                      <th>결정일</th>
-                      <th>결과</th>
-                      <th>사유</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.items.slice(1).map((item) => (
-                      <tr key={item.reviewId}>
-                        <td>{dateTime(item.decidedAt)}</td>
-                        <td>
-                          {REVIEW_STATUS[item.status]?.label ?? item.status}
-                        </td>
-                        <td>{item.reason ?? "-"}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </Card>
-            )}
+            <ReviewHistory items={data.items.slice(1)} />
           </>
         );
       }}
     </Loaded>
+  );
+}
+
+function ReviewHistory({ items }: { items: Review[] }) {
+  if (!items.length) return null;
+  return (
+    <Card title="이전 심사 이력">
+      <table className="pg-table">
+        <thead>
+          <tr>
+            <th>결정일</th>
+            <th>결과</th>
+            <th>사유</th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((item) => (
+            <tr key={item.reviewId}>
+              <td>{dateTime(item.decidedAt)}</td>
+              <td>{statusLabel(REVIEW_STATUS, item.status).label}</td>
+              <td>{item.reason ?? "-"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Card>
   );
 }
