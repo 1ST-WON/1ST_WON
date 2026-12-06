@@ -30,6 +30,7 @@ export default function AuthPage() {
       initialMethod={method}
       onBack={close}
       onDone={close}
+      onStartInvesting={() => void router("/issuers", { replace: true })}
     />
   );
 }

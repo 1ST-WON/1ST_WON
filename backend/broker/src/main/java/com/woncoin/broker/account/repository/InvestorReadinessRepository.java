@@ -92,6 +92,44 @@ public class InvestorReadinessRepository {
     return account;
   }
 
+  public void scheduleDemoActivation(UUID accountId, Instant dueAt) {
+    jdbc.sql(
+            """
+            UPDATE broker.securities_accounts SET demo_activation_due_at = :dueAt
+            WHERE id = :id AND demo_activation_due_at IS NULL AND status = 'PENDING'
+            """)
+        .param("id", accountId)
+        .param("dueAt", Timestamp.from(dueAt))
+        .update();
+  }
+
+  public int activateDueDemoAccounts(Instant now) {
+    return jdbc.sql(
+            """
+            WITH due AS MATERIALIZED (
+              SELECT a.id AS account_id, i.id AS investor_id
+              FROM broker.securities_accounts a
+              JOIN broker.investors i ON i.id = a.investor_id
+              WHERE a.demo_activation_due_at <= :now AND a.status = 'PENDING'
+                AND i.status IN ('PENDING', 'ACTIVE')
+              ORDER BY a.demo_activation_due_at, a.id
+              LIMIT 100
+              FOR UPDATE OF i, a SKIP LOCKED
+            ), active_investors AS (
+              UPDATE broker.investors i SET status = 'ACTIVE'
+              FROM due WHERE i.id = due.investor_id
+              RETURNING i.id
+            )
+            UPDATE broker.securities_accounts a
+            SET status = 'ACTIVE', subscription_enabled = true, trading_enabled = true,
+                demo_activation_due_at = NULL
+            FROM due JOIN active_investors i ON i.id = due.investor_id
+            WHERE a.id = due.account_id
+            """)
+        .param("now", Timestamp.from(now))
+        .update();
+  }
+
   public Optional<Disclosure> disclosure(UUID offeringId, Instant now) {
     return jdbc.sql(
             """

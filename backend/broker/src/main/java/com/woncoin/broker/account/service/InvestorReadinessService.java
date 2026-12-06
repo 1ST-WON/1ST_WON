@@ -19,6 +19,7 @@ import java.math.BigInteger;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
@@ -38,6 +39,7 @@ public class InvestorReadinessService {
   private final BrokerIdempotencyService idempotency;
   private final Clock clock;
   private final AccountPinService pins;
+  private final Optional<DemoAccountActivation> demoActivation;
 
   @Transactional(readOnly = true)
   public Account account(long actor) {
@@ -46,6 +48,7 @@ public class InvestorReadinessService {
 
   @Transactional
   public Account open(long actor, String key, AccountPin request) {
+    var requestedAt = clock.instant();
     return idempotency.execute(
         "mts:" + actor,
         "/accounts",
@@ -63,6 +66,8 @@ public class InvestorReadinessService {
               .orElseGet(() -> {
                 var account = repository.open(investor.id());
                 pins.recordForNewAccount(account.accountId(), request);
+                demoActivation.ifPresent(
+                    activation -> activation.schedule(account.accountId(), requestedAt));
                 return account(actor);
               });
         });

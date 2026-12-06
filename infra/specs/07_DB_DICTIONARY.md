@@ -652,6 +652,7 @@ Issuer 전달기(`issuer-outbox-relay`)를 서버 한 곳에서만 실행하는 
 | `status` | text | 아니오 | `'PENDING'::text` |  |
 | `subscription_enabled` | boolean | 아니오 | `false` |  |
 | `trading_enabled` | boolean | 아니오 | `false` |  |
+| `demo_activation_due_at` | timestamp with time zone | 예 | — | 시연 설정을 켜고 신규 개설한 계좌의 전환 예정 시각 |
 
 ## `broker.account_pins`
 
