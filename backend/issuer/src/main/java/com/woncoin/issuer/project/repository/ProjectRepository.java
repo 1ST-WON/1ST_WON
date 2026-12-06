@@ -1,8 +1,10 @@
 package com.woncoin.issuer.project.repository;
 
+import com.woncoin.issuer.project.dto.BrokerProjectNames;
 import com.woncoin.issuer.project.entity.Project;
 import com.woncoin.issuer.project.entity.ProjectStatus;
 import jakarta.persistence.LockModeType;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -13,6 +15,12 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface ProjectRepository extends JpaRepository<Project, UUID> {
+  @Query(
+      """
+      SELECT new com.woncoin.issuer.project.dto.BrokerProjectNames(p.id, p.name, c.name)
+      FROM Project p JOIN Company c ON c.id = p.companyId WHERE p.id IN :ids
+      """)
+  List<BrokerProjectNames> findNamesForBroker(@Param("ids") List<UUID> ids);
 
   @Query(
       "SELECT p FROM Project p"

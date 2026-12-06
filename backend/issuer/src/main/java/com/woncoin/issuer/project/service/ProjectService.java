@@ -8,6 +8,7 @@ import com.woncoin.issuer.auth.entity.User;
 import com.woncoin.issuer.auth.repository.UserRepository;
 import com.woncoin.issuer.auth.repository.UserRepository.LockedUser;
 import com.woncoin.issuer.company.service.CompanyAccessService;
+import com.woncoin.issuer.project.dto.BrokerProjectResponse;
 import com.woncoin.issuer.project.dto.CreateProjectRequest;
 import com.woncoin.issuer.project.dto.ProjectDetailResponse;
 import com.woncoin.issuer.project.dto.ProjectListResponse;
@@ -17,6 +18,7 @@ import com.woncoin.issuer.project.dto.ProjectSummaryResponse;
 import com.woncoin.issuer.project.entity.Project;
 import com.woncoin.issuer.project.repository.ProjectRepository;
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -101,6 +103,29 @@ public class ProjectService {
         idOrNull(project.getOfferingId()),
         idOrNull(project.getSecurityId()),
         idOrNull(project.getIssuanceApplicationId()));
+  }
+
+  @Transactional(readOnly = true)
+  public BrokerProjectResponse detailForBroker(UUID projectId) {
+    Project project =
+        projectRepository
+            .findById(projectId)
+            .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
+    return new BrokerProjectResponse(
+        project.getId(),
+        project.getCompanyId(),
+        project.getName(),
+        project.getSummary(),
+        project.getFundingPurpose(),
+        project.getBusinessCost().toPlainString());
+  }
+
+  @Transactional(readOnly = true)
+  public BrokerProjectResponse.NamesList namesForBroker(List<UUID> projectIds) {
+    if (projectIds.isEmpty() || projectIds.size() > 100) {
+      throw new BusinessException(CommonErrorCode.INVALID_INPUT);
+    }
+    return new BrokerProjectResponse.NamesList(projectRepository.findNamesForBroker(projectIds));
   }
 
   private void requireActiveUser(long userId) {

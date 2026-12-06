@@ -65,7 +65,44 @@ class BrokerEventReceiveIntegrationTest extends IntegrationTestSupport {
         .andExpect(jsonPath("$.items[0].companyId").value(company.toString()));
     detail
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.updatedAt").value(REQUESTED_AT.toString()));
+        .andExpect(jsonPath("$.updatedAt").value(REQUESTED_AT.toString()))
+        .andExpect(jsonPath("$.businessNumber").isString())
+        .andExpect(jsonPath("$.documents").isEmpty());
+  }
+
+  @Test
+  void 서비스_토큰으로_사업_원본을_조회한다() throws Exception {
+    // given
+    UUID project = createProject("SUBMITTED", UUID.randomUUID());
+    String path = "/api/v1/internal/broker/projects/{id}";
+    String token = "Bearer " + BROKER_EVENT_TOKEN;
+
+    // when
+    var unauthorized = mockMvc.perform(get(path, project));
+    var missing =
+        mockMvc.perform(get(path, UUID.randomUUID()).header(HttpHeaders.AUTHORIZATION, token));
+    var detail = mockMvc.perform(get(path, project).header(HttpHeaders.AUTHORIZATION, token));
+    var names =
+        mockMvc.perform(
+            get("/api/v1/internal/broker/projects")
+                .param("ids", project.toString(), UUID.randomUUID().toString())
+                .header(HttpHeaders.AUTHORIZATION, token));
+
+    // then
+    unauthorized.andExpect(status().isUnauthorized());
+    missing.andExpect(status().isNotFound());
+    detail
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.projectId").value(project.toString()))
+        .andExpect(jsonPath("$.summary").value("요약"))
+        .andExpect(jsonPath("$.fundingPurpose").value("목적"))
+        .andExpect(jsonPath("$.businessCost", org.hamcrest.Matchers.is("1")));
+    names
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items.length()").value(1))
+        .andExpect(jsonPath("$.items[0].projectId").value(project.toString()))
+        .andExpect(jsonPath("$.items[0].projectName").value("A"))
+        .andExpect(jsonPath("$.items[0].companyName").isString());
   }
 
   @Test
