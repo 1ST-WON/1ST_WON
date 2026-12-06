@@ -368,8 +368,48 @@ class ProjectQueryIntegrationTest extends IntegrationTestSupport {
                         + company
                         + "\",\"name\":\"A\",\"summary\":\"요약\",\"fundingPurpose\":\"외주 생산\""
                         + ",\"businessCost\":\"9999999999999999999\",\"status\":\"APPROVED\""
-                        + ",\"offeringId\":null,\"securityId\":null}",
+                        + ",\"offeringId\":null,\"securityId\":null,\"issuanceApplicationId\":null}",
                     JsonCompareMode.STRICT));
+  }
+
+  @Test
+  void 발행_신청한_내_사업_상세는_issuanceApplicationId를_돌려준다() throws Exception {
+    // given
+    long me = createUser("ceo01", "ACTIVE");
+    String projectId = createProject(createCompany("1111111111", me), "A", "APPROVED");
+    UUID application = UUID.randomUUID();
+    ADMIN_JDBC.update(
+        "UPDATE issuer.projects SET issuance_application_id = ? WHERE id = ?",
+        application,
+        UUID.fromString(projectId));
+
+    // when
+    String detail = body(perform(me, get(URL + "/" + projectId)));
+
+    // then
+    assertThat(JsonPath.<String>read(detail, "$.issuanceApplicationId"))
+        .isEqualTo(application.toString());
+  }
+
+  @Test
+  void 남의_사업은_발행_신청이_있어도_404_COMMON_004이고_issuanceApplicationId를_노출하지_않는다() throws Exception {
+    // given
+    long me = createUser("ceo01", "ACTIVE");
+    long other = createUser("ceo02", "ACTIVE");
+    createCompany("1111111111", me);
+    String foreign = createProject(createCompany("2222222222", other), "A", "APPROVED");
+    UUID application = UUID.randomUUID();
+    ADMIN_JDBC.update(
+        "UPDATE issuer.projects SET issuance_application_id = ? WHERE id = ?",
+        application,
+        UUID.fromString(foreign));
+
+    // when
+    ResultActions result = perform(me, get(URL + "/" + foreign));
+
+    // then
+    expectProblem(result, 404, "COMMON-004");
+    assertThat(body(result)).doesNotContain(application.toString());
   }
 
   @Test
