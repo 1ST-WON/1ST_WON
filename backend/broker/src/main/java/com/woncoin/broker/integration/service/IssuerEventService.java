@@ -85,6 +85,7 @@ public class IssuerEventService {
             || !event.payload().path("desiredUnitPrice").isString()) {
           throw new BusinessException(CommonErrorCode.INVALID_INPUT);
         }
+        validateIssuancePreferences(event);
         var request = payload(event, IssuanceApplications.Submitted.class);
         if (!request.projectId().toString().equals(event.aggregateId())) {
           throw new BusinessException(CommonErrorCode.INVALID_INPUT);
@@ -138,6 +139,28 @@ public class IssuerEventService {
       }
       default -> throw new BusinessException(CommonErrorCode.INVALID_INPUT);
     };
+  }
+
+  private void validateIssuancePreferences(Request event) {
+    var body = event.payload();
+    if (!body.has("desiredOpensAt")
+        && !body.has("desiredClosesAt")
+        && !body.has("desiredMinSuccessRateBps")
+        && !body.has("applicationReason")) {
+      return;
+    }
+    var opensAt = body.path("desiredOpensAt");
+    var closesAt = body.path("desiredClosesAt");
+    var ratio = body.path("desiredMinSuccessRateBps");
+    if (!opensAt.isString()
+        || !opensAt.asString().endsWith("Z")
+        || !closesAt.isString()
+        || !closesAt.asString().endsWith("Z")
+        || !ratio.isIntegralNumber()
+        || !ratio.canConvertToInt()
+        || !body.path("applicationReason").isString()) {
+      throw new BusinessException(CommonErrorCode.INVALID_INPUT);
+    }
   }
 
   private void validateContractFields(Request event, String actor, String timestamp) {

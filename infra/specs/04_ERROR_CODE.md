@@ -32,6 +32,8 @@ Broker 편지 수신(`POST /api/v1/internal/broker/events`)은 서비스 토큰�
 
 이 절의 세션 인증 오류 코드는 Broker #174의 갱신 계약에 적용하지 않는다.
 
+Broker SEC-031에서 기준 시각에 사용할 대사 완료 스냅샷이 없으면 현재 API는 `409 COMMON-005`를 반환한다. `DIST-001`은 아래 v2 설계 코드로 남겨 두며 현재 SEC-031에는 적용하지 않는다.
+
 원본 `04_ERROR_CODE.pdf`의 오류 계약이다. HTTP 오류는 `application/problem+json`의 `type`, `title`, `status`, `detail`, `instance`, `code`로 표현한다. 동일 멱등 키와 동일 본문에는 이전 결과를 반환한다. 응답에서 민감한 RPC 상세와 개인정보를 제거하고, 인증 오류로 계정 존재 여부를 노출하지 않는다.
 
 | 코드 | HTTP 또는 처리 시점 | 의미 |

@@ -59,9 +59,10 @@ class IssuanceIntegrationTest extends IntegrationTestSupport {
   void approvesAndReconcilesOnce() throws Exception {
     // given
     var request = seed(10000);
-    UUID id = service.create("staff", "create", SECURITY, request).issuanceId();
-    assertThat(service.create("staff", "create", SECURITY, request).issuanceId()).isEqualTo(id);
-    assertThatThrownBy(() -> service.create("staff", "other", SECURITY, request))
+    String actor = Long.toString(activeStaffId());
+    UUID id = service.create(actor, "create", SECURITY, request).issuanceId();
+    assertThat(service.create(actor, "create", SECURITY, request).issuanceId()).isEqualTo(id);
+    assertThatThrownBy(() -> service.create(actor, "other", SECURITY, request))
         .isInstanceOf(BusinessException.class);
     var manifest = service.manifest(id);
     assertThat(manifest.amounts()).containsExactly("2500", "2500", "2500", "2500");
@@ -74,10 +75,10 @@ class IssuanceIntegrationTest extends IntegrationTestSupport {
             eq(BigInteger.valueOf(10000))))
         .thenReturn(BLOCK);
     // when
-    assertThatThrownBy(() -> service.approve("staff", "invalid", id, new Approve(BLOCK)))
+    assertThatThrownBy(() -> service.approve(actor, "invalid", id, new Approve(BLOCK)))
         .isInstanceOf(BusinessException.class);
     assertThat(repository.operations(id)).isEmpty();
-    service.approve("staff", "approve", id, new Approve(TX));
+    service.approve(actor, "approve", id, new Approve(TX));
     UUID operation = repository.operations(id).getFirst();
     jdbc.update("UPDATE broker.chain_operations SET status='RECONCILING' WHERE id=?", operation);
     jdbc.update(
@@ -286,9 +287,10 @@ class IssuanceIntegrationTest extends IntegrationTestSupport {
   void rejectsInsufficientPaidQuantity() throws Exception {
     // given
     var request = seed(9999);
+    String actor = Long.toString(activeStaffId());
     // when
     // then
-    assertThatThrownBy(() -> service.create("staff", "short", SECURITY, request))
+    assertThatThrownBy(() -> service.create(actor, "short", SECURITY, request))
         .isInstanceOf(BusinessException.class);
   }
 
@@ -306,6 +308,51 @@ class IssuanceIntegrationTest extends IntegrationTestSupport {
         TX,
         "blockHash",
         BLOCK);
+  }
+
+  @Test
+  void 비활성화한_직원의_발행_조회와_기존_요청_재생을_거부한다() throws Exception {
+    // given
+    var request = seed(10000);
+    long actor = activeStaffId();
+    String auth = "Bearer " + tokens.issue(actor, "STAFF").value();
+    String createPath = "/api/v1/securities/" + SECURITY + "/issuances";
+    UUID id = service.create(Long.toString(actor), "staff-create", SECURITY, request).issuanceId();
+    String detailPath = "/api/v1/issuances/" + id;
+
+    // when
+    mvc.perform(get(detailPath).header("Authorization", auth)).andExpect(status().isOk());
+    mvc.perform(get(detailPath + "/manifest").header("Authorization", auth))
+        .andExpect(status().isOk());
+    jdbc.update("UPDATE broker.users SET status='INACTIVE' WHERE id=?", actor);
+
+    // then
+    mvc.perform(get(detailPath).header("Authorization", auth))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("COMMON-003"));
+    mvc.perform(get(detailPath + "/manifest").header("Authorization", auth))
+        .andExpect(status().isForbidden());
+    mvc.perform(
+            post(createPath)
+                .header("Authorization", auth)
+                .header("Idempotency-Key", "staff-create")
+                .contentType("application/json")
+                .content(mapper.writeValueAsString(request)))
+        .andExpect(status().isForbidden());
+    mvc.perform(
+            post(detailPath + "/owner-approvals")
+                .header("Authorization", auth)
+                .header("Idempotency-Key", "inactive-approval")
+                .contentType("application/json")
+                .content(mapper.writeValueAsString(new Approve(TX))))
+        .andExpect(status().isForbidden());
+  }
+
+  private long activeStaffId() {
+    return jdbc.queryForObject(
+        "INSERT INTO broker.users (login_id, role, status) VALUES (?, 'STAFF', 'ACTIVE') RETURNING id",
+        Long.class,
+        UUID.randomUUID().toString());
   }
 
   private Create seed(int paid) throws Exception {

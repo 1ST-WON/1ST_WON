@@ -1,17 +1,5 @@
-import { Suspense } from "react";
-import {
-  TermsWorkspace,
-  TermsWorkspaceSkeleton,
-} from "@/features/offering-terms/components/TermsWorkspace";
+import { WorkflowWorkspace } from "@/features/contract-workflow/WorkflowWorkspace";
 
-export default function ProductsPage({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
-  return (
-    <Suspense fallback={<TermsWorkspaceSkeleton />}>
-      <TermsWorkspace searchParams={searchParams} />
-    </Suspense>
-  );
+export default function ProductsPage() {
+  return <WorkflowWorkspace mode="offering" />;
 }

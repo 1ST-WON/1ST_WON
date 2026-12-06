@@ -77,9 +77,20 @@ class ProjectReviewIntegrationTest extends IntegrationTestSupport {
         .andExpect(status().isUnprocessableContent());
 
     // then
+    mvc.perform(get(REVIEWS + "/{id}", review).header(HttpHeaders.AUTHORIZATION, auth))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("RECEIVED"))
+        .andExpect(jsonPath("$.history.length()").value(1))
+        .andExpect(
+            jsonPath("$.history[0].action")
+                .value(decision.equals("APPROVED") ? "APPROVE" : "REJECT"))
+        .andExpect(jsonPath("$._links").doesNotHaveJsonPath());
     assertThat(reviewStatus(review)).isEqualTo("RECEIVED");
     reviews.applyPending(review, 1);
     assertThat(reviewStatus(review)).isEqualTo(decision);
+    mvc.perform(get(REVIEWS + "/{id}", review).header(HttpHeaders.AUTHORIZATION, auth))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$._links").doesNotHaveJsonPath());
     var issuerRead =
         mvc.perform(
                 get("/api/v1/internal/issuer/projects/{id}/reviews", project)
@@ -138,6 +149,10 @@ class ProjectReviewIntegrationTest extends IntegrationTestSupport {
           .andExpect(status().isAccepted())
           .andExpect(jsonPath("$.status").value("RECEIVED"));
     }
+    mvc.perform(get(REVIEWS + "/{id}", review).header(HttpHeaders.AUTHORIZATION, auth))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("RECEIVED"))
+        .andExpect(jsonPath("$._links").doesNotHaveJsonPath());
     String supplement =
         initial
             .replace("PROJECT_REVIEW_REQUESTED", "PROJECT_REVIEW_SUPPLEMENTED")
@@ -153,7 +168,8 @@ class ProjectReviewIntegrationTest extends IntegrationTestSupport {
     mvc.perform(get(REVIEWS + "/{id}", review).header(HttpHeaders.AUTHORIZATION, auth))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.status").value("RECEIVED"))
-        .andExpect(jsonPath("$.documentRefs.length()").value(2));
+        .andExpect(jsonPath("$.documentRefs.length()").value(2))
+        .andExpect(jsonPath("$._links.decide.href").value(REVIEWS + "/" + review + "/decisions"));
     assertThat(
             jdbc.queryForList(
                 """
@@ -215,10 +231,13 @@ class ProjectReviewIntegrationTest extends IntegrationTestSupport {
         .andExpect(jsonPath("$.projectId").value(project.toString()))
         .andExpect(jsonPath("$.documentRefs[0].documentId").value(doc.toString()))
         .andExpect(jsonPath("$.documentRefs[0].documentType").value("BUSINESS_PLAN"))
-        .andExpect(jsonPath("$.status").value("RECEIVED"));
+        .andExpect(jsonPath("$.status").value("RECEIVED"))
+        .andExpect(jsonPath("$._links.decide.method").value("POST"))
+        .andExpect(jsonPath("$._links.decide.href").value(REVIEWS + "/" + review + "/decisions"));
     mvc.perform(get(REVIEWS).param("status", "RECEIVED").header(HttpHeaders.AUTHORIZATION, auth))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.items[?(@.reviewId == '%s')]".formatted(review)).isNotEmpty());
+        .andExpect(jsonPath("$.items[?(@.reviewId == '%s')]".formatted(review)).isNotEmpty())
+        .andExpect(jsonPath("$.items[*]._links").isEmpty());
     mvc.perform(get(REVIEWS).param("status", "APPROVED").header(HttpHeaders.AUTHORIZATION, auth))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.items[?(@.reviewId == '%s')]".formatted(review)).isEmpty());

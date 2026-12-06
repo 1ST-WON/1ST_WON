@@ -1,81 +1,252 @@
-import { asyncView } from "@/shared/ui/asyncView";
-import { read } from "@/shared/api/portal";
+import { useQuery } from "@tanstack/react-query";
+import { useSearchParams } from "react-router-dom";
+import { Badge } from "@/shared/ui/Badge";
+import { formatWon } from "@/shared/lib/money";
+import {
+  WorkspaceStatusTabs,
+  WorkspaceTable,
+  WorkspaceTabs,
+} from "@/shared/ui/WorkspacePanels";
+import {
+  formatTime,
+  OfferingFields,
+} from "@/features/offering-documents/components";
 import { PageHeader } from "@/shared/ui/PageHeader";
-import { parseReviewQuery } from "../query";
+import {
+  canDecideReview,
+  documentTypeLabels,
+  getReview,
+  listReviews,
+  reviewDetailKey,
+  reviewListKey,
+  reviewStatusLabels,
+  type ReviewStatus,
+} from "../api";
+import { ReviewActions } from "./ReviewActions";
 
-import { ReviewDetail } from "./ReviewDetail";
-import { ReviewFilters } from "./ReviewFilters";
-import { ReviewHeaderActions } from "./ReviewHeaderActions";
-import { ReviewListPanel } from "./ReviewListPanel";
-import { ReviewStageTabs } from "./ReviewStageTabs";
+const pageSize = 20;
+const refreshInterval = 5000;
+const panelClass =
+  "space-y-4 rounded-2xl border border-line bg-white p-5 shadow-card";
 
-type RawSearchParams = Record<string, string | string[] | undefined>;
+const reviewActions: Record<string, string> = {
+  SUBMIT: "심사 접수",
+  APPROVE: "승인 결정 접수",
+  REJECT: "반려 결정 접수",
+  REQUEST_SUPPLEMENT: "보완 요청 접수",
+};
 
-export const ReviewWorkspace = asyncView(async function ReviewWorkspace({
-  searchParams,
-}: {
-  searchParams: Promise<RawSearchParams>;
-}) {
-  const { query, selectedId, tab } = parseReviewQuery(await searchParams);
-  const { items, totalCount } = await read<
-    typeof import("../store").searchApplications
-  >("features/applications/store/searchApplications", query);
-  const counts = await read<typeof import("../store").countByStage>(
-    "features/applications/store/countByStage",
-    query,
+function isReviewStatus(value: string): value is ReviewStatus {
+  return Object.hasOwn(reviewStatusLabels, value);
+}
+
+export function ReviewWorkspace() {
+  const [params, setParams] = useSearchParams();
+  const id = params.get("id") ?? "";
+  const rawStatus = params.get("status") ?? "";
+  const status = isReviewStatus(rawStatus) ? rawStatus : undefined;
+  const pageParam = Number(params.get("page"));
+  const page =
+    Number.isSafeInteger(pageParam) && pageParam > 1 ? pageParam - 1 : 0;
+
+  const detail = useQuery({
+    queryKey: reviewDetailKey(id),
+    queryFn: ({ signal }) => getReview(id, signal),
+    enabled: Boolean(id),
+    refetchInterval: ({ state }) =>
+      !state.error &&
+      state.data?.status === "RECEIVED" &&
+      !canDecideReview(state.data)
+        ? refreshInterval
+        : false,
+  });
+  const pendingReview =
+    !detail.error &&
+    detail.data?.status === "RECEIVED" &&
+    !canDecideReview(detail.data);
+  const reviews = useQuery({
+    queryKey: [...reviewListKey, status, page],
+    queryFn: ({ signal }) =>
+      listReviews({ status, page, size: pageSize }, signal),
+    refetchInterval: pendingReview ? refreshInterval : false,
+  });
+
+  function update(name: string, value: string) {
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      if (value) next.set(name, value);
+      else next.delete(name);
+      if (name === "status") next.delete("page");
+      return next;
+    });
+  }
+
+  const detailData = detail.data;
+  const project = detailData?.project;
+  const available = Boolean(
+    detailData &&
+    !detail.error &&
+    !reviews.error &&
+    canDecideReview(detailData),
   );
-
-  // 선택한 신청이 없거나 현재 목록(페이지)에 없으면 목록의 첫 건을 보여 준다.
-  // 다른 필터 때문에 목록 밖이어도 직접 연 주소(?id=)는 열어 준다.
-  const detail =
-    (selectedId
-      ? await read<typeof import("../store").getApplication>(
-          "features/applications/store/getApplication",
-          selectedId,
-        )
-      : undefined) ?? items[0];
 
   return (
     <>
       <PageHeader
-        breadcrumbs={[
-          { label: "홈", href: "/" },
-          { label: "업무관리" },
-          { label: "사업 심사 관리" },
-        ]}
         title="사업 심사 관리"
-        actions={<ReviewHeaderActions />}
+        breadcrumbs={[{ label: "업무관리" }, { label: "사업 심사 관리" }]}
       />
-
-      <ReviewStageTabs counts={counts} query={query} />
-      <ReviewFilters query={query} />
-
+      <WorkspaceStatusTabs
+        labels={reviewStatusLabels}
+        value={status ?? ""}
+        onChange={(value) => update("status", value)}
+      />
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(420px,0.9fr)_minmax(0,1.7fr)]">
-        <ReviewListPanel
-          items={items}
-          totalCount={totalCount}
-          query={query}
-          selectedId={detail?.id}
-        />
-        {detail ? (
-          <ReviewDetail application={detail} initialTab={tab} />
-        ) : (
-          <section className="flex min-h-[320px] items-center justify-center rounded-2xl border border-line bg-white text-body text-muted shadow-card">
-            목록에서 신청 건을 선택하면 상세 내용이 표시됩니다.
-          </section>
-        )}
+        <section className={panelClass}>
+          <h2 className="flex items-baseline gap-3 font-bold">
+            사업 심사 목록
+            {reviews.data && (
+              <span className="text-small font-normal text-muted">
+                총 {reviews.data.totalCount}건
+              </span>
+            )}
+          </h2>
+          {reviews.isPending && (
+            <p role="status">사업 심사를 불러오는 중입니다.</p>
+          )}
+          {reviews.error && <p role="alert">{reviews.error.message}</p>}
+          {!reviews.error && reviews.data && (
+            <>
+              <WorkspaceTable
+                columns={["신청번호", "사업명", "기업명", "접수일", "상태"]}
+                className="min-w-[640px]"
+                selectedId={id}
+                rows={reviews.data.items.map((review) => ({
+                  id: review.reviewId,
+                  cells: [
+                    review.reviewId,
+                    reviews.data?.projectNames?.[review.projectId]
+                      ?.projectName ?? "",
+                    reviews.data?.projectNames?.[review.projectId]
+                      ?.companyName ?? "",
+                    formatTime(review.receivedAt) ?? "",
+                    <Badge>{reviewStatusLabels[review.status]}</Badge>,
+                  ],
+                }))}
+                onSelect={(id) => update("id", id)}
+              />
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  disabled={page === 0}
+                  onClick={() => update("page", String(page))}
+                >
+                  이전
+                </button>
+                <span>{page + 1} 페이지</span>
+                <button
+                  type="button"
+                  disabled={(page + 1) * pageSize >= reviews.data.totalCount}
+                  onClick={() => update("page", String(page + 2))}
+                >
+                  다음
+                </button>
+              </div>
+            </>
+          )}
+        </section>
+        <section className={panelClass}>
+          <h2 className="font-bold">사업 심사 상세</h2>
+          {!id && <p>목록에서 심사 건을 선택해 주세요.</p>}
+          {id && detail.isPending && (
+            <p role="status">상세 내용을 불러오는 중입니다.</p>
+          )}
+          {detail.error && <p role="alert">{detail.error.message}</p>}
+          {detailData && !detail.error && (
+            <>
+              <Badge>{reviewStatusLabels[detailData.status]}</Badge>
+              <WorkspaceTabs
+                key={detailData.reviewId}
+                tabs={[
+                  {
+                    label: "사업 정보",
+                    content: (
+                      <OfferingFields
+                        rows={[
+                          ["심사 ID", detailData.reviewId],
+                          ["사업 ID", detailData.projectId],
+                          ["사업명", project?.name ?? ""],
+                          ["사업 요약", project?.summary ?? ""],
+                          ["자금 사용 계획", project?.fundingPurpose ?? ""],
+                          [
+                            "총사업비",
+                            project ? formatWon(project.businessCost) : "",
+                          ],
+                          ["접수 시각", formatTime(detailData.receivedAt)],
+                          ["상태", reviewStatusLabels[detailData.status]],
+                        ]}
+                      />
+                    ),
+                  },
+                  {
+                    label: `제출 서류 (${detailData.documentRefs.length})`,
+                    content: detailData.documentRefs.length ? (
+                      <ul className="list-inside list-disc">
+                        {detailData.documentRefs.map((doc) => (
+                          <li key={doc.documentId}>
+                            {doc.documentType
+                              ? documentTypeLabels[doc.documentType]
+                              : "유형 미기록"}{" "}
+                            · 버전 {doc.version}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p>등록된 증빙이 없습니다.</p>
+                    ),
+                  },
+                  {
+                    label: "심사 검토",
+                    content: (
+                      <p>
+                        {available
+                          ? "이 심사 건의 결정을 접수할 수 있습니다."
+                          : "현재 처리 가능한 심사 결정이 없습니다."}
+                      </p>
+                    ),
+                  },
+                  {
+                    label: "심사 이력",
+                    content: detailData.history?.length ? (
+                      <ul className="space-y-2">
+                        {detailData.history.map(
+                          ({ action, reason, at }, index) => (
+                            <li key={`${at}:${index}`}>
+                              {reviewActions[action] ?? action} ·{" "}
+                              {formatTime(at)}
+                              {reason && <p>{reason}</p>}
+                            </li>
+                          ),
+                        )}
+                      </ul>
+                    ) : (
+                      <p>조회할 심사 이력이 없습니다.</p>
+                    ),
+                  },
+                ]}
+              />
+              {pendingReview && (
+                <p role="status">처리 결과 반영을 기다리는 중입니다.</p>
+              )}
+              <ReviewActions
+                key={detailData.reviewId}
+                id={detailData.reviewId}
+                available={available}
+              />
+            </>
+          )}
+        </section>
       </div>
-    </>
-  );
-});
-
-export function ReviewWorkspaceSkeleton() {
-  return (
-    <>
-      <div className="h-[100px] animate-pulse rounded-2xl bg-white/60" />
-      <div className="h-[56px] animate-pulse rounded-2xl bg-white/60" />
-      <div className="h-[76px] animate-pulse rounded-2xl border border-line bg-white shadow-card" />
-      <div className="h-[600px] animate-pulse rounded-2xl border border-line bg-white shadow-card" />
     </>
   );
 }

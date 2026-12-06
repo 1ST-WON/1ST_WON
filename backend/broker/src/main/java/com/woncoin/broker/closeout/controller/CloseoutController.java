@@ -28,13 +28,13 @@ public class CloseoutController {
   }
 
   @GetMapping("/closeouts/{id}")
-  public Status status(@PathVariable UUID id) {
-    return service.status(id);
+  public Status status(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+    return service.status(jwt.getSubject(), id);
   }
 
   @GetMapping("/closeouts/{id}/manifest")
-  public Manifest manifest(@PathVariable UUID id) {
-    return service.manifest(id);
+  public Manifest manifest(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+    return service.manifest(jwt.getSubject(), id);
   }
 
   @PostMapping("/closeouts/{id}/owner-approvals")

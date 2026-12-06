@@ -1,15 +1,6 @@
-import { Suspense } from "react";
-import { FilingView } from "@/features/offerings/components/FilingView";
-import { OfferingViewSkeleton } from "@/features/offerings/components/OfferingHeader";
+import { Navigate, useParams } from "react-router-dom";
 
-export default function FilingPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
-  return (
-    <Suspense fallback={<OfferingViewSkeleton />}>
-      <FilingView params={params} />
-    </Suspense>
-  );
+export default function FilingPage() {
+  const { id = "" } = useParams();
+  return <Navigate to={`/filings?id=${encodeURIComponent(id)}`} replace />;
 }

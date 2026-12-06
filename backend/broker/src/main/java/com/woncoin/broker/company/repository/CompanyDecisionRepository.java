@@ -1,8 +1,11 @@
 package com.woncoin.broker.company.repository;
 
+import com.woncoin.broker.company.dto.CompanyReviews.Decision;
 import com.woncoin.broker.company.dto.CompanyReviews.DecisionEvent;
+import com.woncoin.broker.company.dto.CompanyReviews.RegistrationDecision;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -13,6 +16,21 @@ import org.springframework.stereotype.Repository;
 @RequiredArgsConstructor
 public class CompanyDecisionRepository {
   private final JdbcClient jdbc;
+
+  public List<RegistrationDecision> history(UUID company) {
+    return jdbc.sql(
+            """
+            SELECT decision, reason, requested_at, decided_at
+            FROM broker.company_registration_decisions WHERE company_id=?
+            ORDER BY decided_at DESC, requested_at DESC
+            """)
+        .param(company)
+        .query((row, index) ->
+            new RegistrationDecision(
+                Decision.valueOf(row.getString(1)), row.getString(2),
+                row.getTimestamp(3).toInstant(), row.getTimestamp(4).toInstant()))
+        .list();
+  }
 
   public boolean recordRegistration(UUID company, Instant requestedAt) {
     return jdbc.sql(

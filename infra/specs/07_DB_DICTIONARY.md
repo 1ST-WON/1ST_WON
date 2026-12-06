@@ -446,7 +446,11 @@ Issuer 전달기(`issuer-outbox-relay`)를 서버 한 곳에서만 실행하는 
 
 ## `broker.investment_contracts`
 
-`terms`는 SEC-010으로 제시한 선택 계약 본문(TEXT)이며 `terms_ref`는 문서 참조를 저장한다. [변경 DDL](../flyway/sql/V20261205053800__add_broker_issuance_application_decisions.sql)
+`terms`는 SEC-010으로 제시한 선택 계약 본문(TEXT)이며 `terms_ref`는 기존 문서 참조를 저장한다. 새 제안은 같은 신청의 `investment_contract_documents.id`를 `contract_document_id`에 연결한다. 기존 버전은 이 연결이 NULL일 수 있다. [결정 이력 DDL](../flyway/sql/V20261205053800__add_broker_issuance_application_decisions.sql) · [계약 PDF DDL](../flyway/sql/V20261206145651__add_broker_investment_contract_documents.sql)
+
+### `broker.investment_contract_documents`
+
+계약 제안에 사용할 PDF의 참조다. `id`는 UUID PK이며 `application_id`는 발행 신청 FK다. `object_ref`는 Broker 객체 저장소의 고유 키다. 계약 버전이 같은 신청의 PDF만 가리키도록 `(application_id, id)`로 연결한다.
 
 [DDL](../flyway/sql/V20261201133245__create_broker_reviews_and_offerings.sql)
 
@@ -481,11 +485,17 @@ Issuer 전달기(`issuer-outbox-relay`)를 서버 한 곳에서만 실행하는 
 | `decided_at` | timestamptz | 예 | — | Broker 결정 시각 |
 | `decided_by` | bigint | 예 | — | FK |
 | `decision_reason` | text | 예 | — | 승인·반려 사유 |
+| `desired_opens_at` | timestamptz | 예 | — | 공모 희망 시작 시각 |
+| `desired_closes_at` | timestamptz | 예 | — | 공모 희망 종료 시각 |
+| `desired_min_success_rate_bps` | integer | 예 | — | 희망 최소 성립 비율, 1~10000 bps |
+| `application_reason` | text | 예 | — | 앞뒤 공백을 제거한 신청 사유 |
 | `created_at` | timestamp with time zone | 아니오 | `now()` |  |
 
 `created_at`은 신청 행을 만든 시각이다([DDL](../flyway/sql/V20261205075445__add_broker_issuance_application_created_at.sql)). 사업의 현재 계약을 고를 때 가장 최근 신청(created_at 내림차순, 같으면 id)을 쓴다. 마이그레이션 전 행은 마이그레이션 실행 시각으로 모두 같아 id 순이다.
 
 `status` CHECK는 SUBMITTED·UNDER_REVIEW·APPROVED·REJECTED·CANCELLED다. 계약 거절로 취소해도 기존 Broker 승인 이력은 보존한다. [변경 DDL](../flyway/sql/V20261205140322__add_broker_contract_outcomes.sql)
+
+희망 조건 네 컬럼은 이전 이벤트와의 호환을 위해 함께 채우거나 모두 NULL로 둔다. 실제 공모 조건은 공모 테이블에 별도로 저장한다. [희망 조건 DDL](../flyway/sql/V20261206122026__add_broker_issuance_application_preferences.sql)
 
 ## `broker.offering_filings`
 

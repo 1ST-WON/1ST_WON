@@ -1,11 +1,14 @@
 package com.woncoin.broker.issuerreport.controller;
 
+import com.woncoin.broker.issuanceapplication.controller.ContractDocumentController;
+import com.woncoin.broker.issuanceapplication.service.ContractDocumentService;
 import com.woncoin.broker.issuerreport.dto.IssuerReports.*;
 import com.woncoin.broker.issuerreport.dto.ReportPageCondition;
 import com.woncoin.broker.issuerreport.service.IssuerReportService;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.support.ExtendedServletRequestDataBinder;
@@ -15,6 +18,7 @@ import org.springframework.web.servlet.support.ExtendedServletRequestDataBinder;
 @RequiredArgsConstructor
 public class IssuerReportController {
   private final IssuerReportService reports;
+  private final ContractDocumentService contractDocuments;
 
   @InitBinder
   void canonicalUuidOnly(WebDataBinder binder) {
@@ -58,6 +62,16 @@ public class IssuerReportController {
   public Contract contract(
       @PathVariable UUID id, @RequestHeader("X-Issuer-Project-Id") UUID project) {
     return reports.contract(id, project);
+  }
+
+  @GetMapping("/projects/{projectId}/contracts/{contractId}/pdf")
+  public ResponseEntity<byte[]> contractPdf(
+      @PathVariable UUID projectId,
+      @PathVariable UUID contractId,
+      @RequestParam int version,
+      @RequestHeader("X-Issuer-Project-Id") UUID scopedProject) {
+    return ContractDocumentController.pdf(
+        contractDocuments.forIssuer(projectId, scopedProject, contractId, version));
   }
 
   @GetMapping("/offerings/{id}/subscription-trends")

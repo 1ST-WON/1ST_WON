@@ -3,6 +3,7 @@ package com.woncoin.broker.projectreview.repository;
 import com.woncoin.broker.projectreview.dto.ProjectReviews.Document;
 import com.woncoin.broker.projectreview.dto.ProjectReviews.DocumentType;
 import com.woncoin.broker.projectreview.dto.ProjectReviews.Review;
+import com.woncoin.broker.projectreview.dto.ProjectReviews.ReviewAction;
 import com.woncoin.broker.projectreview.dto.ProjectReviews.Status;
 import com.woncoin.broker.projectreview.dto.ProjectReviews.Submitted;
 import java.sql.ResultSet;
@@ -146,7 +147,7 @@ public class ProjectReviewRepository {
   public List<Review> list(Status status, int page, int size) {
     var rows =
         jdbc.sql(
-                "SELECT id, external_project_id, status FROM broker.project_reviews"
+                "SELECT id, external_project_id, status, received_at FROM broker.project_reviews"
                     + FILTER
                     + " ORDER BY received_at DESC NULLS LAST, id LIMIT :size OFFSET :offset")
             .param("status", status == null ? null : status.name())
@@ -168,19 +169,44 @@ public class ProjectReviewRepository {
         .single();
   }
 
-  public Optional<Review> find(UUID id) {
-    return jdbc.sql("SELECT id, external_project_id, status FROM broker.project_reviews WHERE id=?")
+  public List<ReviewAction> history(UUID id) {
+    return jdbc.sql(
+            """
+            SELECT action_type, reason, occurred_at FROM broker.review_actions
+            WHERE review_id=? ORDER BY occurred_at DESC, id
+            """)
         .param(id)
-        .query(this::header)
-        .optional()
-        .map(row -> row.review(documents(List.of(id)).getOrDefault(id, List.of())));
+        .query((row, index) ->
+            new ReviewAction(row.getString(1), row.getString(2), row.getTimestamp(3).toInstant()))
+        .list();
   }
 
+  public Optional<ReviewState> find(UUID id) {
+    return jdbc.sql(
+            """
+            SELECT id, external_project_id, status, received_at, pending_status IS NOT NULL
+            FROM broker.project_reviews WHERE id=?
+            """)
+        .param(id)
+        .query((row, index) -> new DetailHeader(header(row, index), row.getBoolean(5)))
+        .optional()
+        .map(row ->
+            new ReviewState(
+                row.header().review(documents(List.of(id)).getOrDefault(id, List.of())),
+                row.decisionPending()));
+  }
+
+  public record ReviewState(Review review, boolean decisionPending) {}
+
+  private record DetailHeader(Header header, boolean decisionPending) {}
+
   private Header header(ResultSet row, int index) throws SQLException {
+    Timestamp receivedAt = row.getTimestamp(4);
     return new Header(
         row.getObject(1, UUID.class),
         row.getObject(2, UUID.class),
-        Status.valueOf(row.getString(3)));
+        Status.valueOf(row.getString(3)),
+        receivedAt == null ? null : receivedAt.toInstant());
   }
 
   private Map<UUID, List<Document>> documents(List<UUID> ids) {
@@ -210,9 +236,9 @@ public class ProjectReviewRepository {
     return documents;
   }
 
-  private record Header(UUID id, UUID projectId, Status status) {
+  private record Header(UUID id, UUID projectId, Status status, Instant receivedAt) {
     Review review(List<Document> docs) {
-      return new Review(id, projectId, docs, status);
+      return new Review(id, projectId, docs, status, receivedAt);
     }
   }
 }

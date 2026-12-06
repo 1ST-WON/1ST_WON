@@ -9,6 +9,7 @@ import com.woncoin.broker.closeout.dto.CloseoutDtos.*;
 import com.woncoin.broker.closeout.repository.CloseoutRepository;
 import com.woncoin.broker.closeout.repository.CloseoutRepository.*;
 import com.woncoin.broker.global.idempotency.BrokerIdempotencyService;
+import com.woncoin.broker.global.web.BrokerStaffAccess;
 import com.woncoin.broker.issuance.repository.IssuanceRepository;
 import com.woncoin.common.exception.BusinessException;
 import com.woncoin.common.exception.ErrorCode;
@@ -29,11 +30,13 @@ public class CloseoutService {
   private final IssuanceRepository contracts;
   private final BlockchainDispatchService dispatch;
   private final BrokerIdempotencyService idempotency;
+  private final BrokerStaffAccess staff;
   private final IssuanceChain chain;
   private final Environment environment;
 
   @Transactional
   public Status start(String actor, String key, UUID security, Start request) {
+    staff.lockActiveStaff(actor);
     return idempotency.execute(
         actor,
         "/securities/" + security + "/closeouts",
@@ -58,7 +61,13 @@ public class CloseoutService {
   }
 
   @Transactional(readOnly = true)
-  public Status status(UUID id) {
+  public Status status(String actor, UUID id) {
+    staff.requireActiveStaff(actor);
+    return status(id);
+  }
+
+  @Transactional(readOnly = true)
+  Status status(UUID id) {
     var item = find(id);
     List<String> blockers = new ArrayList<>();
     if (!List.of("COMPLETED", "FAILED").contains(item.status()))
@@ -70,7 +79,13 @@ public class CloseoutService {
   }
 
   @Transactional(readOnly = true)
-  public Manifest manifest(UUID id) {
+  public Manifest manifest(String actor, UUID id) {
+    staff.requireActiveStaff(actor);
+    return manifest(id);
+  }
+
+  @Transactional(readOnly = true)
+  Manifest manifest(UUID id) {
     var item = find(id);
     if (item.hash() == null) throw new BusinessException(Failure.MANIFEST);
     String token = contract(item.security(), "Token");
@@ -101,6 +116,7 @@ public class CloseoutService {
 
   @Transactional
   public Approval approve(String actor, String key, UUID id, Approve request) {
+    staff.lockActiveStaff(actor);
     return idempotency.execute(
         actor,
         "/closeouts/" + id + "/owner-approvals",

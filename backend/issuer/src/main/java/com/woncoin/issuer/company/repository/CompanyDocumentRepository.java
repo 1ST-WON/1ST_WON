@@ -1,6 +1,7 @@
 package com.woncoin.issuer.company.repository;
 
 import com.woncoin.issuer.company.entity.CompanyDocument;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -17,4 +18,6 @@ public interface CompanyDocumentRepository extends JpaRepository<CompanyDocument
   int nextVersion(@Param("companyId") UUID companyId, @Param("documentType") String documentType);
 
   boolean existsByObjectRef(String objectRef);
+
+  List<CompanyDocument> findByCompanyIdOrderByUploadedAtDescIdAsc(UUID companyId);
 }

@@ -18,7 +18,7 @@ Owner 1명당 Operator 1명이며 Broker 업무 서명에는 단일 Operator 계
 
 - 모든 경로는 /api/v1 포함, 서비스별 호스트 구분. Blockchain은 broker 내부 Java 인터페이스이며 분리 배포 시에만 내부 HTTP로 노출. JSON camelCase, UUID/ID·좌수·원 화·주소·해시는 문자열(세 서비스의 사용자 ID는 bigint의 문자열 표현), 시각 ISO 8601 UTC, boolean/페이지 정수는 JSON 원시 타입. ?는 선택/미산출 nullable, []는 배열. 목록 GET은 page(0 이상), size(1~100)와 items,page,size,totalCount. 단건 GET은 path ID만 사용하며 원본의 status? 등은 목록 필터로 제한.
 - Broker 직원 인증은 [현재 인증 계약과 #174 전환 설계](02_API_SPEC.md#broker-토큰-갱신-전환-174)를 따른다. 보호 API는 Bearer Access Token을 사용한다. 서버 간 내부 호출은 서비스 인증과 호출자 권한을 사용한다.
-- 업무 상태 변경 POST는 Idempotency-Key 필요. 동일 주체·route·key·본문은 기존 결과 반환; 변경 본문 409. 업무 고유 제약 별도. 202는 작업 영속화 완료, Location으로 조회. 신규 리소스 201, GET/동기 명령 200, logout 204. 공통 실패 400/401/403/404/409/422/429/500/503(상세는 [오류 코드](04_ERROR_CODE.md)). 비동기 실패는 failureCode. 업무 상태는 03_STATUS_CODE.md.
+- 업무 상태 변경 POST는 Idempotency-Key 필요. 동일 주체·route·key·본문은 기존 결과 반환; 변경 본문 409. 업무 고유 제약 별도. 202는 요청이 접수되어 저장됐음을 나타낸다. 업무 완료 여부는 응답의 업무 상태로 확인한다. 개별 응답의 후속 조회와 헤더 예외는 [정식 API 명세](02_API_SPEC.md#broker-60개)를 따른다. 신규 리소스 201, GET/동기 명령 200, logout 204. 공통 실패 400/401/403/404/409/422/429/500/503(상세는 [오류 코드](04_ERROR_CODE.md)). 비동기 실패는 failureCode. 업무 상태는 03_STATUS_CODE.md.
 - 서버는 수량·가격·상태·계좌 소유권을 재검증; 본문에서 임의 주소/키/역할을 받지 않는다. 원화는 PostgreSQL, 좌수 권리는 Sepolia(11155111), Owner 수동 배포·승인, Operator 업무 실행. Owner 개인키 서버 전달 금지. 투자자 데모 키는 서버 보안 설정으로 제한하고 고객 지갑 UI 없음. OCR/실제 거래소 매칭 엔진 제외.
 - 개별 API 성공 코드는 제안이며 비동기 처리 여부가 실제 구현과 다르면 문서와 함께 변경. 공통 오류 외 업무 오류는 도메인 코드 적용. 목록 필드는 items 요소 기준. 배열 객체 세부 DTO 및 실제 ABI 검증은 착수 전 확인.
 
@@ -179,7 +179,7 @@ Owner 1명당 Operator 1명이며 Broker 업무 서명에는 단일 Operator 계
 | SEC-004 | GET | /api/v1/project-reviews/{id} | 개별 심사의 증빙과 처리 상태를 상세 조회합니다. | Broker | P2 |
 | SEC-005 | POST | /api/v1/project-reviews/{id}/decisions | 사업 심사 결과를 확정하고 사유를 남깁니다. | Broker | P2 |
 | SEC-006 | POST | /api/v1/project-reviews/{id}/supplement-requests | 누락된 증빙이나 정정할 항목을 발행인에게 | Broker | P2 |
-| SEC-007 | POST | /api/v1/project-reviews/{id}/valuations | 모의 외부 심사와 가치평가 결과를 기록합니다. | Broker | P2 |
+| SEC-007 | POST | /api/v1/project-reviews/{id}/valuations | 모의 외부 심사·가치평가 결과 기록 (이번 시연·개발 범위 제외) | Broker | P2 |
 
 | ID | Method | 경로 | 기능 | 개발 담당 | 우선순위 |
 |---|---|---|---|---|---|

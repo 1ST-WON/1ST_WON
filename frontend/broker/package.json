@@ -9,7 +9,10 @@
     "typecheck": "pnpm api && tsc --noEmit",
     "api": "openapi-typescript ../../backend/broker/openapi.json -o src/shared/api/schema.d.ts",
     "preview": "vite preview",
-    "test": "node --import tsx --test src/shared/api/browser-auth.test.ts src/features/distribution/distribution.test.ts src/features/distribution/distribution-payout.test.ts src/features/distribution/distribution-settlement.test.ts"
+    "test": "node --import tsx --test src/shared/api/browser-auth.test.ts src/features/applications/api.test.ts src/features/offering-documents/api.test.ts src/features/contract-workflow/api.test.ts src/features/issuance-requests/api.test.ts src/features/distribution/distribution.test.ts src/features/distribution/distribution-payout.test.ts src/features/distribution/distribution-settlement.test.ts",
+    "test:issuer-workflow": "node --import tsx --test src/features/applications/api.test.ts src/features/offering-documents/api.test.ts src/features/contract-workflow/api.test.ts src/features/issuance-requests/api.test.ts",
+    "test:contract-workflow": "node --import tsx --test src/features/contract-workflow/api.test.ts",
+    "test:offering-documents": "node --import tsx --test src/features/offering-documents/api.test.ts"
   },
   "dependencies": {
     "@fontsource-variable/noto-sans-kr": "5.3.1",

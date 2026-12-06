@@ -56,7 +56,7 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 
 - 모든 경로는 /api/v1 포함, 서비스별 호스트 구분. Blockchain은 broker 내부 Java 인터페이스이며 분리 배포 시에만 내부 HTTP로 노출. JSON camelCase, UUID/ID·좌수·원 화·주소·해시는 문자열(세 서비스의 사용자 ID는 bigint의 문자열 표현), 시각 ISO 8601 UTC, boolean/페이지 정수는 JSON 원시 타입. ?는 선택/미산출 nullable, []는 배열. 목록 GET은 page(0 이상), size(1~100)와 items,page,size,totalCount. 단건 GET은 path ID만 사용하며 원본의 status? 등은 목록 필터로 제한.
 - Broker 인증 전환은 [#174 설계](#broker-토큰-갱신-전환-174)를 따른다. Issuer·MTS의 별도 v2 세션 설계안에는 쿠키, 유휴 만료, CSRF 검증, 로그인 시 세션 회전이 포함된다. 로그인·가입·로그아웃과 Broker 토큰 갱신에는 업무 멱등 키를 적용하지 않는다. Broker 직원은 사전 등록하며 공개 가입은 없다. 내부 호출은 서비스 인증과 호출자 권한을 사용한다.
-- 업무 상태 변경 POST는 Idempotency-Key 필요. 동일 주체·route·key·본문은 기존 결과 반환; 변경 본문 409. 업무 고유 제약 별도. 202는 작업 영속화 완료, Location으로 조회. 신규 리소스 201, GET/동기 명령 200, logout 204. 공통 실패 400/401/403/404/409/422/429/500/503(상세는 [오류 코드](04_ERROR_CODE.md)). 비동기 실패는 failureCode. 업무 상태는 03_STATUS_CODE.md.
+- 업무 상태 변경 POST는 Idempotency-Key 필요. 동일 주체·route·key·본문은 기존 결과 반환; 변경 본문 409. 업무 고유 제약 별도. 202는 요청이 접수되어 저장됐음을 나타낸다. 업무 완료 여부는 응답의 업무 상태로 확인한다. 후속 조회 경로는 Location 헤더로 제공하는 것을 기본으로 한다. 헤더를 반환하지 않는 API는 개별 명세에서 재조회 방법 또는 응답 본문으로 확인할 결과를 명시한다. 신규 리소스 201, GET/동기 명령 200, logout 204. 공통 실패 400/401/403/404/409/422/429/500/503(상세는 [오류 코드](04_ERROR_CODE.md)). 비동기 실패는 failureCode. 업무 상태는 03_STATUS_CODE.md.
 - 서버는 수량·가격·상태·계좌 소유권을 재검증; 본문에서 임의 주소/키/역할을 받지 않는다. 원화는 PostgreSQL, 좌수 권리는 Sepolia(11155111), Owner 수동 배포·승인, Operator 업무 실행. Owner 개인키 서버 전달 금지. 투자자 데모 키는 서버 보안 설정으로 제한하고 고객 지갑 UI 없음. OCR/실제 거래소 매칭 엔진 제외.
 - 개별 API 성공 코드는 제안이며 비동기 처리 여부가 실제 구현과 다르면 문서와 함께 변경. 공통 오류 외 업무 오류는 도메인 코드 적용. 목록 필드는 items 요소 기준. 배열 객체 세부 DTO 및 실제 ABI 검증은 착수 전 확인.
 
@@ -217,6 +217,7 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 서비스/담당: Issuer / Issuer · P2 · v1
 - 목적: 심사를 통과한 사업의 증권 발행을 신청합니다.
 - 요청: 경로 id(UUID), reviewId(UUID), desiredQuantity(좌, 1 이상 2^256-1 이하 정수 문자열, 선행 0 불가), desiredUnitPrice(원, 1 이상 19자리 이하 정수 문자열, 선행 0 불가). 금액·수량은 JSON 문자열만 받는다(숫자면 400). Idempotency-Key 헤더 필수(1~255자).
+- Issuer 연동 변경 계약: Issuer의 새 신청 폼·API는 `desiredOpensAt`·`desiredClosesAt`(ISO 8601 UTC 문자열, 시작 < 종료), `desiredMinSuccessRateBps`(JSON 정수 1~10000), `applicationReason`(앞뒤 공백 제거 후 1~2000자, NUL 불가)을 필수로 받는다. 네 필드를 기존 발행 신청 이벤트에 함께 전달한다. 이 요청 확장은 Issuer 담당자의 적용 범위다.
 - 응답: applicationId(UUID 문자열, Issuer가 만든 신청 ID), status(SUBMITTED)
 - 성공 HTTP: 201
 - 처리/요구사항 근거: 승인 사업만 발행 신청 · CEO-015. 처리 순서: 사용자 행 잠금·상태 → 사업 있음·멤버 → 멱등 처리 → (새 요청만) 사업 행 잠금 → 사업이 APPROVED이고 reviewId가 current_review_id이며 issuance_application_id가 비어 있는지 확인 → projects.issuance_application_id=새 applicationId → `ISSUANCE_APPLICATION_SUBMITTED` 편지 저장(한 트랜잭션, ADR-93). 사업마다 현재 신청을 하나만 유지한다. 반려·취소가 반영되면 새 ID로 재신청할 수 있다. Broker는 applicationId를 같은 ID로 저장한다(아래 "Broker 담당자용 계약"). Broker 심사 결과는 `ISSUANCE_APPLICATION_DECIDED` 편지로 받는다(아래 우편함 반영 규칙).
@@ -510,6 +511,9 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 
 ## Broker (60개)
 
+활성 Broker 직원(STAFF)은 전체 종목을 관리한다. 종목 관리 범위에 기업·기관별 제한을 두지 않는다. 지갑 매핑(SEC-049)처럼 개별 API에 추가 권한 조건이 있으면 해당 조건을 적용한다.
+발행(SEC-019~021·054)과 종료(SEC-034~036·055) API는 요청 시점의 직원 활성 상태를 확인한다. 변경 요청은 직원 행 잠금과 활성 상태 확인을 멱등 처리보다 먼저 수행하므로, 이미 접수된 요청을 같은 키로 재시도해도 비활성 직원은 403 COMMON-003으로 거절한다.
+
 | ID | Method | 경로 | 기능 | 개발 담당 | 우선순위 |
 |---|---|---|---|---|---|
 | SEC-001 | GET | /api/v1/companies | 관리 범위 내 기업과 등록 승인 상태를 조회합니다. | Broker | P2 |
@@ -518,7 +522,7 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 | SEC-004 | GET | /api/v1/project-reviews/{id} | 개별 심사의 증빙과 처리 상태를 상세 조회합니다. | Broker | P2 |
 | SEC-005 | POST | /api/v1/project-reviews/{id}/decisions | 사업 심사 결과를 확정하고 사유를 남깁니다. | Broker | P2 |
 | SEC-006 | POST | /api/v1/project-reviews/{id}/supplement-requests | 누락된 증빙이나 정정할 항목을 발행인에게 | Broker | P2 |
-| SEC-007 | POST | /api/v1/project-reviews/{id}/valuations | 모의 외부 심사와 가치평가 결과를 기록합니다. | Broker | P2 |
+| SEC-007 | POST | /api/v1/project-reviews/{id}/valuations | 모의 외부 심사·가치평가 결과 기록 (이번 시연·개발 범위 제외) | Broker | P2 |
 | SEC-008 | GET | /api/v1/issuance-applications | 승인된 사업이 제출한 발행 신청을 확인합니다. | Broker | P2 |
 | SEC-009 | POST | /api/v1/issuance-applications/{id}/decisions | 증권 발행 신청의 승인·반려 여부를 확정합니다. | Broker | P2 |
 | SEC-010 | POST | /api/v1/issuance-applications/{id}/contracts | 발행인에게 제시할 투자계약의 조건과 버전을 등록합니다. | Broker | P2 |
@@ -585,10 +589,16 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 
 - 목적: 관리 범위 내 기업과 등록 승인 상태를 조회합니다.
 - 요청: status?(PENDING·APPROVED·REJECTED), page?(기본 0), size?(기본 20, 최대 100)
-- 응답: items[{companyId, status, requestedAt?, decidedAt?}], page, size, totalCount
+- 응답: items[{companyId, name, status, requestedAt?, decidedAt?}], page, size, totalCount. `name`은 Issuer 기업명이며 등록된 이름을 받을 수 없으면 null이다.
 - 성공 HTTP: 200
 - 처리: 활성 Broker STAFF가 Issuer의 등록 상태를 내부 HTTP로 조회한다. PENDING 기업은 `requestedAt`을, 결정이 반영된 기업은 `decidedAt`을 반환한다.
 - 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### SEC-001 보조 조회 · GET /api/v1/companies/{id}
+
+- 활성 Broker 직원이 기업 ID로 Issuer의 기업명·사업자등록번호·등록 상태·최근 반영 시각·제출 서류 정보와 Broker에 저장된 결정 이력을 조회한다.
+- HTTP 200: `companyId`, `name`, `status`, `updatedAt`, `businessNumber`, `documents[{documentId, documentType, version, uploadedAt}]`, `history[{decision, reason, requestedAt, decidedAt}]`. 서류는 제출 시각 내림차순이며 없으면 빈 배열이다. 이력은 결정 시각 내림차순이며 `reason`·`name`은 없으면 null이다. 이력에는 접수된 결정이 포함되고, 현재 등록 상태는 Issuer 반영 결과로 표시한다.
+- 오류는 공통 인증·조회 계약을 따른다. 기업 증빙 원본과 담당자 연락처는 이 조회의 응답에 포함하지 않는다.
 
 ### SEC-002 · POST /api/v1/companies/{id}/registration-decisions
 
@@ -596,7 +606,8 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 목적: 기업 등록을 승인하거나 반려하고 판단 사유를 기록합니다.
 - 요청: decision(APPROVED·REJECTED), requestedAt(SEC-001의 등록 요청 시각), reason?(반려 시 필수, 최대 2000자), Idempotency-Key(필수)
 - 응답: companyId, decision, decidedAt
-- 성공 HTTP: 202(결정 접수)
+- 성공 HTTP: 202(결정 접수). `Location` 헤더는 반환하지 않는다.
+- 후속 조회: SEC-001 목록에서 응답의 `companyId`와 일치하는 기업의 등록 상태를 확인한다. Issuer가 결정을 반영하기 전에는 `PENDING`이 유지된다.
 - 처리: Issuer에서 현재 PENDING 상태를 확인하고, 입력과 Issuer의 요청 시각이 모두 Broker Inbox로 받은 최신 등록 요청과 같은지 확인한다. Broker가 받은 `requestedAt`을 그대로 `COMPANY_REGISTRATION_DECIDED`에 담고 결정·멱등 기록·Outbox를 한 트랜잭션으로 저장한다. 한 등록 요청에 결정은 한 건이다. Issuer가 반영할 때까지 SEC-001과 CEO-001에는 기존 상태가 표시된다.
 - 오류 상세: 없는 기업은 404, 아직 편지를 받지 않았거나 이미 결정했거나 요청 시각이 현재 요청과 다르면 422다. 내부 조회의 일시 장애는 503, 인증 설정·응답 계약 오류는 500이다.
 - 오류: 공통 + COMMON 해당 코드 (04 참조)
@@ -605,8 +616,9 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 
 - 서비스/담당: Broker / Broker · P2 · v1
 - 목적: 증권사에 접수된 사업 심사 작업을 목록으로 확인합니다.
-- 요청: status?, page?(기본 0), size?(기본 20, 최대 100)
-- 응답: items[{reviewId, projectId, documentRefs[], status}], page, size, totalCount
+- 요청: status?, page?(기본 0), size?(기본 20, 최대 100), includeProject?(기본 false)
+- 응답: items[{reviewId, projectId, documentRefs[], status, receivedAt}], page, size, totalCount. 미기록 접수 시각은 null이다.
+- `includeProject=true`일 때 목록의 사업별 이름 정보 `projectNames`를 추가한다. 키는 사업 ID이고 값은 `{projectId, projectName, companyName}`이다.
 - 성공 HTTP: 200
 - 처리: 활성 Broker 직원이 접수된 심사를 조회한다. 접수 시각 내림차순, 같은 시각은 reviewId 오름차순이다. 조회는 심사 상태를 변경하지 않는다.
 - 오류: 공통 + COMMON 해당 코드 (04 참조)
@@ -615,9 +627,11 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 
 - 서비스/담당: Broker / Broker · P2 · v1
 - 목적: 개별 심사의 증빙과 처리 상태를 상세 조회합니다.
-- 요청: —
+- 요청: `includeProject?` (기본값 false). true이면 연결된 Issuer 사업의 정보를 함께 조회한다.
 
-- 응답: reviewId, projectId, documentRefs[], status
+- 응답: reviewId, projectId, documentRefs[], status, receivedAt, history[{action, reason, at}], _links(조건부). history는 저장된 심사 처리 이력을 최신순으로 반환하며 reason과 receivedAt은 미기록이면 null이다. 결정 접수가 이력에 있어도 status는 Issuer 반영 전까지 기존 상태를 유지한다.
+- 사업 정보 요청 시 `project{name, summary, fundingPurpose, businessCost}`를 포함한다. `businessCost`는 원 단위 문자열이다.
+- 승인·반려 링크: 심사 상태가 RECEIVED이고 반영 대기 결정이나 보완 요청이 없을 때만 _links.decide에 method="POST"와 href="/api/v1/project-reviews/{reviewId}/decisions"를 반환한다. href의 reviewId는 조회한 심사 ID다. 승인·반려·보완 요청이 이미 접수됐거나 상태가 RECEIVED가 아니면 _links 필드를 생략한다. 실제 요청은 SEC-005에서 직원 권한과 심사 상태를 다시 확인한다.
 - 성공 HTTP: 200
 - 처리: 활성 Broker 직원이 심사 상세를 조회한다. 증빙 참조는 documentId, documentType(기존 기록에 없으면 null), version, objectRef, checksum을 반환한다. 조회는 심사 상태를 변경하지 않는다. 심사가 없으면 404다.
 - 오류: 공통 + COMMON 해당 코드 (04 참조)
@@ -628,7 +642,8 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 목적: 사업 심사 결과를 확정하고 사유를 남깁니다.
 - 요청: decision(APPROVED·REJECTED), reason?(반려 시 필수, 최대 2000자), Idempotency-Key(필수)
 - 응답: reviewId, status(현재 심사 상태, 반영 전에는 RECEIVED), decidedAt
-- 성공 HTTP: 202(결정 접수)
+- 성공 HTTP: 202(결정 접수). `Location` 헤더는 반환하지 않는다.
+- 후속 조회: 응답의 `reviewId`로 SEC-004 심사 상세를 조회한다. Issuer가 처리 결과를 반영하기 전에는 `RECEIVED`가 유지된다.
 - 처리: 활성 Broker 직원이 `RECEIVED` 심사를 승인 또는 반려로 접수한다. 승인에 가치평가 기록이 필요하지 않다. 처리 이력·반영 대기 결정(`pending_status`)·심사별 순번·`PROJECT_REVIEW_STATUS_CHANGED` Outbox를 한 트랜잭션에 저장하고, 심사 상태는 바꾸지 않는다. Issuer가 편지를 받은 뒤에야 Broker 심사 상태가 APPROVED·REJECTED로 바뀐다(반영 전에는 SEC-003·004 조회도 RECEIVED). 반영 대기 결정이 있는 심사에 새 결정을 낼 수 없다(422). 같은 멱등 키·같은 본문은 기존 결과를 반환한다. 새 요청으로 이미 확정된 심사를 다시 처리할 수 없다. Issuer에서 사업 상태를 갱신하고, 심사 의견은 `CEO-007`에서 조회한다.
 - 오류: 공통 + COMMON 해당 코드 (04 참조)
 
@@ -638,13 +653,14 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 목적: 누락되거나 정정이 필요한 증빙을 발행인에게 요청합니다.
 - 요청: missingDocumentTypes[](한 개 이상, 중복 불가), reason(공백 불가, 최대 2000자), Idempotency-Key(필수)
 - 응답: reviewId, status(현재 심사 상태, 반영 전에는 RECEIVED), decidedAt
-- 성공 HTTP: 202(결정 접수)
+- 성공 HTTP: 202(보완 요청 접수). `Location` 헤더는 반환하지 않는다.
+- 후속 조회: 응답의 `reviewId`로 SEC-004 심사 상세를 조회한다. Issuer가 처리 결과를 반영하기 전에는 `RECEIVED`가 유지된다.
 - 처리: 활성 Broker 직원이 `RECEIVED` 심사의 보완 요청을 접수한다. 보완 사유와 증빙 종류, 반영 대기 결정, 심사별 순번, `PROJECT_REVIEW_STATUS_CHANGED` 편지를 한 트랜잭션으로 저장하고 심사 상태는 바꾸지 않는다. Issuer가 편지를 받은 뒤에야 Broker 심사 상태가 `SUPPLEMENT_REQUIRED`로 바뀐다. 그 틈에 사장님이 보완을 내도 같은 심사로 다시 접수한다(반영 대기 보완 요청을 해제). 같은 멱등 키·본문은 기존 응답을 반환한다. 결과가 Issuer에 반영되면 사장님이 `CEO-032`로 보완 자료를 제출할 수 있다.
 - 오류: 공통 + COMMON 해당 코드 (04 참조)
 
 ### SEC-007 · POST /api/v1/project-reviews/{id}/valuations
 
-`#158` 개발 범위에서 가치평가를 제외한다.
+`#158`에 따라 가치평가는 이번 개발·시연 범위에서 제외한다. 사업 심사(SEC-005)에서 승인 조달금액을 별도 기록하는 기능도 이번 범위에서 제외한다. 목표 모집금액은 공모 조건 확정(SEC-011) 시 목표 좌수와 단가로 정한다. 아래 요청·응답은 후속 개발을 위한 설계안이다.
 
 - 서비스/담당: Broker / Broker · P2 · v1
 - 목적: 모의 외부 심사와 가치평가 결과를 기록합니다.
@@ -657,6 +673,8 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 
 ### SEC-008 · GET /api/v1/issuance-applications
 
+- 목록 표시용 `requestedAt`, `offeringTitle`, `currentContract{contractId, status, acceptedAt}`를 각 항목에 포함한다. 연결된 공모나 계약이 없으면 해당 정보는 null이다. `includeProject=true` 요청은 SEC-003과 동일한 `projectNames`를 추가한다.
+
 - 서비스/담당: Broker / Broker · P2 · v1
 - 목적: 승인된 사업이 제출한 발행 신청을 확인합니다.
 - 요청: status?, page?(기본 0), size?(기본 20, 최대 100)
@@ -664,6 +682,16 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 성공 HTTP: 200
 - 처리: 활성 Broker 직원이 Issuer 편지로 접수한 발행 신청을 조회한다.
 - 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### SEC-008 보조 조회 · GET /api/v1/issuance-applications/{id}
+
+- 요청: 신청 UUID. 활성 Broker 직원만 조회할 수 있다.
+- 선택 쿼리 `includeProject`(기본 false)를 true로 보내면 Broker가 신청의 `projectId`로 Issuer 내부 사업 조회를 호출한다. 응답에 `project{companyId, companyName, name, summary, fundingPurpose, businessCost}`를 추가한다. 기업명은 기존 Issuer 내부 기업 조회를 사용하며 등록 이름이 없으면 null이다. 총사업비는 원 단위 JSON 정수 문자열이다. 기본 조회는 Issuer를 호출하지 않는다.
+- HTTP 200: `applicationId`, `projectId`, `reviewId`, `status`, `offeringId`, `desiredQuantity`, `desiredUnitPrice`, `requestedAt`, `decidedAt`, `decisionReason`, `desiredOpensAt`, `desiredClosesAt`, `desiredMinSuccessRateBps`, `applicationReason`.
+- 좌수와 단가는 JSON 정수 문자열이다. 시각은 ISO 8601 UTC 문자열이다. 공모 연결·접수 시각·결정 정보가 기록되지 않았거나 기존 이벤트에 희망 조건이 없으면 해당 응답 필드는 `null`이다.
+- 사업 심사 제출 서류는 `reviewId`로 SEC-004의 `documentRefs`를 조회한다. 희망 조건은 신청 내용으로 표시하고 실제 공모 조건은 SEC-011에서 확정한다.
+- 오류: 경로 ID 형식 오류는 400, 인증 오류는 401, 비활성 직원은 403 COMMON-003, 없는 신청은 404 COMMON-004다.
+- Issuer 내부 조회: `GET /api/v1/internal/broker/projects/{projectId}`에 Broker → Issuer 서비스 토큰을 보낸다. 응답은 `projectId, companyId, name, summary, fundingPurpose, businessCost`다. 잘못된 내부 응답이나 서비스 설정 오류는 500 COMMON-999, 접속·시간 초과 등 일시 장애는 503 COMMON-009다.
 
 ### SEC-009 · POST /api/v1/issuance-applications/{id}/decisions
 
@@ -682,8 +710,19 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 요청: termsVersion(0 이상 정수), contractDocumentId(UUID), terms?(본문 문자열, 최대 20000자), Idempotency-Key(필수)
 - 응답: contractId, status, version
 - 성공 HTTP: 201
-- 처리: 활성 Broker 직원은 승인된 신청에 계약을 제시한다. 새 버전은 현재 버전보다 커야 하고 직전 미동의 제안은 SUPERSEDED로 전환한다. 동의가 완료된 계약의 새 제안은 차단한다.
+- 처리: 활성 Broker 직원은 승인된 신청에 계약을 제시한다. `contractDocumentId`는 같은 신청에 등록한 PDF ID여야 하며, 일치하는 문서가 없으면 404 COMMON-004다. 새 버전은 현재 버전보다 커야 하고 직전 미동의 제안은 SUPERSEDED로 전환한다. 동의가 완료된 계약의 새 제안은 차단한다.
 - 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### SEC-010 보조 API · 계약 PDF 등록·버전 조회
+
+| 경로 | 계약 |
+| --- | --- |
+| POST /api/v1/issuance-applications/{id}/contract-documents | 활성 직원 전용. multipart PDF `file` 1개, 최대 10 MiB, Idempotency-Key 필수. 201 `{contractDocumentId}`. 승인된 신청의 PDF를 보관하고 다른 신청의 제안에는 사용할 수 없다. 같은 요청을 재전송하면 원래 ID를 반환한다. PDF 등록만으로 기업에 제안되지는 않는다. |
+| GET /api/v1/issuance-applications/{id}/contracts | 활성 직원 전용. `{items, _links}`. 버전 내림차순. 항목은 `{contractId,status,version,acceptedAt,pdfAvailable,terms}`. 선택 계약 본문 `terms`는 미기록이면 null이다. 발행 신청과 계약 상태에 따라 `_links.upload`, `_links.propose`, `_links.createOffering`을 제공한다. |
+| GET /api/v1/issuance-applications/{id}/contracts/{contractId}/pdf | 활성 직원 전용. 해당 신청에 속한 계약 버전의 PDF를 제공한다. PDF가 연결된 과거 버전도 열람할 수 있다. |
+| GET /api/v1/internal/issuer/projects/{projectId}/contracts/{contractId}/pdf | Issuer → Broker 서비스 인증 및 `X-Issuer-Project-Id` 필수. 정수 쿼리 `version` 필수. 사업 기준 현재 계약의 ID·버전이 일치하고 `PROPOSED` 또는 `ACCEPTED`일 때만 PDF를 제공한다. 불일치·이전 버전·파일 미연결은 404 COMMON-004다. |
+
+파일 다운로드는 `application/pdf`와 `Cache-Control: no-store`를 사용한다. 기존에 저장된 계약 버전 중 PDF가 연결되지 않은 경우 직원 조회의 `pdfAvailable`은 false다.
 
 ### SEC-011 · POST /api/v1/offerings
 
@@ -693,6 +732,8 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 응답: offeringId, status, version
 - 성공 HTTP: 201
 - 처리/요구사항 근거: 공모 조건 확정, 시연 100% 증거금 · SEC-011
+- 시연 공모는 `targetQuantity="10000"`, `unitPrice="10000"`, `subscriptionLimit="3000"`으로 설정한다. 목표 모집금액은 목표 좌수 × 단가인 1억 원이다. 개인 청약한도 30%는 이 공모의 설정값이다. 청약 접수 시 저장된 한도를 기준으로 투자자별 유효 청약의 누적 합계를 검증한다.
+- 승인된 신청에서 최신 투자계약이 ACCEPTED일 때만 공모를 생성한다. 확정 화면은 SEC-010 보조 조회의 `_links.createOffering`에 따라 버튼을 표시한다.
 - 공모 생성과 `PROJECT_OFFERING_LINKED` Outbox 저장을 같은 트랜잭션에서 처리한다. 같은 멱등 요청은 처음 응답을 반환하며 통보를 추가하지 않는다.
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
 
@@ -701,7 +742,7 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 서비스/담당: Broker / Broker · P2 · v1
 - 목적: 모의 증권 신고 결과와 효력 발생 시각을 기록합니다.
 - 요청: multipart/form-data. 필수 `filing`(증권신고서), 필수 `disclosure`(투자설명서), 선택 `ipValuation`(IP 가치평가서)의 PDF 각 1개, 합계 최대 10 MiB. Idempotency-Key 필수.
-- 응답: offeringId, status, version, submittedAt, effectiveAt, registeredAt, fileUrl(증권신고서). 제출과 효력에 같은 서버 시각을 기록한다.
+- 응답: offeringId, status, version, submittedAt, effectiveAt, registeredAt, fileUrl(증권신고서). 제출 시각(`submittedAt`), 효력 발생 시각(`effectiveAt`), 등록 시각(`registeredAt`)은 모두 같은 서버 시각을 ISO 8601 UTC 문자열로 반환한다.
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 신고·효력 확인 후 공개 · SEC-012·013
 - 오류: 공통 + OFFER 해당 코드 (04 참조)
@@ -725,7 +766,7 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 | GET /api/v1/offerings/filing-results | 신고 목록. 필터 PENDING 또는 SUBMITTED. |
 | GET /api/v1/offerings/{id}/filing-results | offeringId, title, companyName, filingType, reference, submissionStatus, submittedAt, effectiveStatus, effectiveAt, fileUrl, attachments[{type, fileName, fileUrl}], history. |
 | GET /api/v1/offerings/publications | 공개 목록. 필터 READY 또는 COMPLETE. 공개 이력이 있으면 이후 청약 단계와 무관하게 COMPLETE다. |
-| GET /api/v1/offerings/{id}/publications | offeringId, title, companyName, productType, offeringAmount(원 정수 문자열), opensAt, closesAt, publicationStatus, publishedAt, status, version, riskSummary, disclosureVersion, disclosureFileUrl, history. |
+| GET /api/v1/offerings/{id}/publications | offeringId, title, companyName, productType, offeringAmount, targetQuantity, unitPrice, subscriptionLimit, marginRateBps, opensAt, closesAt, publicationStatus, publishedAt, status, version, riskSummary, disclosureVersion, disclosureFileUrl, history. 금액·좌수는 JSON 정수 문자열, 증거금률은 정수 bps다. 공개 목록의 각 항목에도 확정 좌수·단가·한도·증거금률을 포함한다. |
 | GET /api/v1/offerings/{id}/filing-results/file | 기존 직원용 신고서 PDF 다운로드 경로. |
 | GET /api/v1/offerings/{id}/filing-results/attachments/{type} | 활성 직원용 개별 PDF 다운로드. type은 FILING, DISCLOSURE, IP_VALUATION 중 하나다. |
 | GET /api/v1/offerings/{id}/disclosures/file | 직원용 투자설명서 PDF 확인. |
@@ -909,7 +950,8 @@ SEC-012는 DRAFT 또는 기존 FILING_PENDING에서 FILING_APPROVED로 전환한
 - 목적: 발행인이 제출한 실적을 검토하고 결과를 확정합니다.
 - 요청: decision(APPROVED·REJECTED), reason?(반려 시 공백 아닌 사유 필수, 최대 2000자). Idempotency-Key 필수.
 - 응답: reportId, status
-- 성공 HTTP: 202
+- 성공 HTTP: 202. `Location` 헤더는 반환하지 않는다.
+- 후속 조회: 응답의 `reportId`로 SEC-060 실적 상세를 조회한다. 상세의 `reviewStatus`로 Broker에 기록된 결정 결과를 확인한다.
 - 처리: 활성 직원이 SUBMITTED 또는 기존 UNDER_REVIEW 보고서를 잠그고 결정과 결정자·시각을 저장한다. 확정 건의 다른 결정은 422다. 같은 멱등 키·요청은 최초 결과를 반환한다. CEO-022는 Broker 내부 조회에서 결과를 읽는다. 승인 보고서는 SEC-031 산정에 사용할 수 있다.
 - 오류: 공통 + COMMON 해당 코드 (04 참조)
 
@@ -918,10 +960,10 @@ SEC-012는 DRAFT 또는 기존 FILING_PENDING에서 FILING_APPROVED로 전환한
 - 서비스/담당: Broker / Broker · P1 · v1
 - 목적: 기준 시각의 확정 잔고를 고정해 회차별 분배금을 계산합니다.
 - 요청: reportId, recordAt, timezone, distributableAmount
-- 응답: roundId, snapshotId?, status
+- 응답: roundId, snapshotId, status, issuerAmount. `issuerAmount`는 확정 분배 재원에서 투자자별 원 단위 절사 후 지급액 합계를 뺀 기업 귀속액이다. 원 단위 JSON 정수 문자열로 반환하며, 기준일 권리자 보유 좌수 합계가 0이면 `null`이다.
 - 성공 HTTP: 201
-- 처리/요구사항 근거: 실적 확정과 기준일 분배금 산정 · SEC-027
-- 오류: 공통 + COMMON 해당 코드 (04 참조)
+- 처리/요구사항 근거: 실적 확정과 기준일 분배금 산정 · SEC-027. 기준 시각까지 저장된 대사 일치 스냅샷을 사용한다. 사용 가능한 스냅샷이 있더라도 대상 좌수 합계가 0이면 회차를 `ON_HOLD`로 기록하고 분배금을 산정하지 않는다.
+- 오류: 기준 시각에 사용할 수 있는 대사 완료 스냅샷이 없으면 `409 COMMON-005`를 반환하고 회차를 생성하지 않는다. 그 밖의 오류는 공통 오류 코드를 따른다(04 참조).
 
 ### SEC-032 · POST /api/v1/distributions/{id}/payments
 
@@ -929,7 +971,8 @@ SEC-012는 DRAFT 또는 기존 FILING_PENDING에서 FILING_APPROVED로 전환한
 - 목적: 활성 증권사 직원이 접수된 요청을 사용해 투자자별 모의 지급을 기록한다.
 - 요청: payoutRequestId(UUID), Idempotency-Key 필수.
 - 응답: roundId, status, totalPaidAmount, lines[]
-- 성공 HTTP: 202
+- 성공 HTTP: 202. `Location` 헤더는 반환하지 않는다.
+- 후속 조회: 응답의 `roundId`로 SEC-033 지급 결과를 조회해 회차와 계좌별 지급 상태를 확인한다.
 - 처리: 회차를 잠그고 CONFIRMED 상태와 발행 기업의 REQUESTED 요청을 확인한다. 지급 예정액이 양수인 행만 지급 기록을 만들고 지급 행·요청·회차를 한 트랜잭션에서 완료한다. 원화 잔고·원장 반영은 시연 범위에서 보류한다. 같은 멱등 키와 요청은 최초 결과를 반환한다.
 - 오류: 공통 + COMMON 해당 코드 (04 참조)
 
@@ -957,8 +1000,9 @@ SEC-012는 DRAFT 또는 기존 FILING_PENDING에서 FILING_APPROVED로 전환한
 - 목적: 신규 주문을 제한하고 미결 건을 정리해 종료 작업을 시작합니다.
 - 요청: expectedVersion
 - 응답: closeoutId, status, blockers[], statementHash?, operations[]
-- 성공 HTTP: 202
-- 처리/요구사항 근거: 주문 제한, 미체결 해제, 미확정 체결·지급 정리, 온체인 정지 · SEC-030
+- 성공 HTTP: 202. `Location`으로 SEC-035 종료 상세를 조회한다.
+- 처리: 신규 주문·체결 접수를 차단한다. 미체결 주문이나 활성 예약, 미결 체결·지급 등이 남으면 종료를 `BLOCKED`로 보류한다. 이번 시연에서는 투자자가 MTS-017로 미체결 잔량을 취소한다. 취소 시 미체결 예약만 해제하며, 이미 접수된 체결에 배정된 예약은 유지한다. 종료 요청에 의한 자동 취소 개시는 후속 범위다.
+- 재개: 블록체인 작업 실행 설정이 활성화돼 있으면 종료 워커가 같은 종료 건의 보류 사유를 다시 확인한다. 사유가 모두 해소되면 이전 정지 단계(`PAUSING`)로 진행한다. 소각 이후 계좌부와 원장 대사가 완료돼야 종료를 확정한다.
 - 오류: 공통 + COMMON 해당 코드 (04 참조)
 
 ### SEC-035 · GET /api/v1/closeouts/{id}
@@ -968,7 +1012,7 @@ SEC-012는 DRAFT 또는 기존 FILING_PENDING에서 FILING_APPROVED로 전환한
 - 요청: —
 - 응답: closeoutId, status, blockers[], statementHash?, operations[]
 - 성공 HTTP: 200
-- 처리/요구사항 근거: 주문 제한, 미체결 해제, 미확정 체결·지급 정리, 온체인 정지 · SEC-030
+- 처리: `BLOCKED`이면 `blockers`에서 미체결 주문(`OPEN_ORDERS`)이나 활성 예약(`ACTIVE_RESERVATIONS`) 등 보류 사유를 확인한다. 보류 사유가 해소되면 같은 `closeoutId`로 진행 상태를 다시 조회한다.
 - 오류: 공통 + COMMON 해당 코드 (04 참조)
 
 ### SEC-036 · POST /api/v1/closeouts/{id}/owner-approvals
@@ -1113,7 +1157,7 @@ SEC-044·046의 `Location`은 활성 Broker 직원용 `GET /api/v1/securities/{i
 - 목적: 데모 주소 매핑
 - 요청: chainId(Sepolia 11155111), walletAddress. Idempotency-Key 헤더 필수.
 - 응답: bindingId, status
-- 성공 HTTP: 202
+- 성공 HTTP: 202. `Location` 헤더는 반환하지 않는다. 매핑 결과는 응답의 `bindingId`와 `status`로 확인한다. 이번 범위에서는 별도의 직원용 매핑 조회 API를 제공하지 않는다.
 - 처리/요구사항 근거: `BROKER_WALLET_BINDING_OPERATOR_IDS`에 콤마로 지정된 활성 Broker 직원만 호출할 수 있다. 기존 활성 증권계좌에 설정한 암호화 데모 키스토어에서 확인한 주소와 요청 주소가 일치하면, 공개 주소를 소문자로 정규화하여 Broker DB에 저장한다. 계좌별 키스토어 경로와 비밀번호는 `BLOCKCHAIN_DEMO_ACCOUNT_<계좌 UUID를 대문자와 밑줄로 표기>_KEYSTORE_PATH` 및 `_KEYSTORE_PASSWORD`로 주입하며, 키 소재는 DB에 저장하지 않는다.
 - 중복: 같은 체인에서 활성 계좌 매핑 또는 활성 주소 매핑이 이미 존재하면 409. 동일 멱등 요청은 최초 응답을 반환한다.
 - 오류: 공통 + 주소 불일치 422 IDENTITY-005, 키스토어 이용 불가 503 COMMON-009 (04 참조)
@@ -1183,10 +1227,10 @@ SEC-044·046의 `Location`은 활성 Broker 직원용 `GET /api/v1/securities/{i
 - 서비스/담당: Broker / Broker · P1 · v2 추가
 - 목적: 배정 결과
 - 요청: —
-- 응답: allocationRunId, allocatedTotal, status
+- 응답: allocationRunId, validQuantity, allocatedTotal, status. `validQuantity`는 배정 전 유효 청약 좌수 합계이고, `allocatedTotal`은 실제 배정 좌수 합계다. 두 값은 좌 단위 JSON 정수 문자열로 반환한다.
 - 성공 HTTP: 200
-- 처리/요구사항 근거: Broker
-- 오류: 공통 + OFFER 해당 코드 (04 참조)
+- 처리: 활성 Broker 직원이 공모별 최신 배정 실행 결과를 조회한다.
+- 오류: 배정 결과가 없으면 404 COMMON-004를 반환한다. 그 밖의 오류는 공통 오류 코드를 따른다(04 참조).
 
 ### SEC-057 · GET /api/v1/offerings/{id}/payment-reconciliations
 
@@ -1721,7 +1765,9 @@ MTS-007·022 목록 기본값은 `page=0`과 `size=20`이다. MTS-008은 경로 
 
 상대 서버의 업무 상태를 바꾸거나 상대가 알려 줘야 하는 결과는 outbox·inbox 편지로 주고받는다. 보낼 때는 업무 저장과 편지 저장을 한 트랜잭션에 하고, ShedLock으로 한 서버의 전달기만 상대 내부 경로로 POST한다(Issuer `issuer-outbox-relay`, Broker `broker-company-decision-relay`). 전달은 "최소 한 번"이라 받는 쪽은 (보낸 서비스, eventId)로 중복을 거른다. 수신·발신 종류와 반영 조건은 아래 표와 "Broker 담당자용 계약"을 따른다.
 
-- 기업 등록 조회는 Broker 서비스 토큰으로 Issuer의 `GET /api/v1/internal/broker/company-registrations`와 `GET /api/v1/internal/broker/company-registrations/{id}`를 호출한다. 내부 조회 항목은 companyId, name, status, updatedAt이며 name은 증권사 공모 화면에 사용한다.
+- 기업 등록 조회는 Broker 서비스 토큰으로 Issuer의 `GET /api/v1/internal/broker/company-registrations`와 `GET /api/v1/internal/broker/company-registrations/{id}`를 호출한다. 목록은 companyId, name, status, updatedAt을 반환한다. 단건 응답은 businessNumber와 documents를 함께 반환한다.
+- 사업 심사와 발행 신청의 Issuer 원본 사업 조회는 Broker 서비스 토큰으로 `GET /api/v1/internal/broker/projects/{id}`를 호출한다. 응답은 projectId, companyId, name, summary, fundingPurpose, businessCost이며 금액은 원 단위 문자열이다.
+- 직원 목록에 표시하는 사업명·기업명은 같은 서비스 토큰으로 `GET /api/v1/internal/broker/projects?ids=...`에서 한 번에 조회한다. 요청당 최대 100개 ID를 받으며 응답 `items`는 조회된 사업만 포함한다.
 - Broker 수신은 `ISSUER_BROKER_SERVICE_TOKEN`으로 인증한다. 봉투와 payload, aggregateId 일치를 검사한 뒤 Inbox 기록과 업무 반영을 한 트랜잭션으로 처리한다. 응답은 200 `{eventId, outcome}`이다. 반영된 요청은 APPLIED, 같은 eventId는 DUPLICATE, 현재 업무 상태와 일치하지 않는 요청은 IGNORED다. 잘못된 입력이나 아직 지원하지 않는 종류는 400이며 Inbox에 기록하지 않는다. 반영 실패 시 Inbox 기록도 롤백한다.
 - Issuer 전달기가 전송할 다른 이벤트가 대기 중인 환경에서는 해당 종류의 Broker 수신까지 준비한 뒤 전달기를 켠다.
 - 계약 거절·취소 전달기를 켜기 전에 Broker 수신·발신 코드와 REJECTED·CANCELLED 상태 제약 마이그레이션을 배포한다.
@@ -1740,7 +1786,7 @@ MTS-007·022 목록 기본값은 `page=0`과 `size=20`이다. MTS-008은 경로 
 | `COMPANY_REGISTRATION_REQUESTED` | Issuer → Broker | companyId | companyId, name, businessNumber, requestedAt(status_changed_at) | CEO-030 등록, CEO-039 재신청 |
 | `PROJECT_REVIEW_REQUESTED` | Issuer → Broker | projectId | reviewId, projectId, companyId, documents[{documentId, documentType, version, objectRef, checksum}] | CEO-006. Broker는 Issuer의 reviewId로 RECEIVED 심사와 증빙 참조를 저장한다. |
 | `PROJECT_REVIEW_SUPPLEMENTED` | Issuer → Broker | projectId | PROJECT_REVIEW_REQUESTED와 같은 모양 | CEO-032. 회사·사업·심사 ID가 일치하고 상태가 SUPPLEMENT_REQUIRED이면 이전 접수보다 새 이벤트를 반영해 같은 심사를 RECEIVED로 되돌린다. |
-| `ISSUANCE_APPLICATION_SUBMITTED` | Issuer → Broker | projectId | applicationId, reviewId, projectId, companyId, desiredQuantity(1~2^256−1 좌), desiredUnitPrice(1~19자리 원). 수량과 단가는 정수 문자열 | CEO-009. Broker는 Issuer의 applicationId를 사용하고 같은 기업·사업의 승인 심사인지 검증한다. 재전송 시 Issuer Outbox 행 ID인 eventId를 유지한다. |
+| `ISSUANCE_APPLICATION_SUBMITTED` | Issuer → Broker | projectId | applicationId, reviewId, projectId, companyId, desiredQuantity(1~2^256−1 좌), desiredUnitPrice(1~19자리 원), desiredOpensAt, desiredClosesAt, desiredMinSuccessRateBps, applicationReason. 수량과 단가는 정수 문자열 | CEO-009. Broker는 Issuer의 applicationId를 사용하고 같은 기업·사업의 승인 심사인지 검증한다. 새 필드 네 개를 모두 포함한 이벤트 또는 네 개를 모두 생략한 기존 이벤트를 받는다. 일부 누락이나 JSON null은 400이다. 재전송 시 Issuer Outbox 행 ID인 eventId를 유지한다. |
 | `CONTRACT_ACCEPTED` (#159, 구현됨) | `broker.investment_contracts` | contractId | 승인된 현재 발행 신청의 최신 계약이 PROPOSED이며 ID·version이 같을 때 ACCEPTED와 동의 이력을 기록한다. 조건이 다르면 IGNORED다. |
 | `CONTRACT_REJECTED` | Issuer → Broker | projectId | contractId, projectId, version(정수), rejectedBy(거절한 Issuer 사용자 ID, bigint 문자열), rejectedAt, reason?(없으면 null) | CEO-040 |
 | `PERFORMANCE_REPORT_SUBMITTED` | Issuer → Broker | projectId | reportId, projectId, companyId, securityId, periodStart, periodEnd(YYYY-MM-DD), summary, submittedAt, documents[{documentId, documentType, version, objectRef, checksum}] | CEO-021 |
@@ -1808,7 +1854,7 @@ Issuer 쪽은 구현을 마쳤고 Broker가 맞춰야 할 부분이다. 형식�
 | `COMPANY_REGISTRATION_REQUESTED` (#167, 구현됨) | 기업 승인 대기 | companyId | 결과는 `COMPANY_REGISTRATION_DECIDED`로 requestedAt을 그대로 돌려준다 |
 | `PROJECT_REVIEW_REQUESTED` (#167, 구현됨) | `broker.project_reviews`·`review_document_refs` | reviewId → project_reviews.id, projectId → external_project_id | 결과는 `PROJECT_REVIEW_STATUS_CHANGED`로 같은 reviewId·1부터 1씩 오르는 sequence와 함께 보낸다 |
 | `PROJECT_REVIEW_SUPPLEMENTED` (#167, 구현됨) | 같은 심사의 증빙 추가 | reviewId | 지금 심사가 보완 요청 상태일 때만 반영 |
-| `ISSUANCE_APPLICATION_SUBMITTED` (#171) | `broker.issuance_applications` | applicationId → id, reviewId → review_id | desiredQuantity·desiredUnitPrice는 정수 문자열이다. 같은 기업·사업의 승인된 심사인지 검증하며, 같은 applicationId나 이미 진행 중이거나 승인된 신청이 있으면 무시한다. |
+| `ISSUANCE_APPLICATION_SUBMITTED` (#171) | `broker.issuance_applications` | applicationId → id, reviewId → review_id | desiredQuantity·desiredUnitPrice는 정수 문자열이다. 희망 조건은 수신 값으로 기록하며 기존 이벤트에서 생략되면 null이다. 같은 기업·사업의 승인된 심사인지 검증하며, 같은 applicationId나 이미 진행 중이거나 승인된 신청이 있으면 무시한다. |
 | `CONTRACT_ACCEPTED` (#171, 아직) | `broker.investment_contracts` | contractId | 그 계약이 PROPOSED이고 version이 같을 때만 ACCEPTED·accepted_at=acceptedAt·accepted_by=acceptedBy. 다르면 기록만 하고 무시. projectId는 aggregateId와 같은 값이다 |
 | `CONTRACT_REJECTED` (#159, 구현됨) | `broker.investment_contracts`·`broker.issuance_applications` | contractId | 동의와 같은 조건에서 계약 REJECTED와 거절 이력을 기록하고, 신청을 CANCELLED로 변경하며, `ISSUANCE_APPLICATION_DECIDED`(CANCELLED, reason `CONTRACT_REJECTED`)를 같은 트랜잭션에 저장한다. 동일 신청 행 잠금으로 먼저 반영된 결정이 확정되며 늦게 온 결정은 IGNORED다. |
 | `PERFORMANCE_REPORT_SUBMITTED` (#161, 구현됨) | `broker.performance_reports`·`report_document_refs` | reportId → id, projectId → external_project_id, documentId → external_document_id | 최초 발행과 계좌부 반영을 완료한 종목이 해당 기업·사업의 종목인지 검증한다. review_status=SUBMITTED, submitted_at=submittedAt. 기존 reportId 또는 사업·종목 관계가 맞지 않으면 IGNORED다. |

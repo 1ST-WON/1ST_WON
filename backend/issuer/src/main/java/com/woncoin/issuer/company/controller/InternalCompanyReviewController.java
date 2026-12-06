@@ -2,7 +2,7 @@ package com.woncoin.issuer.company.controller;
 
 import com.woncoin.issuer.company.entity.CompanyStatus;
 import com.woncoin.issuer.company.service.CompanyReviewQuery;
-import com.woncoin.issuer.company.service.CompanyReviewQuery.Entry;
+import com.woncoin.issuer.company.service.CompanyReviewQuery.Detail;
 import com.woncoin.issuer.company.service.CompanyReviewQuery.Page;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -27,7 +27,7 @@ public class InternalCompanyReviewController {
   }
 
   @GetMapping("/{id}")
-  public Entry get(@PathVariable UUID id) {
+  public Detail get(@PathVariable UUID id) {
     return query.get(id);
   }
 }

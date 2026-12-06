@@ -61,7 +61,8 @@
 
 - 공모 시연: DRAFT → FILING_APPROVED → PUBLISHED → OPEN → CLOSED → ALLOCATED → PAYMENT_CONFIRMED → COMPLETED. 모의 승인과 효력 발생은 SEC-012에서 함께 기록한다. 기존 FILING_PENDING 건도 제출할 수 있다. 유효 청약 또는 납입 10,000좌 미달은 CANCELLED 및 환불, 발행 금지.
 
-- 발행: PENDING → WAITING_APPROVAL → PROCESSING → RECONCILING → COMPLETED. 승인 해시/명세 불일치 차단. 종료: PREPARING → BLOCKED(미결 존재, 해 소 후 PREPARING) → PAUSING → WAITING_APPROVAL → REDEEMING → RECONCILING → COMPLETED.
+- 발행: PENDING → WAITING_APPROVAL → PROCESSING → RECONCILING → COMPLETED. 승인 해시와 명세가 일치해야 진행한다.
+- 종료: PREPARING에서 미체결 주문·활성 예약·미결 체결·미완료 지급 등 보류 사유가 있으면 BLOCKED가 된다. 이번 시연에서 미체결 잔량 취소는 MTS-017로 처리한다. 블록체인 작업 실행 설정이 활성화된 환경에서 종료 워커가 같은 종료 건의 모든 보류 사유가 해소됐음을 확인하면 PAUSING → WAITING_APPROVAL → REDEEMING → RECONCILING → COMPLETED 순서로 진행한다.
 
 - 작업: PENDING → PROCESSING → WAITING_FINALITY → RECONCILING → COMPLETED. Owner 단계는 WAITING_APPROVAL. 결과 불명·불일치는 ON_HOLD; 기존 작업을 조회한 후 재개. FAILED는 실행되지 않았거나 실패 확정일 때만; 체인 성공 후 DB 실패는 ON_HOLD/RECONCILING.
 
@@ -71,7 +72,7 @@
 
 - 체결: PENDING → PROCESSING → COMPLETED; 체인 결과 불명/DB 실패는 ON_HOLD. FINALIZED + SETTLED + APPLIED일 때만 COMPLETED. MTS rightsTransferStatus는 API.chainStatus를 동일 값으로 전달. 주문 FILLED는 체결 완료이지 결제 완료가 아님. 취소는 미체결 잔량만, 미결 체결 예약 유지.
 
-- 분배: PENDING → CALCULATED → CONFIRMED → PAYING → COMPLETED; 지급 실패 ON_HOLD; 0원은 ZERO_AMOUNT. 소각 전 미결 지급 없음.
+- 분배: PENDING → CALCULATED → CONFIRMED → PAYING → COMPLETED. 지급 실패는 ON_HOLD이고 소각 전에 미결 지급을 정리한다. SEC-031 산정에서 기준 시각에 사용할 대사 완료 스냅샷이 없으면 회차를 만들지 않고 409 COMMON-005를 반환한다. 스냅샷은 유효하지만 대상 좌수 합계가 0이면 회차를 ON_HOLD로 기록한다. 대상 좌수가 있고 전체 지급 예정액이 0원이면 회차는 산정 시 COMPLETED가 되며 0원 지급 행은 ZERO_AMOUNT다.
 
 - 심사: 접수→검토→승인/반려 또는 보완→재검토. 계약 새 버전은 기존 버전 SUPERSEDED; 동의 버전 고정.
 - 현재 계약 거절은 계약을 REJECTED, 발행 신청을 CANCELLED로 확정한다. Issuer가 취소 결과를 반영하면 새 ID로 재신청할 수 있다.

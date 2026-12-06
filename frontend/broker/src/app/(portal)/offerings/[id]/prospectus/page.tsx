@@ -1,15 +1,6 @@
-import { Suspense } from "react";
-import { ProspectusView } from "@/features/offerings/components/ProspectusView";
-import { OfferingViewSkeleton } from "@/features/offerings/components/OfferingHeader";
+import { Navigate, useParams } from "react-router-dom";
 
-export default function ProspectusPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
-  return (
-    <Suspense fallback={<OfferingViewSkeleton />}>
-      <ProspectusView params={params} />
-    </Suspense>
-  );
+export default function ProspectusPage() {
+  const { id = "" } = useParams();
+  return <Navigate to={`/filings?id=${encodeURIComponent(id)}`} replace />;
 }

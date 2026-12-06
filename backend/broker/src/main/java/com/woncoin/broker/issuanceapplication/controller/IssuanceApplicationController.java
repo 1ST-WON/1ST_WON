@@ -3,6 +3,7 @@ package com.woncoin.broker.issuanceapplication.controller;
 import com.woncoin.broker.issuanceapplication.dto.IssuanceApplications.ContractRequest;
 import com.woncoin.broker.issuanceapplication.dto.IssuanceApplications.ContractResult;
 import com.woncoin.broker.issuanceapplication.dto.IssuanceApplications.DecisionRequest;
+import com.woncoin.broker.issuanceapplication.dto.IssuanceApplications.DetailView;
 import com.woncoin.broker.issuanceapplication.dto.IssuanceApplications.Item;
 import com.woncoin.broker.issuanceapplication.dto.IssuanceApplications.Page;
 import com.woncoin.broker.issuanceapplication.dto.IssuanceApplications.Status;
@@ -34,8 +35,17 @@ public class IssuanceApplicationController {
       @AuthenticationPrincipal Jwt jwt,
       @RequestParam(required = false) Status status,
       @RequestParam(defaultValue = "0") int page,
-      @RequestParam(defaultValue = "20") int size) {
-    return service.list(jwt.getSubject(), status, page, size);
+      @RequestParam(defaultValue = "20") int size,
+      @RequestParam(defaultValue = "false") boolean includeProject) {
+    return service.list(jwt.getSubject(), status, page, size, includeProject);
+  }
+
+  @GetMapping("/{id}")
+  public DetailView detail(
+      @AuthenticationPrincipal Jwt jwt,
+      @PathVariable UUID id,
+      @RequestParam(defaultValue = "false") boolean includeProject) {
+    return service.detail(jwt.getSubject(), id, includeProject);
   }
 
   @PostMapping("/{id}/decisions")

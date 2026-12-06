@@ -27,7 +27,7 @@ Owner 1명당 Operator 1명이며 Broker 업무 서명에는 단일 Operator 계
 
 - 모든 경로는 /api/v1 포함, 서비스별 호스트 구분. Blockchain은 broker 내부 Java 인터페이스이며 분리 배포 시에만 내부 HTTP로 노출. JSON camelCase, UUID/ID·좌수·원 화·주소·해시는 문자열(세 서비스의 사용자 ID는 bigint의 문자열 표현), 시각 ISO 8601 UTC, boolean/페이지 정수는 JSON 원시 타입. ?는 선택/미산출 nullable, []는 배열. 목록 GET은 page(0 이상), size(1~100)와 items,page,size,totalCount. 단건 GET은 path ID만 사용하며 원본의 status? 등은 목록 필터로 제한.
 - Broker 직원 인증은 [현재 인증 계약과 #174 전환 설계](02_API_SPEC.md#broker-토큰-갱신-전환-174)를 따른다. 보호 API는 Bearer Access Token을 사용한다. 서버 간 내부 호출은 서비스 인증과 호출자 권한을 사용한다.
-- 업무 상태 변경 POST는 Idempotency-Key 필요. 동일 주체·route·key·본문은 기존 결과 반환; 변경 본문 409. 업무 고유 제약 별도. 202는 작업 영속화 완료, Location으로 조회. 신규 리소스 201, GET/동기 명령 200, logout 204. 공통 실패 400/401/403/404/409/422/429/500/503(상세는 [오류 코드](04_ERROR_CODE.md)). 비동기 실패는 failureCode. 업무 상태는 03_STATUS_CODE.md.
+- 업무 상태 변경 POST는 Idempotency-Key 필요. 동일 주체·route·key·본문은 기존 결과 반환; 변경 본문 409. 업무 고유 제약 별도. 202는 요청이 접수되어 저장됐음을 나타낸다. 업무 완료 여부는 응답의 업무 상태로 확인한다. 개별 응답의 후속 조회와 헤더 예외는 [정식 API 명세](02_API_SPEC.md#broker-60개)를 따른다. 신규 리소스 201, GET/동기 명령 200, logout 204. 공통 실패 400/401/403/404/409/422/429/500/503(상세는 [오류 코드](04_ERROR_CODE.md)). 비동기 실패는 failureCode. 업무 상태는 03_STATUS_CODE.md.
 - 서버는 수량·가격·상태·계좌 소유권을 재검증; 본문에서 임의 주소/키/역할을 받지 않는다. 원화는 PostgreSQL, 좌수 권리는 Sepolia(11155111), Owner 수동 배포·승인, Operator 업무 실행. Owner 개인키 서버 전달 금지. 투자자 데모 키는 서버 보안 설정으로 제한하고 고객 지갑 UI 없음. OCR/실제 거래소 매칭 엔진 제외.
 - 개별 API 성공 코드는 제안이며 비동기 처리 여부가 실제 구현과 다르면 문서와 함께 변경. 공통 오류 외 업무 오류는 도메인 코드 적용. 목록 필드는 items 요소 기준. 배열 객체 세부 DTO 및 실제 ABI 검증은 착수 전 확인.
 
@@ -260,10 +260,10 @@ CEO-014~020·025의 Issuer → Broker 인증, 환경변수와 프로젝트 범�
 - 서비스/담당: Broker / Broker · P1 · v1
 - 목적: 기준 시각의 확정 잔고를 고정해 회차별 분배금을 계산합니다.
 - 요청: reportId, recordAt, timezone, distributableAmount
-- 응답: roundId, snapshotId?, status
+- 응답: roundId, snapshotId, status, issuerAmount. `issuerAmount`는 확정 분배 재원에서 투자자별 원 단위 절사 후 지급액 합계를 뺀 기업 귀속액이다. 원 단위 JSON 정수 문자열로 반환하며, 기준일 권리자 보유 좌수 합계가 0이면 `null`이다.
 - 성공 HTTP: 201
-- 처리/요구사항 근거: 실적 확정과 기준일 분배금 산정 · SEC-027
-- 오류: 공통 + COMMON 해당 코드 (04 참조)
+- 처리/요구사항 근거: 실적 확정과 기준일 분배금 산정 · SEC-027. 기준 시각까지 저장된 대사 일치 스냅샷을 사용한다. 사용 가능한 스냅샷이 있더라도 대상 좌수 합계가 0이면 회차를 `ON_HOLD`로 기록하고 분배금을 산정하지 않는다.
+- 오류: 기준 시각에 사용할 수 있는 대사 완료 스냅샷이 없으면 `409 COMMON-005`를 반환하고 회차를 생성하지 않는다. 그 밖의 오류는 공통 오류 코드를 따른다(04 참조).
 
 ### SEC-034 · POST /api/v1/securities/{id}/closeouts
 
@@ -271,8 +271,9 @@ CEO-014~020·025의 Issuer → Broker 인증, 환경변수와 프로젝트 범�
 - 목적: 신규 주문을 제한하고 미결 건을 정리해 종료 작업을 시작합니다.
 - 요청: expectedVersion
 - 응답: closeoutId, status, blockers[], statementHash?, operations[]
-- 성공 HTTP: 202
-- 처리/요구사항 근거: 주문 제한, 미체결 해제, 미확정 체결·지급 정리, 온체인 정지 · SEC-030
+- 성공 HTTP: 202. `Location`으로 SEC-035 종료 상세를 조회한다.
+- 처리: 신규 주문·체결 접수를 차단한다. 미체결 주문이나 활성 예약, 미결 체결·지급 등이 남으면 종료를 `BLOCKED`로 보류한다. 이번 시연에서는 투자자가 MTS-017로 미체결 잔량을 취소한다. 취소 시 미체결 예약만 해제하며, 이미 접수된 체결에 배정된 예약은 유지한다. 종료 요청에 의한 자동 취소 개시는 후속 범위다.
+- 재개: 블록체인 작업 실행 설정이 활성화돼 있으면 종료 워커가 같은 종료 건의 보류 사유를 다시 확인한다. 사유가 모두 해소되면 이전 정지 단계(`PAUSING`)로 진행한다. 소각 이후 계좌부와 원장 대사가 완료돼야 종료를 확정한다.
 - 오류: 공통 + COMMON 해당 코드 (04 참조)
 
 ### SEC-035 · GET /api/v1/closeouts/{id}
@@ -282,7 +283,7 @@ CEO-014~020·025의 Issuer → Broker 인증, 환경변수와 프로젝트 범�
 - 요청: —
 - 응답: closeoutId, status, blockers[], statementHash?, operations[]
 - 성공 HTTP: 200
-- 처리/요구사항 근거: 주문 제한, 미체결 해제, 미확정 체결·지급 정리, 온체인 정지 · SEC-030
+- 처리: `BLOCKED`이면 `blockers`에서 미체결 주문(`OPEN_ORDERS`)이나 활성 예약(`ACTIVE_RESERVATIONS`) 등 보류 사유를 확인한다. 보류 사유가 해소되면 같은 `closeoutId`로 진행 상태를 다시 조회한다.
 - 오류: 공통 + COMMON 해당 코드 (04 참조)
 
 ### SEC-036 · POST /api/v1/closeouts/{id}/owner-approvals
@@ -390,10 +391,10 @@ CEO-014~020·025의 Issuer → Broker 인증, 환경변수와 프로젝트 범�
 - 서비스/담당: Broker / Broker · P1 · v2 추가
 - 목적: 배정 결과
 - 요청: —
-- 응답: allocationRunId, allocatedTotal, status
+- 응답: allocationRunId, validQuantity, allocatedTotal, status. `validQuantity`는 배정 전 유효 청약 좌수 합계이고, `allocatedTotal`은 실제 배정 좌수 합계다. 두 값은 좌 단위 JSON 정수 문자열로 반환한다.
 - 성공 HTTP: 200
-- 처리/요구사항 근거: Broker
-- 오류: 공통 + OFFER 해당 코드 (04 참조)
+- 처리: 활성 Broker 직원이 공모별 최신 배정 실행 결과를 조회한다.
+- 오류: 배정 결과가 없으면 404 COMMON-004를 반환한다. 그 밖의 오류는 공통 오류 코드를 따른다(04 참조).
 
 ### SEC-057 · GET /api/v1/offerings/{id}/payment-reconciliations
 
