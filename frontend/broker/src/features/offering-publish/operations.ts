@@ -1,13 +1,7 @@
 import { currentUser } from "@/features/portal/data";
 import { SESSION_EXPIRED_MESSAGE, hasValidSession } from "@/shared/lib/auth";
 import { kstLocalInputToIso } from "@/shared/lib/datetime";
-import {
-  OfferingRuleError,
-  cancel,
-  completeReview,
-  publish,
-  savePublicInfo,
-} from "./store";
+import { OfferingRuleError, publish, savePublicInfo } from "./store";
 import type { ActionResult } from "./types";
 
 async function run(mutate: (nowIso: string) => void): Promise<ActionResult> {
@@ -35,19 +29,11 @@ export async function savePublicInfoAction(
   );
 }
 
-export async function completeReviewAction(
-  productNo: string,
-  findings: string,
-) {
-  return run((now) =>
-    completeReview(productNo, findings, currentUser.name, now),
-  );
-}
-
 export async function publishAction(
   productNo: string,
   openLocal: string,
   closeLocal: string,
+  expectedVersion: number,
 ) {
   const openAt = kstLocalInputToIso(openLocal);
   const closeAt = kstLocalInputToIso(closeLocal);
@@ -57,10 +43,6 @@ export async function publishAction(
       message: "청약 개시·마감 일시를 모두 입력해 주세요.",
     } as ActionResult;
   return run((now) =>
-    publish(productNo, openAt, closeAt, currentUser.name, now),
+    publish(productNo, openAt, closeAt, expectedVersion, currentUser.name, now),
   );
-}
-
-export async function cancelPublicationAction(productNo: string) {
-  return run((now) => cancel(productNo, currentUser.name, now));
 }

@@ -1,29 +1,29 @@
-import { useEffect, useState, useTransition, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useTransition,
+  type ReactNode,
+} from "react";
 import type { HistoryEntry } from "@/features/applications/types";
 import { formatKstDateTime } from "@/shared/lib/datetime";
-import {
-  CheckIcon,
-  DownloadIcon,
-  EditIcon,
-  FileTextIcon,
-} from "@/shared/ui/icons";
-import {
-  acceptFilingAction,
-  registerEffectAction,
-  requestCorrectionAction,
-  startReviewAction,
-  submitFilingAction,
-} from "../actions";
-import {
-  MEMO_MAX,
-  REASON_MAX,
-  type ActionResult,
-  type NextStep,
-} from "../types";
+import { formatFileSize } from "@/shared/lib/money";
+import { PDF_MAX_BYTES } from "@/shared/lib/upload";
+import { ATTACHMENT_TOTAL_MAX_BYTES } from "../types";
+import { AttachedFile } from "@/shared/ui/AttachedFile";
+import { CheckIcon, DownloadIcon, FileTextIcon } from "@/shared/ui/icons";
+import { submitFilingAction } from "../actions";
 import { FilingStatusText } from "./FilingStatusText";
 
+const ATTACHMENTS = [
+  { key: "filing", label: "증권신고서", required: true },
+  { key: "disclosure", label: "투자설명서", required: true },
+  { key: "ipValuation", label: "IP 가치평가서", required: false },
+] as const;
+type AttachKey = (typeof ATTACHMENTS)[number]["key"];
+
 type TabKey = "basic" | "filing" | "review" | "effect" | "docs" | "history";
-type Mode = "submit" | "start" | "accept" | "correct" | "effect" | "opinion";
+type Mode = "submit" | "opinion";
 type Rows = Array<[string, string]>;
 
 export interface FilingView {
@@ -31,8 +31,7 @@ export interface FilingView {
   title: string;
   progress: string;
   effect: string;
-  next: NextStep | null;
-  canCorrect: boolean;
+  canSubmit: boolean;
   basic: Rows;
   steps: Array<{
     label: string;
@@ -40,7 +39,7 @@ export interface FilingView {
     note: string;
   }>;
   progressRows: Rows;
-  docs: Array<{ name: string; size: string }>;
+  docs: Array<{ name: string; size: string; url?: string }>;
   filingRows: Rows;
   effectRows: Rows;
   opinions: Array<{ at: string; actor: string; text: string }>;
@@ -50,44 +49,12 @@ export interface FilingView {
 const panel = "rounded-xl border border-line bg-white px-5 py-4";
 const buttonBase =
   "flex h-10 items-center gap-2 rounded-lg px-4 text-small font-medium transition disabled:cursor-not-allowed disabled:opacity-40";
-const textareaClass =
-  "w-full resize-none rounded-xl border border-line bg-[#f4f7fb] px-4 py-3 text-body outline-none transition focus:border-accent focus:bg-white";
 
-const NEXT_LABEL: Record<NextStep, string> = {
-  submit: "신고서 제출",
-  start: "심사 착수",
-  accept: "심사 완료",
-  effect: "효력 등록",
-};
-
-const dialogCopy: Record<
-  Exclude<Mode, "opinion" | "correct">,
-  { title: string; body: string; confirm: string; success: string }
-> = {
-  submit: {
-    title: "증권신고서를 제출할까요?",
-    body: "제출하면 상품 설정이 잠기고 금융위원회 심사 대기 상태가 됩니다. 신고서 파일은 시연용 정보로 기록됩니다.",
-    confirm: "신고서 제출",
-    success: "증권신고서를 제출했습니다.",
-  },
-  start: {
-    title: "심사를 착수 처리할까요?",
-    body: "금융위원회가 신고서를 접수해 심사를 시작한 것으로 기록합니다.",
-    confirm: "심사 착수",
-    success: "심사 중 상태로 바꿨습니다.",
-  },
-  accept: {
-    title: "심사를 완료(수리)할까요?",
-    body: "심사를 마친 신고서는 효력 발생 전까지 효력 대기 상태가 됩니다. 수리된 뒤에는 보완 요청을 등록할 수 없습니다.",
-    confirm: "심사 완료",
-    success: "심사 완료(수리) 처리했습니다. 효력 등록을 진행할 수 있습니다.",
-  },
-  effect: {
-    title: "효력을 등록할까요?",
-    body: "효력이 발생해야 공모 상품 공개 관리에서 상품을 공개할 수 있습니다.",
-    confirm: "효력 등록",
-    success: "효력 발생을 등록했습니다. 공모 상품 공개 요건이 갱신됩니다.",
-  },
+const SUBMIT_COPY = {
+  title: "증권 신고를 제출할까요?",
+  body: "제출하면 신고 승인이 완료되고 효력이 발생합니다. 상품 설정은 잠깁니다.",
+  confirm: "증권 신고 제출",
+  success: "신고 승인 완료. 증권 신고가 제출되어 효력이 발생했습니다.",
 };
 
 function InfoRows({
@@ -167,10 +134,14 @@ function Stepper({ steps }: { steps: FilingView["steps"] }) {
 export function FilingDetailClient({ view }: { view: FilingView }) {
   const [tab, setTab] = useState<TabKey>("basic");
   const [mode, setMode] = useState<Mode | null>(null);
-  const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const [files, setFiles] = useState<Partial<Record<AttachKey, File>>>({});
+  const inputRefs = useRef<Partial<Record<AttachKey, HTMLInputElement | null>>>(
+    {},
+  );
+  const requiredReady = Boolean(files.filing && files.disclosure);
 
   useEffect(() => {
     if (!mode) return;
@@ -182,32 +153,51 @@ export function FilingDetailClient({ view }: { view: FilingView }) {
   }, [mode]);
 
   function open(next: Mode) {
-    setText("");
     setError(null);
     setMessage(null);
     setMode(next);
+  }
+
+  function chooseFile(key: AttachKey, selected: File | undefined) {
+    setError(null);
+    const clear = () => {
+      setFiles((current) => ({ ...current, [key]: undefined }));
+      const input = inputRefs.current[key];
+      if (input) input.value = "";
+    };
+    if (!selected) return clear();
+    const others = ATTACHMENTS.filter((item) => item.key !== key).reduce(
+      (sum, item) => sum + (files[item.key]?.size ?? 0),
+      0,
+    );
+    const invalid = !selected.name.toLowerCase().endsWith(".pdf")
+      ? "PDF 파일만 첨부할 수 있습니다."
+      : selected.size > PDF_MAX_BYTES
+        ? "20MB 이하로 첨부해 주세요."
+        : others + selected.size > ATTACHMENT_TOTAL_MAX_BYTES
+          ? "첨부 파일 합계는 10MB 이하로 올려 주세요."
+          : null;
+    if (invalid) {
+      setMessage(invalid);
+      return clear();
+    }
+    setMessage(null);
+    setFiles((current) => ({ ...current, [key]: selected }));
   }
 
   function submit() {
     if (!mode || mode === "opinion") return;
     setError(null);
     startTransition(async () => {
-      let result: ActionResult;
-      if (mode === "submit")
-        result = await submitFilingAction(view.productNo, text);
-      else if (mode === "start")
-        result = await startReviewAction(view.productNo);
-      else if (mode === "accept")
-        result = await acceptFilingAction(view.productNo);
-      else if (mode === "correct")
-        result = await requestCorrectionAction(view.productNo, text);
-      else result = await registerEffectAction(view.productNo);
+      const formData = new FormData();
+      for (const item of ATTACHMENTS) {
+        const file = files[item.key];
+        if (file) formData.set(item.key, file);
+      }
+      const result = await submitFilingAction(view.productNo, formData);
       if (result.ok) {
-        setMessage(
-          mode === "correct"
-            ? "보완 요청을 등록했습니다. 신고서가 작성 중 상태로 돌아갑니다."
-            : dialogCopy[mode].success,
-        );
+        setFiles({});
+        setMessage(SUBMIT_COPY.success);
         setMode(null);
       } else {
         setError(result.message);
@@ -218,7 +208,7 @@ export function FilingDetailClient({ view }: { view: FilingView }) {
   const tabs: Array<{ key: TabKey; label: string }> = [
     { key: "basic", label: "기본 정보" },
     { key: "filing", label: "신고서 정보" },
-    { key: "review", label: "심사 진행" },
+    { key: "review", label: "신고 제출 상태" },
     { key: "effect", label: "효력 정보" },
     { key: "docs", label: "첨부 서류" },
     { key: "history", label: "처리 이력" },
@@ -232,8 +222,8 @@ export function FilingDetailClient({ view }: { view: FilingView }) {
           className="flex items-center gap-2.5 rounded-lg border border-line px-3 py-2.5 text-small"
         >
           <FileTextIcon className="h-4 w-4 shrink-0 text-accent" />
-          <span className="min-w-0 flex-1 truncate font-medium">
-            {doc.name}
+          <span className="flex min-w-0 flex-1 items-center gap-3 font-medium">
+            <AttachedFile name={doc.name} url={doc.url} />
           </span>
           <span className="shrink-0 text-caption tabular-nums text-muted">
             {doc.size}
@@ -243,9 +233,74 @@ export function FilingDetailClient({ view }: { view: FilingView }) {
     </ul>
   );
 
+  const totalSize = ATTACHMENTS.reduce(
+    (sum, item) => sum + (files[item.key]?.size ?? 0),
+    0,
+  );
+  const attachPicker = view.canSubmit && (
+    <div className="mb-3 rounded-xl border border-dashed border-line bg-[#f9fbfe] px-4 py-3">
+      <ul className="flex flex-col gap-2">
+        {ATTACHMENTS.map((item) => {
+          const file = files[item.key];
+          return (
+            <li
+              key={item.key}
+              className="flex flex-wrap items-center gap-3 text-small"
+            >
+              <FileTextIcon className="h-[18px] w-[18px] shrink-0 text-accent" />
+              <span className="w-[110px] shrink-0 font-bold">
+                {item.label}
+                <span
+                  className={`ml-1.5 text-caption font-normal ${item.required ? "text-up" : "text-muted"}`}
+                >
+                  {item.required ? "필수" : "선택"}
+                </span>
+              </span>
+              <span className="min-w-0 flex-1">
+                {file ? (
+                  <>
+                    <span className="truncate font-medium">{file.name}</span>
+                    <span className="ml-2 tabular-nums text-muted">
+                      {formatFileSize(String(file.size))}
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-muted">선택된 파일이 없습니다</span>
+                )}
+              </span>
+              <input
+                ref={(node) => {
+                  inputRefs.current[item.key] = node;
+                }}
+                type="file"
+                accept="application/pdf,.pdf"
+                onChange={(event) =>
+                  chooseFile(item.key, event.target.files?.[0])
+                }
+                className="sr-only"
+              />
+              <button
+                type="button"
+                onClick={() => inputRefs.current[item.key]?.click()}
+                className="h-9 rounded-lg border border-line bg-white px-3 text-small font-bold text-foreground/80 transition hover:border-accent hover:text-accent"
+              >
+                {file ? "파일 바꾸기" : "파일 선택"}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="mt-2 text-caption text-muted">
+        PDF만 가능하며 전체 합계 10MB 이하입니다. 현재{" "}
+        {formatFileSize(String(totalSize))}. 증권신고서와 투자설명서를 선택한 뒤
+        증권 신고 제출을 눌러 주세요.
+      </p>
+    </div>
+  );
+
   const progressPanel = (
-    <section aria-label="심사 진행 현황" className={panel}>
-      <h3 className="text-lead font-bold">심사 진행 현황</h3>
+    <section aria-label="신고 제출 상태" className={panel}>
+      <h3 className="text-lead font-bold">신고 제출 상태</h3>
       <div className="mt-4">
         <Stepper steps={view.steps} />
       </div>
@@ -273,6 +328,7 @@ export function FilingDetailClient({ view }: { view: FilingView }) {
             </span>
           </h3>
           <div className="mt-3">
+            {attachPicker}
             {view.docs.length > 0 ? (
               docList
             ) : (
@@ -310,6 +366,7 @@ export function FilingDetailClient({ view }: { view: FilingView }) {
           </span>
         </h3>
         <div className="mt-3">
+          {attachPicker}
           {view.docs.length > 0 ? (
             docList
           ) : (
@@ -319,7 +376,8 @@ export function FilingDetailClient({ view }: { view: FilingView }) {
           )}
         </div>
         <p className="mt-3 text-small text-muted">
-          파일 저장소 연동 전이라 시연용 파일 정보만 표시합니다.
+          파일 저장소 연동 전이라 열기 링크는 올린 직후 이 브라우저 탭에서만
+          열립니다.
         </p>
       </section>
     ),
@@ -359,8 +417,11 @@ export function FilingDetailClient({ view }: { view: FilingView }) {
       ),
   };
 
-  const primaryDisabledReason =
-    view.next === null ? "효력이 이미 발생한 신고서입니다." : undefined;
+  const primaryDisabledReason = !view.canSubmit
+    ? "이미 신고 승인이 완료되었습니다."
+    : !requiredReady
+      ? "첨부 서류에서 증권신고서와 투자설명서 PDF를 먼저 선택해 주세요."
+      : undefined;
 
   return (
     <section
@@ -388,20 +449,6 @@ export function FilingDetailClient({ view }: { view: FilingView }) {
           </button>
           <button
             type="button"
-            disabled={!view.canCorrect}
-            title={
-              view.canCorrect
-                ? undefined
-                : "제출 후 수리 전 신고서만 보완 요청을 등록할 수 있습니다."
-            }
-            onClick={() => open("correct")}
-            className={`${buttonBase} border border-line bg-white text-foreground/85 hover:border-accent hover:text-accent`}
-          >
-            <EditIcon className="h-4 w-4" />
-            보완요청 등록
-          </button>
-          <button
-            type="button"
             onClick={() => open("opinion")}
             className={`${buttonBase} border border-line bg-white text-foreground/85 hover:border-accent hover:text-accent`}
           >
@@ -409,13 +456,13 @@ export function FilingDetailClient({ view }: { view: FilingView }) {
           </button>
           <button
             type="button"
-            disabled={view.next === null}
+            disabled={!view.canSubmit || !requiredReady}
             title={primaryDisabledReason}
-            onClick={() => view.next && open(view.next)}
+            onClick={() => open("submit")}
             className={`${buttonBase} bg-accent text-white shadow-[0_4px_12px_rgb(36_130_197/0.25)] hover:brightness-95`}
           >
             <CheckIcon className="h-4 w-4" />
-            {view.next ? NEXT_LABEL[view.next] : "효력 등록"}
+            증권 신고 제출
           </button>
         </div>
       </header>
@@ -485,11 +532,7 @@ export function FilingDetailClient({ view }: { view: FilingView }) {
             className="max-h-[92vh] w-full max-w-[500px] overflow-y-auto rounded-2xl bg-white px-6 py-6 shadow-lift"
           >
             <h2 id="filing-dialog-title" className="text-title font-bold">
-              {mode === "opinion"
-                ? "심사 의견 조회"
-                : mode === "correct"
-                  ? "보완 요청을 등록할까요?"
-                  : dialogCopy[mode].title}
+              {mode === "opinion" ? "심사 의견 조회" : SUBMIT_COPY.title}
             </h2>
             <p className="mt-1 text-small text-muted">
               {view.productNo} · {view.title}
@@ -516,41 +559,10 @@ export function FilingDetailClient({ view }: { view: FilingView }) {
                 </ul>
               ))}
             {mode === "submit" && (
-              <div className="mt-4 flex flex-col gap-3">
-                <p className="rounded-xl bg-brand-soft px-4 py-3 text-small">
-                  {dialogCopy.submit.body}
-                </p>
-                <label className="flex flex-col gap-1.5 text-small font-bold">
-                  제출 메모 (선택)
-                  <textarea
-                    value={text}
-                    maxLength={MEMO_MAX}
-                    onChange={(event) => setText(event.target.value)}
-                    rows={3}
-                    className={`${textareaClass} font-normal`}
-                  />
-                </label>
-              </div>
-            )}
-            {mode === "correct" && (
-              <label className="mt-4 flex flex-col gap-1.5 text-small font-bold">
-                보완 요청 사유 (필수)
-                <textarea
-                  value={text}
-                  maxLength={REASON_MAX}
-                  onChange={(event) => setText(event.target.value)}
-                  rows={4}
-                  placeholder="신고서에서 보완해야 할 내용을 입력하세요."
-                  className={`${textareaClass} font-normal`}
-                />
-              </label>
-            )}
-            {(mode === "start" || mode === "accept" || mode === "effect") && (
               <p className="mt-4 rounded-xl bg-brand-soft px-4 py-3 text-small">
-                {dialogCopy[mode].body}
+                {SUBMIT_COPY.body}
               </p>
             )}
-
             {error && (
               <p
                 role="alert"
@@ -571,18 +583,10 @@ export function FilingDetailClient({ view }: { view: FilingView }) {
                 <button
                   type="button"
                   onClick={submit}
-                  disabled={
-                    pending || (mode === "correct" && text.trim() === "")
-                  }
-                  className={`h-11 flex-1 rounded-xl text-body font-bold text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-40 ${
-                    mode === "correct" ? "bg-up" : "bg-accent"
-                  }`}
+                  disabled={pending}
+                  className="h-11 flex-1 rounded-xl bg-accent text-body font-bold text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  {pending
-                    ? "처리 중…"
-                    : mode === "correct"
-                      ? "보완 요청"
-                      : dialogCopy[mode].confirm}
+                  {pending ? "처리 중…" : SUBMIT_COPY.confirm}
                 </button>
               )}
             </div>

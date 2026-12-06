@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { issuerApi } from "@/shared/api/browser-auth";
+import { ApiError } from "@/shared/api/errors";
 import { isMockMode } from "@/shared/config/env";
 import { unwrap, useIdempotencyKey } from "./api";
 
@@ -18,6 +19,15 @@ function useAction<TInput, TOutput>(
     onSuccess: async () => {
       key.renew();
       await client.invalidateQueries();
+    },
+    // 상태·버전 충돌로 거절되면 최신 값으로 다시 요청하므로, 같은 키에 다른 본문이 가지 않게 키를 바꾼다.
+    onError: (error) => {
+      if (
+        error instanceof ApiError &&
+        error.status >= 409 &&
+        error.status <= 422
+      )
+        key.renew();
     },
   });
 }
@@ -75,56 +85,39 @@ export function useConsentContract() {
   );
 }
 
-export function useSubmitReport() {
-  const key = useIdempotencyKey();
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: async (input: {
-      actualRevenue: string;
-      actualCost: string;
-      progress: string;
-    }) => {
-      const created = await unwrap(
-        issuerApi.POST(
-          "/api/v1/issuer/distribution-rounds/{roundId}/performance-reports",
-          {
-            params: {
-              path: { roundId: MOCK_ID },
-              header: { "Idempotency-Key": key.current() },
-            },
-            body: input,
-          },
-        ),
-      );
-      return unwrap(
-        issuerApi.POST("/api/v1/issuer/performance-reports/{reportId}/submit", {
+export function useSubmitReport(projectId: string) {
+  return useAction(
+    (
+      input: {
+        periodStart: string;
+        periodEnd: string;
+        documentIds: string[];
+        summary: string;
+      },
+      key,
+    ) =>
+      unwrap(
+        issuerApi.POST("/api/v1/projects/{id}/performance-reports", {
           params: {
-            path: { reportId: created.reportId },
-            header: { "Idempotency-Key": `${key.current()}-submit` },
+            path: { id: projectId },
+            header: { "Idempotency-Key": key },
           },
+          body: input,
         }),
-      );
-    },
-    onSuccess: async () => {
-      key.renew();
-      await client.invalidateQueries();
-    },
-  });
+      ),
+  );
 }
 
 export function useRequestPayment() {
-  return useAction((_: void, key) =>
+  return useAction((input: { roundId: string; expectedVersion: number }, key) =>
     unwrap(
-      issuerApi.POST(
-        "/api/v1/issuer/distribution-rounds/{roundId}/payment-requests",
-        {
-          params: {
-            path: { roundId: MOCK_ID },
-            header: { "Idempotency-Key": key },
-          },
-          body: { fundingConfirmed: true },
+      issuerApi.POST("/api/v1/distributions/{id}/payout-requests", {
+        params: {
+          path: { id: input.roundId },
+          header: { "Idempotency-Key": key },
         },
-      ),
+        body: { expectedVersion: input.expectedVersion },
+      }),
     ),
   );
 }

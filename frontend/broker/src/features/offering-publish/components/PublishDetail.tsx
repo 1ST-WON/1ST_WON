@@ -8,7 +8,7 @@ import { formatKstDateTime } from "@/shared/lib/datetime";
 import { formatUnits, formatWon } from "@/shared/lib/money";
 import { formatBp } from "@/shared/lib/percent";
 import { SETTLEMENT_CYCLE_LABELS } from "@/features/products/types";
-import { requirementsOf, type PublishRow } from "../store";
+import { type PublishRow } from "../store";
 import { PublishDetailClient, type PublishView } from "./PublishDetailClient";
 
 const PRIVATE_ITEMS = [
@@ -17,18 +17,15 @@ const PRIVATE_ITEMS = [
   "대표자 개인정보",
   "심사 담당자 내부 의견",
 ];
-const HISTORY_ACTION = /투자설명서|공개|증권신고|실사|발행·공모 조건/;
-
 async function buildView(row: PublishRow): Promise<PublishView> {
   const { offering, phase, productNo } = row;
   const { product, record } = offering;
   const { application, settings } = product;
   const { terms, structure, subscriptionLimit } = settings;
-  const requirements = requirementsOf(offering);
   const draft = await read<
     typeof import("@/features/offering-terms/store").draftOf
   >("features/offering-terms/store/draftOf", application.id);
-  const { prospectus, dueDiligence, publication } = record;
+  const { prospectus, publication } = record;
 
   const investorShare = structure ? formatBp(structure.investorShareBp) : "-";
   const companyShare = structure ? formatBp(structure.companyShareBp) : "-";
@@ -52,8 +49,7 @@ async function buildView(row: PublishRow): Promise<PublishView> {
       ["1좌 금액", formatWon(application.offer.unitPriceWon)],
       ["총 모집 좌수", units],
     ],
-    requirements,
-    allMet: requirements.every((item) => item.done),
+    version: record.version,
     summaryRows: [
       ["기업명", application.company.name],
       ["공모금액", eokWonLabel(application.offer.targetAmountWon)],
@@ -71,7 +67,8 @@ async function buildView(row: PublishRow): Promise<PublishView> {
           summary: prospectus.summary,
           riskNotice: prospectus.riskNotice,
           minimumConditions: prospectus.minimumConditions,
-          docName: prospectus.document?.name ?? "-",
+          docName: "투자설명서.pdf",
+          docUrl: prospectus.document?.url,
           registeredBy: prospectus.registeredBy,
           registeredAt: formatKstDateTime(prospectus.registeredAt),
         }
@@ -106,14 +103,6 @@ async function buildView(row: PublishRow): Promise<PublishView> {
       ["예상 매출·비용", "추정치 · 사업계획서 기준 (확정 수치 아님)"],
     ],
     privateItems: PRIVATE_ITEMS,
-    review:
-      dueDiligence?.result === "NO_ISSUE"
-        ? {
-            by: dueDiligence.recordedBy,
-            at: formatKstDateTime(dueDiligence.recordedAt),
-            findings: dueDiligence.findings,
-          }
-        : null,
     schedule: publication
       ? {
           openAt: formatKstDateTime(publication.openAt),
@@ -132,9 +121,20 @@ async function buildView(row: PublishRow): Promise<PublishView> {
       openLocal: draft?.offerFrom ? `${draft.offerFrom}T09:00` : "",
       closeLocal: draft?.offerTo ? `${draft.offerTo}T18:00` : "",
     },
-    history: application.history.filter((entry) =>
-      HISTORY_ACTION.test(entry.action),
-    ),
+    history: [
+      prospectus && {
+        at: prospectus.registeredAt,
+        actor: prospectus.registeredBy,
+        action: "투자설명서 등록",
+        note: prospectus.document?.name,
+      },
+      publication && {
+        at: publication.scheduledAt,
+        actor: publication.scheduledBy,
+        action: "상품 공개",
+        note: `청약 ${formatKstDateTime(publication.openAt)} ~ ${formatKstDateTime(publication.closeAt)}`,
+      },
+    ].filter((entry) => entry !== undefined && entry !== null),
   };
 }
 

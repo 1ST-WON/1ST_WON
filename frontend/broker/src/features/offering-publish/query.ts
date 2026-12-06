@@ -19,7 +19,6 @@ export function parsePublishQuery(raw: RawSearchParams): {
 } {
   const stage = single(raw.stage);
   const publish = single(raw.publish);
-  const subscription = single(raw.sub);
   const type = single(raw.type);
   const from = single(raw.from);
   const to = single(raw.to);
@@ -31,7 +30,6 @@ export function parsePublishQuery(raw: RawSearchParams): {
       company: single(raw.company),
       stage: isStage(stage) ? stage : undefined,
       publish: isStage(publish) ? publish : undefined,
-      subscription: isStage(subscription) ? subscription : undefined,
       type: isContractType(type) ? type : undefined,
       from: from && DATE_PATTERN.test(from) ? from : undefined,
       to: to && DATE_PATTERN.test(to) ? to : undefined,
@@ -53,7 +51,6 @@ export function publishHref(
   if (next.company) params.set("company", next.company);
   if (next.stage) params.set("stage", next.stage);
   if (next.publish) params.set("publish", next.publish);
-  if (next.subscription) params.set("sub", next.subscription);
   if (next.type) params.set("type", next.type);
   if (next.from) params.set("from", next.from);
   if (next.to) params.set("to", next.to);

@@ -2,34 +2,29 @@ import { typeOf } from "@/features/contracts/store";
 import { confirmedProductNos, draftOf } from "@/features/offering-terms/store";
 import {
   OfferingRuleError,
-  isProspectusCurrent,
   listOfferings,
   publicationPhase,
-  recordDueDiligence,
   registerProspectus,
   schedulePublication,
-  cancelPublication,
   type Offering,
 } from "@/features/offerings/store";
-import {
-  FILING_STATUS_LABELS,
-  type PublicationPhase,
-} from "@/features/offerings/types";
+import { type PublicationPhase } from "@/features/offerings/types";
 import { kstDateKey } from "@/shared/lib/datetime";
 import {
-  FINDINGS_MAX,
   RISK_NOTICE_MAX,
   RISK_NOTICE_MIN,
   STAGES,
   SUMMARY_MAX,
+  stageOf,
+  type PublishStage,
   type PublishQuery,
-  type Requirement,
 } from "./types";
 
 export interface PublishRow {
   productNo: string;
   offering: Offering;
   phase: PublicationPhase;
+  stage: PublishStage;
 }
 
 function includes(haystack: string, needle?: string) {
@@ -37,21 +32,16 @@ function includes(haystack: string, needle?: string) {
   return !text || haystack.toLowerCase().includes(text);
 }
 
-/** 발행·공모 조건을 확정한 상품이 공개 관리 대상이다. */
+/** 조건을 확정하고 증권신고 효력이 발생한 상품만 공개 관리 대상이다. */
 function allRows(nowIso: string): PublishRow[] {
   const productNos = confirmedProductNos();
   return listOfferings()
     .flatMap((offering): PublishRow[] => {
       const productNo = productNos.get(offering.product.application.id);
-      return productNo
-        ? [
-            {
-              productNo,
-              offering,
-              phase: publicationPhase(offering.record, nowIso),
-            },
-          ]
-        : [];
+      if (!productNo || offering.record.filing.status !== "EFFECTIVE")
+        return [];
+      const phase = publicationPhase(offering.record, nowIso);
+      return [{ productNo, offering, phase, stage: stageOf(phase) }];
     })
     .sort((a, b) => b.productNo.localeCompare(a.productNo));
 }
@@ -64,8 +54,7 @@ function matches(row: PublishRow, filter: PublishFilter) {
   if (!includes(application.project.title, filter.title)) return false;
   if (!includes(application.company.name, filter.company)) return false;
   if (filter.type && typeOf(application) !== filter.type) return false;
-  if (filter.publish && row.phase !== filter.publish) return false;
-  if (filter.subscription && row.phase !== filter.subscription) return false;
+  if (filter.publish && row.stage !== filter.publish) return false;
   if (filter.from || filter.to) {
     const scheduledAt = row.offering.record.publication?.scheduledAt;
     if (!scheduledAt) return false;
@@ -82,7 +71,7 @@ export function searchPublish(
 ): { items: PublishRow[]; totalCount: number } {
   const filtered = allRows(nowIso)
     .filter((row) => matches(row, query))
-    .filter((row) => !query.stage || row.phase === query.stage);
+    .filter((row) => !query.stage || row.stage === query.stage);
   const start = (query.page - 1) * query.size;
   return {
     items: filtered.slice(start, start + query.size),
@@ -93,13 +82,13 @@ export function searchPublish(
 export function countByStage(
   filter: PublishFilter,
   nowIso: string,
-): Record<PublicationPhase | "ALL", number> {
+): Record<PublishStage | "ALL", number> {
   const counts = Object.fromEntries(
     [...STAGES, "ALL"].map((key) => [key, 0]),
-  ) as Record<PublicationPhase | "ALL", number>;
+  ) as Record<PublishStage | "ALL", number>;
   for (const row of allRows(nowIso)) {
     if (!matches(row, filter)) continue;
-    counts[row.phase] += 1;
+    counts[row.stage] += 1;
     counts.ALL += 1;
   }
   return counts;
@@ -112,50 +101,6 @@ export function getPublishRow(
   return allRows(nowIso).find((row) => row.productNo === productNo) ?? null;
 }
 
-/** 공개 요건 5가지. 모두 충족해야 상품을 공개할 수 있다. */
-export function requirementsOf(offering: Offering): Requirement[] {
-  const { record } = offering;
-  const { filing, prospectus, dueDiligence } = record;
-  const current = isProspectusCurrent(offering);
-  const hasRisk = Boolean(prospectus?.riskNotice.trim()) && current;
-  return [
-    {
-      id: "terms",
-      label: "발행·공모 조건 확정",
-      done: true,
-      detail: "조건 확정 완료",
-    },
-    {
-      id: "filing",
-      label: "증권신고 효력 확인",
-      done: filing.status === "EFFECTIVE",
-      detail: FILING_STATUS_LABELS[filing.status],
-    },
-    {
-      id: "prospectus",
-      label: "투자설명서 등록",
-      done: current,
-      detail: !prospectus
-        ? "미등록"
-        : current
-          ? "등록 완료"
-          : "발행 조건 변경 · 재등록 필요",
-    },
-    {
-      id: "risk",
-      label: "투자위험·권리 정보 등록",
-      done: hasRisk,
-      detail: hasRisk ? "등록 완료" : "미등록",
-    },
-    {
-      id: "review",
-      label: "투자자 공개 정보 검토",
-      done: dueDiligence?.result === "NO_ISSUE",
-      detail: dueDiligence?.result === "NO_ISSUE" ? "검토 완료" : "검토 대기",
-    },
-  ];
-}
-
 function mustGetRow(productNo: string, nowIso: string): PublishRow {
   const row = getPublishRow(productNo, nowIso);
   if (!row)
@@ -163,7 +108,7 @@ function mustGetRow(productNo: string, nowIso: string): PublishRow {
   return row;
 }
 
-/** 공개 정보(투자설명서 요약·투자위험 고지)를 등록·수정한다. 첨부 파일 저장소 연동 전이라 파일은 시연용 정보만 남긴다. */
+/** 투자설명서의 요약·투자위험 고지를 수정한다. PDF는 증권신고 제출 때 첨부한 파일을 그대로 쓴다. */
 export function savePublicInfo(
   productNo: string,
   input: { summary: string; riskNotice: string },
@@ -193,49 +138,14 @@ export function savePublicInfo(
       `투자위험 고지는 ${RISK_NOTICE_MAX}자 이내로 입력해 주세요.`,
     );
   }
-  const { application } = offering.product;
-  const document = offering.record.prospectus?.document ?? {
-    name: `투자설명서_${application.company.name}.pdf`,
-    sizeBytes: "2210334",
-    uploadedAt: nowIso,
-  };
-  registerProspectus(application.id, { summary, riskNotice, document }, actor);
-}
-
-/** 공개될 정보를 담당자가 검토했다는 기록. 실사 기록(이상 없음)으로 남긴다. */
-export function completeReview(
-  productNo: string,
-  findings: string,
-  actor: string,
-  nowIso: string,
-) {
-  const row = mustGetRow(productNo, nowIso);
-  const text = findings.trim();
-  if (
-    !isProspectusCurrent(row.offering) ||
-    !row.offering.record.prospectus?.riskNotice.trim()
-  ) {
+  if (!offering.record.prospectus?.document)
     throw new OfferingRuleError(
-      "OFR-014",
-      "투자설명서와 투자위험·권리 정보를 먼저 등록해 주세요.",
+      "OFR-011",
+      "신고 때 첨부한 투자설명서가 없습니다. 증권신고 관리에서 증권 신고를 먼저 제출해 주세요.",
     );
-  }
-  if (text === "")
-    throw new OfferingRuleError("OFR-015", "검토 의견을 입력해 주세요.");
-  if (text.length > FINDINGS_MAX) {
-    throw new OfferingRuleError(
-      "OFR-015",
-      `검토 의견은 ${FINDINGS_MAX}자 이내로 입력해 주세요.`,
-    );
-  }
-  recordDueDiligence(
-    row.offering.product.application.id,
-    {
-      conductedOn: kstDateKey(nowIso),
-      method: "DOCUMENT",
-      findings: text,
-      result: "NO_ISSUE",
-    },
+  registerProspectus(
+    offering.product.application.id,
+    { summary, riskNotice },
     actor,
   );
 }
@@ -244,6 +154,7 @@ export function publish(
   productNo: string,
   openAt: string,
   closeAt: string,
+  expectedVersion: number,
   actor: string,
   nowIso: string,
 ) {
@@ -253,12 +164,8 @@ export function publish(
     { openAt, closeAt },
     actor,
     nowIso,
+    expectedVersion,
   );
-}
-
-export function cancel(productNo: string, actor: string, nowIso: string) {
-  const row = mustGetRow(productNo, nowIso);
-  cancelPublication(row.offering.product.application.id, actor, nowIso);
 }
 
 export { OfferingRuleError };

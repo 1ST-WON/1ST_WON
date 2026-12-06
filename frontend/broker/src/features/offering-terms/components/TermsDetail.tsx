@@ -3,7 +3,6 @@ import { read } from "@/shared/api/portal";
 import { eokWonLabel, projectPeriodOf } from "@/features/applications/metrics";
 
 import { CONTRACT_STATUS_LABELS } from "@/features/contracts/types";
-import { formatWon } from "@/shared/lib/money";
 import { approvedAmountOf, POLICY } from "../rules";
 import { type ConditionRow } from "../store";
 import { SECURITY_TYPE } from "../types";
@@ -11,7 +10,6 @@ import { TermsDetailClient, type TermsView } from "./TermsDetailClient";
 
 async function buildView(row: ConditionRow): Promise<TermsView> {
   const { condition, application } = row;
-  const { ipValuation } = application;
   const contract = await read<
     typeof import("@/features/contracts/store").contractOf
   >("features/contracts/store/contractOf", application.id);
@@ -41,14 +39,6 @@ async function buildView(row: ConditionRow): Promise<TermsView> {
       [
         "사업 심사 결과",
         application.status === "APPROVED" ? "승인 완료" : "미승인",
-      ],
-      [
-        "가치평가 결과",
-        ipValuation.status === "APPROVED" ? "승인 완료" : "미승인",
-      ],
-      [
-        "가치평가 금액",
-        ipValuation.amountWon ? formatWon(ipValuation.amountWon) : "-",
       ],
       ["증권 유형", SECURITY_TYPE],
       ["심사 승인 조달금액", eokWonLabel(approvedAmountOf(application))],

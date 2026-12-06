@@ -1,11 +1,6 @@
 import Link from "@/shared/ui/Link";
 import { termsHref } from "../query";
-import {
-  TERM_STATUSES,
-  TERM_STATUS_LABELS,
-  type TermStatus,
-  type TermsQuery,
-} from "../types";
+import { TERM_STATUS_LABELS, type TermStatus, type TermsQuery } from "../types";
 
 export function TermsStatusTabs({
   counts,
@@ -14,12 +9,22 @@ export function TermsStatusTabs({
   counts: Record<TermStatus | "ALL", number>;
   query: TermsQuery;
 }) {
-  const tabs: Array<{ key: TermStatus | "ALL"; label: string }> = [
-    { key: "ALL", label: "전체" },
-    ...TERM_STATUSES.map((status) => ({
-      key: status,
-      label: TERM_STATUS_LABELS[status],
-    })),
+  const tabs: Array<{
+    key: "ALL" | "REVIEWING" | "CONFIRMED";
+    label: string;
+    count: number;
+  }> = [
+    { key: "ALL", label: "전체", count: counts.ALL },
+    {
+      key: "REVIEWING",
+      label: TERM_STATUS_LABELS.REVIEWING,
+      count: counts.REVIEWING,
+    },
+    {
+      key: "CONFIRMED",
+      label: TERM_STATUS_LABELS.CONFIRMED,
+      count: counts.CONFIRMED,
+    },
   ];
 
   return (
@@ -45,7 +50,7 @@ export function TermsStatusTabs({
                 }`}
               >
                 {tab.label}
-                <span className="tabular-nums">{counts[tab.key]}</span>
+                <span className="tabular-nums">{tab.count}</span>
               </Link>
             </li>
           );

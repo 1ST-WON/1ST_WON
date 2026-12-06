@@ -1,11 +1,13 @@
 import { useState } from "react";
+import { ApiError } from "@/shared/api/errors";
 import { formatWon } from "@/shared/lib/money";
-import { useDistributions } from "../api";
 import {
-  ISSUER_ACTIONS_ENABLED,
-  useRequestPayment,
-  useSubmitReport,
-} from "../actions";
+  useDistributions,
+  usePerformanceReports,
+  useUploadedDocs,
+} from "../api";
+import { useRequestPayment, useSubmitReport } from "../actions";
+import { DocUpload } from "../components/DocUpload";
 import {
   Badge,
   Callout,
@@ -15,11 +17,14 @@ import {
   Kv,
   Loaded,
 } from "../components/ui";
-import { dateTime, DISTRIBUTION_STATUS } from "../labels";
+import { DOC_TYPES, REPORT_STATUS, dateTime, roundDisplay } from "../labels";
+import type { DocType } from "../labels";
 import type { TabProps } from "./types";
 
-const WON = /^\d{1,19}$/;
-const PERCENT = /^(100|[1-9]?\d)$/;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_SUMMARY = 2000;
+const REPORT_UPLOAD_HINT =
+  "PDF·JPG·PNG · 10MB 이하 · 올린 증빙은 아래에서 고를 수 있어요.";
 
 function BeforeIssue() {
   return (
@@ -31,90 +36,182 @@ function BeforeIssue() {
   );
 }
 
-function ReportForm() {
-  const submit = useSubmitReport();
-  const [values, setValues] = useState({
-    actualRevenue: "",
-    actualCost: "",
-    progress: "",
-  });
+function ReportForm({ projectId }: { projectId: string }) {
+  const submit = useSubmitReport(projectId);
+  const { docs, add } = useUploadedDocs(projectId);
+  const [periodStart, setPeriodStart] = useState("");
+  const [periodEnd, setPeriodEnd] = useState("");
+  const [summary, setSummary] = useState("");
+  const [selected, setSelected] = useState<string[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
 
+  const toggle = (documentId: string) =>
+    setSelected((prev) =>
+      prev.includes(documentId)
+        ? prev.filter((id) => id !== documentId)
+        : [...prev, documentId],
+    );
+
   const send = () => {
-    if (!WON.test(values.actualRevenue) || !WON.test(values.actualCost)) {
-      return setProblem("매출과 비용은 숫자만 입력해 주세요.");
-    }
-    if (!PERCENT.test(values.progress))
-      return setProblem("진행률은 0~100 사이 정수로 입력해 주세요.");
+    const text = summary.trim();
+    if (!DATE.test(periodStart) || !DATE.test(periodEnd))
+      return setProblem("보고 기간을 입력해 주세요.");
+    if (periodEnd < periodStart)
+      return setProblem("종료일은 시작일 이후여야 해요.");
+    if (!text) return setProblem("실적 요약을 입력해 주세요.");
+    if (text.length > MAX_SUMMARY)
+      return setProblem(`실적 요약은 ${MAX_SUMMARY}자 이하로 입력해 주세요.`);
+    if (!selected.length) return setProblem("증빙을 1개 이상 선택해 주세요.");
     setProblem(null);
-    submit.mutate(values);
+    submit.mutate(
+      { periodStart, periodEnd, summary: text, documentIds: selected },
+      {
+        onSuccess: () => {
+          setPeriodStart("");
+          setPeriodEnd("");
+          setSummary("");
+          setSelected([]);
+        },
+      },
+    );
   };
-  const field = (key: keyof typeof values, label: string, suffix: string) => (
-    <div className="pg-field">
-      <label htmlFor={key}>{label}</label>
-      <div className="pg-suffix">
-        <input
-          id={key}
-          className="pg-input"
-          inputMode="numeric"
-          autoComplete="off"
-          value={values[key]}
-          onChange={(e) =>
-            setValues({ ...values, [key]: e.target.value.replace(/\D/g, "") })
-          }
-        />
-        <span>{suffix}</span>
-      </div>
-    </div>
-  );
 
   return (
     <Card title="실적 제출">
-      {ISSUER_ACTIONS_ENABLED ? (
-        <>
-          <div className="pg-form-grid">
-            {field("actualRevenue", "실제 매출", "원")}
-            {field("actualCost", "실제 비용", "원")}
-            {field("progress", "사업 진행률", "%")}
-          </div>
-          {problem && (
-            <p role="alert" className="pg-err">
-              {problem}
-            </p>
-          )}
-          {submit.isError && <ErrorNote error={submit.error} />}
-          {submit.isSuccess && (
-            <Callout tone="ok">
-              실적을 제출했어요. 증권사 검토를 기다려 주세요.
-            </Callout>
-          )}
-          <div className="pg-right">
-            <button
-              className="pg-btn primary"
-              type="button"
-              disabled={submit.isPending || submit.isSuccess}
-              onClick={send}
-            >
-              {submit.isPending ? "제출 중…" : "실적 제출"}
-            </button>
-          </div>
-        </>
-      ) : (
-        <Callout tone="warn">
-          실적 제출 API는 명세에서 회차·증권 ID가 정수로 정의돼 있어 증권
-          ID(UUID)와 맞지 않아요. 명세가 정리되면 연결돼요.
+      <div className="pg-form-grid">
+        <div className="pg-field">
+          <label htmlFor="periodStart">보고 시작일</label>
+          <input
+            id="periodStart"
+            className="pg-input"
+            type="date"
+            value={periodStart}
+            onChange={(e) => setPeriodStart(e.target.value)}
+          />
+        </div>
+        <div className="pg-field">
+          <label htmlFor="periodEnd">보고 종료일</label>
+          <input
+            id="periodEnd"
+            className="pg-input"
+            type="date"
+            value={periodEnd}
+            onChange={(e) => setPeriodEnd(e.target.value)}
+          />
+        </div>
+      </div>
+      <div className="pg-field">
+        <label htmlFor="summary">실적 요약</label>
+        <textarea
+          id="summary"
+          className="pg-input"
+          rows={4}
+          value={summary}
+          onChange={(e) => setSummary(e.target.value)}
+        />
+      </div>
+      <div className="pg-field">
+        <span>증빙 선택</span>
+        {docs.length ? (
+          docs.map((doc) => (
+            <label key={doc.documentId} className="pg-row">
+              <input
+                type="checkbox"
+                checked={selected.includes(doc.documentId)}
+                onChange={() => toggle(doc.documentId)}
+              />
+              {DOC_TYPES[doc.documentType as DocType] ?? doc.documentType} ·{" "}
+              {doc.fileName}
+            </label>
+          ))
+        ) : (
+          <p className="pg-hint">
+            이 화면에서 올린 증빙이 없어요. 아래에서 파일을 올려 주세요.
+          </p>
+        )}
+        <DocUpload
+          projectId={projectId}
+          defaultType="OTHER"
+          hint={REPORT_UPLOAD_HINT}
+          onUploaded={(doc) => {
+            add(doc);
+            setSelected((prev) => [...prev, doc.documentId]);
+          }}
+        />
+      </div>
+      {problem && (
+        <p role="alert" className="pg-err">
+          {problem}
+        </p>
+      )}
+      {submit.isError && <ErrorNote error={submit.error} />}
+      {submit.isSuccess && (
+        <Callout tone="ok">
+          실적을 제출했어요. 증권사 검토를 기다려 주세요.
         </Callout>
       )}
+      <div className="pg-right">
+        <button
+          className="pg-btn primary"
+          type="button"
+          disabled={submit.isPending}
+          onClick={send}
+        >
+          {submit.isPending ? "제출 중…" : "실적 제출"}
+        </button>
+      </div>
     </Card>
   );
 }
 
-export function DistributionTab({ project }: TabProps) {
+function ReportList({ projectId }: { projectId: string }) {
+  const reports = usePerformanceReports(projectId);
+  return (
+    <Loaded query={reports}>
+      {(data) => (
+        <Card title="제출한 실적">
+          {data.items.length ? (
+            <table className="pg-table">
+              <thead>
+                <tr>
+                  <th>검토 상태</th>
+                  <th>사유</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.items.map((item) => {
+                  const status = REPORT_STATUS[item.reviewStatus];
+                  return (
+                    <tr key={item.reportId}>
+                      <td>
+                        <Badge tone={status?.tone}>
+                          {status?.label ?? item.reviewStatus}
+                        </Badge>
+                      </td>
+                      <td>{item.reason ?? "—"}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          ) : (
+            <Empty title="제출한 실적이 없어요">
+              실적을 제출하면 증권사 검토 상태가 이곳에 표시돼요.
+            </Empty>
+          )}
+        </Card>
+      )}
+    </Loaded>
+  );
+}
+
+export function DistributionTab({ projectId, project }: TabProps) {
   const distributions = useDistributions(project.securityId);
   if (!project.securityId) return <BeforeIssue />;
   return (
     <>
-      <ReportForm />
+      <ReportForm projectId={projectId} />
+      <ReportList projectId={projectId} />
       <Loaded query={distributions}>
         {(data) => (
           <Card title="분배 회차">
@@ -149,14 +246,12 @@ function RoundTable({ items }: { items: Round[] }) {
       </thead>
       <tbody>
         {items.map((item) => {
-          const status = DISTRIBUTION_STATUS[item.status];
+          const status = roundDisplay(item);
           return (
             <tr key={item.roundId}>
               <td>{dateTime(item.recordAt).slice(0, 10)}</td>
               <td>
-                <Badge tone={status?.tone}>
-                  {status?.label ?? item.status}
-                </Badge>
+                <Badge tone={status.tone}>{status.label}</Badge>
               </td>
               <td className="num">{formatWon(item.totalPayableAmount)}</td>
               <td className="num">{formatWon(item.paidAmount)}</td>
@@ -189,8 +284,8 @@ export function ProfitTab({ project }: TabProps) {
           <Card
             title="이익 분배"
             badge={
-              <Badge tone={DISTRIBUTION_STATUS[round.status]?.tone}>
-                {DISTRIBUTION_STATUS[round.status]?.label ?? round.status}
+              <Badge tone={roundDisplay(round).tone}>
+                {roundDisplay(round).label}
               </Badge>
             }
           >
@@ -211,6 +306,7 @@ export function ProfitTab({ project }: TabProps) {
 export function PayoutTab({ project }: TabProps) {
   const distributions = useDistributions(project.securityId);
   const pay = useRequestPayment();
+  const [requestedVersion, setRequestedVersion] = useState<number | null>(null);
   if (!project.securityId) return <BeforeIssue />;
   return (
     <Loaded query={distributions}>
@@ -225,28 +321,63 @@ export function PayoutTab({ project }: TabProps) {
             </Card>
           );
         }
-        const canRequest =
-          round.status === "CONFIRMED" && ISSUER_ACTIONS_ENABLED;
+        const display = roundDisplay(round);
+        const beforeRequest =
+          round.status === "CONFIRMED" && !round.payoutRequestId;
+        const waiting = requestedVersion !== null && beforeRequest;
+        const changed = waiting && round.version !== requestedVersion;
+        const checking = waiting && !changed;
+        const canRequest = beforeRequest && !checking;
+        const conflict = pay.error instanceof ApiError ? pay.error.code : null;
+        const versionChanged = changed || conflict === "COMMON-005";
+        const request = () => {
+          setRequestedVersion(null);
+          pay.mutate(
+            { roundId: round.roundId, expectedVersion: round.version },
+            {
+              onSuccess: () => setRequestedVersion(round.version),
+              onError: (error) => {
+                if (
+                  error instanceof ApiError &&
+                  (error.code === "COMMON-005" || error.code === "COMMON-007")
+                )
+                  void distributions.refetch();
+              },
+            },
+          );
+        };
+        const requestLabel = round.payoutRequestId
+          ? "접수 완료"
+          : checking
+            ? "접수 확인 중"
+            : "요청 전";
         return (
           <Card
             title="지급 결과"
-            badge={
-              <Badge tone={DISTRIBUTION_STATUS[round.status]?.tone}>
-                {DISTRIBUTION_STATUS[round.status]?.label ?? round.status}
-              </Badge>
-            }
+            badge={<Badge tone={display.tone}>{display.label}</Badge>}
           >
             <Kv
               rows={[
                 ["분배 예정액", formatWon(round.totalPayableAmount)],
                 ["실제 지급액", formatWon(round.paidAmount)],
-                ["지급 요청", round.payoutRequestId ? "접수 완료" : "요청 전"],
+                ["지급 요청", requestLabel],
               ]}
             />
-            {round.status === "CONFIRMED" && !ISSUER_ACTIONS_ENABLED && (
+            {versionChanged && (
               <Callout tone="warn">
-                지급 요청 API는 명세에서 회차 ID가 정수로 정의돼 있어 회차
-                ID(UUID)와 맞지 않아요. 명세가 정리되면 연결돼요.
+                회차 정보가 변경되었습니다. 최신 내용을 확인해 주세요.
+              </Callout>
+            )}
+            {checking && (
+              <Callout>
+                지급 요청을 보냈어요. 증권사 접수를 확인하고 있어요.
+                <button
+                  className="pg-btn"
+                  type="button"
+                  onClick={() => void distributions.refetch()}
+                >
+                  다시 확인
+                </button>
               </Callout>
             )}
             {canRequest && (
@@ -255,13 +386,20 @@ export function PayoutTab({ project }: TabProps) {
                   className="pg-btn primary"
                   type="button"
                   disabled={pay.isPending}
-                  onClick={() => pay.mutate()}
+                  onClick={request}
                 >
                   {pay.isPending ? "요청 중…" : "지급 요청"}
                 </button>
               </div>
             )}
-            {pay.isError && <ErrorNote error={pay.error} />}
+            {conflict === "COMMON-007" && (
+              <Callout tone="warn">
+                이미 접수된 지급 요청이에요. 최신 상태를 불러왔어요.
+              </Callout>
+            )}
+            {pay.isError && !versionChanged && conflict !== "COMMON-007" && (
+              <ErrorNote error={pay.error} />
+            )}
           </Card>
         );
       }}

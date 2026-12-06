@@ -163,6 +163,21 @@ export function useTradingSummary(securityId: string | null | undefined) {
   );
 }
 
+export function usePerformanceReports(projectId: string) {
+  return useQuery({
+    queryKey: ["performance-reports", projectId],
+    queryFn: () =>
+      unwrap(
+        issuerApi.GET("/api/v1/projects/{id}/performance-reports", {
+          params: {
+            path: { id: projectId },
+            query: { page: 0, size: PAGE_SIZE },
+          },
+        }),
+      ),
+  });
+}
+
 export function useRightsEvents(securityId: string | null | undefined) {
   return useQuery(
     enabledQuery(["rights-events"], securityId, (id) =>

@@ -1,5 +1,4 @@
 import Link from "@/shared/ui/Link";
-import { CONTRACT_TYPES } from "@/features/contracts/types";
 import { RefreshIcon, SearchIcon } from "@/shared/ui/icons";
 import { STAGES, STAGE_LABELS, type FilingQuery } from "../types";
 
@@ -39,21 +38,6 @@ export function FilingFilters({ query }: { query: FilingQuery }) {
           placeholder="기업명 입력"
           className={`${fieldClass} w-[150px]`}
         />
-      </label>
-      <label className="flex items-center gap-3 text-body font-bold">
-        신고서 유형
-        <select
-          name="type"
-          defaultValue={query.type ?? ""}
-          className={`${fieldClass} w-[170px]`}
-        >
-          <option value="">전체</option>
-          {CONTRACT_TYPES.map((type) => (
-            <option key={type} value={type}>
-              {type}
-            </option>
-          ))}
-        </select>
       </label>
       <label className="flex items-center gap-3 text-body font-bold">
         신고서 상태

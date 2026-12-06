@@ -1,12 +1,11 @@
 import type { HistoryEntry } from "@/features/applications/types";
 
-export const TERM_STATUSES = ["REVIEWING", "PENDING", "CONFIRMED"] as const;
+export const TERM_STATUSES = ["REVIEWING", "CONFIRMED"] as const;
 export type TermStatus = (typeof TERM_STATUSES)[number];
 
 export const TERM_STATUS_LABELS: Record<TermStatus, string> = {
   REVIEWING: "조건 검토 중",
-  PENDING: "승인 대기",
-  CONFIRMED: "확정 완료",
+  CONFIRMED: "조건 확정",
 };
 
 export function isTermStatus(value: unknown): value is TermStatus {

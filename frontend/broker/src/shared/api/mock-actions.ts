@@ -87,11 +87,6 @@ export const actions = {
     module6.executePayoutAction,
   "features/distribution/actions/retryPayoutAction": module6.retryPayoutAction,
   "features/filings/actions/submitFilingAction": module7.submitFilingAction,
-  "features/filings/actions/startReviewAction": module7.startReviewAction,
-  "features/filings/actions/acceptFilingAction": module7.acceptFilingAction,
-  "features/filings/actions/requestCorrectionAction":
-    module7.requestCorrectionAction,
-  "features/filings/actions/registerEffectAction": module7.registerEffectAction,
   "features/issuance/actions/requestIssuanceAction":
     module8.requestIssuanceAction,
   "features/issuance/actions/mockKostoAction": module8.mockKostoAction,
@@ -117,14 +112,7 @@ export const actions = {
     module11.activateTradingAction,
   "features/offering-publish/actions/savePublicInfoAction":
     module12.savePublicInfoAction,
-  "features/offering-publish/actions/completeReviewAction":
-    module12.completeReviewAction,
   "features/offering-publish/actions/publishAction": module12.publishAction,
-  "features/offering-publish/actions/cancelPublicationAction":
-    module12.cancelPublicationAction,
-  "features/offering-terms/actions/saveDraftAction": module13.saveDraftAction,
-  "features/offering-terms/actions/requestReviewAction":
-    module13.requestReviewAction,
   "features/offering-terms/actions/confirmConditionsAction":
     module13.confirmConditionsAction,
   "features/offerings/actions/saveFilingDraftAction":
@@ -138,8 +126,6 @@ export const actions = {
     module14.recordDueDiligenceAction,
   "features/offerings/actions/schedulePublicationAction":
     module14.schedulePublicationAction,
-  "features/offerings/actions/cancelPublicationAction":
-    module14.cancelPublicationAction,
   "features/payment-refund/actions/completeProcessingAction":
     module15.completeProcessingAction,
   "features/payout/actions/registerPlanAction": module16.registerPlanAction,

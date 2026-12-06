@@ -5,14 +5,21 @@ import { ErrorNote } from "./ui";
 
 const MAX_BYTES = 10 * 1024 * 1024;
 
+const DEFAULT_HINT =
+  "PDF·JPG·PNG · 10MB 이하 · 심사 신청 후에는 변경할 수 없어요.";
+
 export function DocUpload({
   projectId,
   onUploaded,
+  defaultType = "BUSINESS_PLAN",
+  hint = DEFAULT_HINT,
 }: {
   projectId: string;
   onUploaded: (doc: UploadedDoc) => void;
+  defaultType?: DocType;
+  hint?: string;
 }) {
-  const [documentType, setDocumentType] = useState<DocType>("BUSINESS_PLAN");
+  const [documentType, setDocumentType] = useState<DocType>(defaultType);
   const [file, setFile] = useState<File | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const upload = useUploadDocument(projectId, (doc) => {
@@ -68,9 +75,7 @@ export function DocUpload({
         </p>
       )}
       {upload.isError && <ErrorNote error={upload.error} />}
-      <p className="pg-hint">
-        PDF·JPG·PNG · 10MB 이하 · 심사 신청 후에는 변경할 수 없어요.
-      </p>
+      <p className="pg-hint">{hint}</p>
     </div>
   );
 }

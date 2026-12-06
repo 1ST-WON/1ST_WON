@@ -19,6 +19,3 @@ export const recordDueDiligenceAction = mutate<
 export const schedulePublicationAction = mutate<
   typeof operations.schedulePublicationAction
 >("features/offerings/actions/schedulePublicationAction");
-export const cancelPublicationAction = mutate<
-  typeof operations.cancelPublicationAction
->("features/offerings/actions/cancelPublicationAction");

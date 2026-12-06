@@ -6,7 +6,7 @@ import {
   inputClass,
   primaryButtonClass,
 } from "@/shared/ui/form";
-import { cancelPublicationAction, schedulePublicationAction } from "../actions";
+import { schedulePublicationAction } from "../actions";
 import type { PublicationPhase } from "../types";
 
 interface PublicationFormProps {
@@ -32,7 +32,6 @@ export function PublicationForm({
 }: PublicationFormProps) {
   const [openAt, setOpenAt] = useState("");
   const [closeAt, setCloseAt] = useState("");
-  const [confirming, setConfirming] = useState(false);
   const [message, setMessage] = useState<{
     tone: "error" | "success";
     text: string;
@@ -54,15 +53,6 @@ export function PublicationForm({
         closeAtLocal: closeAt,
       });
       setMessage(result.ok ? null : { tone: "error", text: result.message });
-    });
-  }
-
-  function cancel() {
-    setMessage(null);
-    startTransition(async () => {
-      const result = await cancelPublicationAction(applicationId);
-      if (result.ok) setConfirming(false);
-      else setMessage({ tone: "error", text: result.message });
     });
   }
 
@@ -95,42 +85,6 @@ export function PublicationForm({
           {phase === "CLOSED" && "청약 기간이 끝났습니다."} (예약{" "}
           {scheduled.scheduledBy})
         </p>
-
-        {phase === "SCHEDULED" && (
-          <div className="mt-4 border-t border-line pt-4">
-            <FormMessage message={message} />
-            {confirming ? (
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                <p className="mr-auto text-small font-medium">
-                  공개 예약을 취소할까요?
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setConfirming(false)}
-                  className="h-10 rounded-xl border border-line px-4 text-small font-bold text-foreground/80"
-                >
-                  아니요
-                </button>
-                <button
-                  type="button"
-                  disabled={pending}
-                  onClick={cancel}
-                  className="h-10 rounded-xl bg-up px-4 text-small font-bold text-white disabled:opacity-40"
-                >
-                  {pending ? "취소 중…" : "예약 취소"}
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setConfirming(true)}
-                className="h-10 rounded-xl border border-[#f3c4c9] px-4 text-small font-bold text-up transition hover:bg-[#fdecee]"
-              >
-                공개 예약 취소
-              </button>
-            )}
-          </div>
-        )}
       </Card>
     );
   }

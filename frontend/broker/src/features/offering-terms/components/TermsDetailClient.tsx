@@ -3,11 +3,7 @@ import type { HistoryEntry } from "@/features/applications/types";
 import { formatKstDateTime } from "@/shared/lib/datetime";
 import { formatUnits, formatWon, percentOfWon } from "@/shared/lib/money";
 import { CheckIcon } from "@/shared/ui/icons";
-import {
-  confirmConditionsAction,
-  requestReviewAction,
-  saveDraftAction,
-} from "../actions";
+import { confirmConditionsAction } from "../actions";
 import { POLICY, deriveOffer } from "../rules";
 import {
   MEMO_MAX,
@@ -18,7 +14,6 @@ import {
 } from "../types";
 
 type TabKey = "terms" | "limit" | "rights" | "fees" | "history";
-type Mode = "request" | "confirm";
 type Rows = Array<[string, string]>;
 
 export interface TermsView {
@@ -38,22 +33,11 @@ const panel = "rounded-xl border border-line bg-white px-5 py-4";
 const inputClass =
   "h-9 rounded-lg border border-line bg-white px-2.5 text-small outline-none transition focus:border-accent disabled:bg-[#f4f6fa] disabled:text-muted";
 
-const dialogCopy: Record<
-  Mode,
-  { title: string; body: string; confirm: string; success: string }
-> = {
-  request: {
-    title: "승인 대기로 검토를 요청할까요?",
-    body: "검토 항목이 모두 충족된 조건만 요청할 수 있습니다. 요청 후 조건을 고치면 조건 검토 중으로 돌아갑니다.",
-    confirm: "검토 요청",
-    success: "검토를 요청했습니다. 승인 대기 상태입니다.",
-  },
-  confirm: {
-    title: "발행·공모 조건을 확정할까요?",
-    body: "확정 당시의 공모 조건 버전과 체결 계약 버전이 함께 저장되고, 이후에는 조건을 바꿀 수 없습니다. 확정한 조건은 증권신고 단계에서 사용됩니다.",
-    confirm: "조건 확정",
-    success: "조건을 확정했습니다. 증권신고 단계로 넘어갈 수 있습니다.",
-  },
+const CONFIRM_COPY = {
+  title: "발행·공모 조건을 확정할까요?",
+  body: "입력한 조건을 검증해 공모를 생성합니다. 확정 당시의 공모 조건 버전과 체결 계약 버전이 함께 저장되고, 이후에는 조건을 바꿀 수 없습니다. 확정한 조건은 증권신고 단계에서 사용됩니다.",
+  confirm: "조건 확정",
+  success: "조건을 확정했습니다. 증권신고 단계로 넘어갈 수 있습니다.",
 };
 
 function InfoRows({
@@ -109,7 +93,7 @@ const digitsOnly = (value: string) =>
 export function TermsDetailClient({ view }: { view: TermsView }) {
   const [tab, setTab] = useState<TabKey>("terms");
   const [draft, setDraft] = useState<TermsDraft>(view.draft);
-  const [mode, setMode] = useState<Mode | null>(null);
+  const [confirming, setConfirming] = useState(false);
   const [message, setMessage] = useState<{
     tone: "ok" | "error";
     text: string;
@@ -118,8 +102,6 @@ export function TermsDetailClient({ view }: { view: TermsView }) {
   const [pending, startTransition] = useTransition();
 
   const editable = !view.locked;
-  const dirty = JSON.stringify(draft) !== JSON.stringify(view.draft);
-  const unsavedReason = "변경한 내용을 먼저 임시 저장해 주세요.";
 
   // 목표 모집금액과 개인 한도는 입력한 1좌 금액·모집 좌수에서 바로 계산한다.
   const derived = deriveOffer(draft);
@@ -129,48 +111,31 @@ export function TermsDetailClient({ view }: { view: TermsView }) {
   const limitWonLabel = derived ? formatWon(derived.limitWon) : dash;
 
   useEffect(() => {
-    if (!mode) return;
+    if (!confirming) return;
     const handleKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMode(null);
+      if (event.key === "Escape") setConfirming(false);
     };
     document.addEventListener("keydown", handleKey);
     return () => document.removeEventListener("keydown", handleKey);
-  }, [mode]);
+  }, [confirming]);
 
   function patch(next: Partial<TermsDraft>) {
     setDraft((current) => ({ ...current, ...next }));
   }
 
-  function handle(result: ActionResult, success: string) {
-    if (result.ok) {
-      setMessage({ tone: "ok", text: success });
-      setMode(null);
-    } else if (mode) {
-      setError(result.message);
-    } else {
-      setMessage({ tone: "error", text: result.message });
-    }
-  }
-
-  function save() {
-    setMessage(null);
-    startTransition(async () => {
-      handle(
-        await saveDraftAction(view.productNo, draft),
-        "임시 저장했습니다.",
-      );
-    });
-  }
-
   function submit() {
-    if (!mode) return;
     setError(null);
     startTransition(async () => {
-      const result =
-        mode === "request"
-          ? await requestReviewAction(view.productNo)
-          : await confirmConditionsAction(view.productNo);
-      handle(result, dialogCopy[mode].success);
+      const result: ActionResult = await confirmConditionsAction(
+        view.productNo,
+        draft,
+      );
+      if (result.ok) {
+        setMessage({ tone: "ok", text: CONFIRM_COPY.success });
+        setConfirming(false);
+      } else {
+        setError(result.message);
+      }
     });
   }
 
@@ -185,20 +150,8 @@ export function TermsDetailClient({ view }: { view: TermsView }) {
   const buttonBase =
     "flex h-11 items-center gap-2 rounded-lg px-5 text-body font-bold transition disabled:cursor-not-allowed disabled:opacity-40";
 
-  const requestDisabled = view.status !== "REVIEWING" || dirty;
-  const confirmDisabled = view.status !== "PENDING" || dirty;
-  const requestReason =
-    view.status === "CONFIRMED"
-      ? "이미 확정된 조건입니다."
-      : view.status === "PENDING"
-        ? "이미 검토를 요청했습니다."
-        : unsavedReason;
-  const confirmReason =
-    view.status === "CONFIRMED"
-      ? "이미 확정된 조건입니다."
-      : view.status === "REVIEWING"
-        ? "먼저 검토를 요청해 주세요."
-        : unsavedReason;
+  const confirmDisabled = view.status !== "REVIEWING";
+  const confirmReason = "이미 확정된 조건입니다.";
 
   const limitSummary: Rows = [
     ["개인 누적 청약한도", `${POLICY.individualLimitPercent}%`],
@@ -383,8 +336,8 @@ export function TermsDetailClient({ view }: { view: TermsView }) {
           ))}
         </ul>
         <p className="mt-3 rounded-lg bg-[#f4f6fa] px-3 py-2.5 text-caption text-muted">
-          검토 항목은 임시 저장한 내용 기준으로 판정됩니다. 모든 항목을 충족해야
-          검토 요청과 조건 확정을 할 수 있습니다.
+          검토 항목은 조회한 시점의 저장 값 기준입니다. 조건 확정을 누르면
+          입력한 값으로 다시 판정하며, 모든 항목을 충족해야 확정할 수 있습니다.
         </p>
       </section>
     </div>
@@ -523,38 +476,11 @@ export function TermsDetailClient({ view }: { view: TermsView }) {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            disabled={!editable || pending || !dirty}
-            title={
-              !editable
-                ? "확정된 조건은 수정할 수 없습니다."
-                : !dirty
-                  ? "변경한 내용이 없습니다."
-                  : undefined
-            }
-            onClick={save}
-            className={`${buttonBase} border border-line bg-white text-foreground/85 hover:border-accent hover:text-accent`}
-          >
-            {pending && !mode ? "저장 중…" : "임시 저장"}
-          </button>
-          <button
-            type="button"
-            disabled={requestDisabled}
-            title={requestDisabled ? requestReason : undefined}
-            onClick={() => {
-              setError(null);
-              setMode("request");
-            }}
-            className={`${buttonBase} border border-line bg-white text-foreground/85 hover:border-accent hover:text-accent`}
-          >
-            검토 요청
-          </button>
-          <button
-            type="button"
             disabled={confirmDisabled}
             title={confirmDisabled ? confirmReason : undefined}
             onClick={() => {
               setError(null);
-              setMode("confirm");
+              setConfirming(true);
             }}
             className={`${buttonBase} bg-accent text-white shadow-[0_4px_12px_rgb(36_130_197/0.25)] hover:brightness-95`}
           >
@@ -567,7 +493,7 @@ export function TermsDetailClient({ view }: { view: TermsView }) {
       {!editable && (
         <p className="mt-4 rounded-xl bg-[#eef6ef] px-4 py-2.5 text-small font-medium text-emerald-800">
           확정 완료된 조건이라 수정할 수 없습니다. 입력하려면 목록에서 조건 검토
-          중·승인 대기 상품을 선택해 주세요.
+          중 상품을 선택해 주세요.
         </p>
       )}
 
@@ -625,10 +551,10 @@ export function TermsDetailClient({ view }: { view: TermsView }) {
         </p>
       )}
 
-      {mode && (
+      {confirming && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4"
-          onClick={() => setMode(null)}
+          onClick={() => setConfirming(false)}
         >
           <div
             role="dialog"
@@ -638,13 +564,13 @@ export function TermsDetailClient({ view }: { view: TermsView }) {
             className="w-full max-w-[460px] rounded-2xl bg-white px-6 py-6 shadow-lift"
           >
             <h2 id="terms-dialog-title" className="text-title font-bold">
-              {dialogCopy[mode].title}
+              {CONFIRM_COPY.title}
             </h2>
             <p className="mt-1 text-small text-muted">
               {view.productNo} · {view.title} · 공모 조건 v{view.termsVersion}
             </p>
             <p className="mt-4 rounded-xl bg-brand-soft px-4 py-3 text-small">
-              {dialogCopy[mode].body}
+              {CONFIRM_COPY.body}
             </p>
             {error && (
               <p
@@ -657,7 +583,7 @@ export function TermsDetailClient({ view }: { view: TermsView }) {
             <div className="mt-5 flex gap-2">
               <button
                 type="button"
-                onClick={() => setMode(null)}
+                onClick={() => setConfirming(false)}
                 className="h-11 flex-1 rounded-xl border border-line text-body font-bold text-foreground/80 hover:border-accent hover:text-accent"
               >
                 취소
@@ -668,7 +594,7 @@ export function TermsDetailClient({ view }: { view: TermsView }) {
                 disabled={pending}
                 className="h-11 flex-1 rounded-xl bg-accent text-body font-bold text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-40"
               >
-                {pending ? "처리 중…" : dialogCopy[mode].confirm}
+                {pending ? "처리 중…" : CONFIRM_COPY.confirm}
               </button>
             </div>
           </div>

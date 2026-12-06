@@ -7,7 +7,7 @@ import { CompanyAvatar } from "@/shared/ui/CompanyAvatar";
 import { publishHref } from "../query";
 import { type PublishRow } from "../store";
 import type { PublishQuery } from "../types";
-import { PublishPill, SubscriptionPill } from "./PhasePill";
+import { PublishPill } from "./PhasePill";
 
 const pagerButton =
   "flex h-9 min-w-9 items-center justify-center rounded-lg px-2 text-body tabular-nums transition-colors";
@@ -75,9 +75,6 @@ export const PublishTable = asyncView(async function PublishTable({
                 <th scope="col" className="px-4 py-3 text-center font-medium">
                   공개 상태
                 </th>
-                <th scope="col" className="px-4 py-3 text-center font-medium">
-                  청약 상태
-                </th>
               </tr>
             </thead>
             <tbody>
@@ -119,10 +116,7 @@ export const PublishTable = asyncView(async function PublishTable({
                       {periods[index]}
                     </td>
                     <td className="px-4 py-3.5 text-center">
-                      <PublishPill phase={row.phase} />
-                    </td>
-                    <td className="px-4 py-3.5 text-center">
-                      <SubscriptionPill phase={row.phase} />
+                      <PublishPill stage={row.stage} />
                     </td>
                   </tr>
                 );

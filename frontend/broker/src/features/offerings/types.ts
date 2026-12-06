@@ -24,6 +24,8 @@ export interface FilingEvent {
 export interface SecuritiesFiling {
   status: FilingStatus;
   document?: UploadedFileInfo;
+  /** 신고 때 함께 낸 IP 가치평가서(선택). 증권사 직원만 본다. */
+  ipValuationDocument?: UploadedFileInfo;
   memo: string;
   receiptNo?: string;
   submittedAt?: string;
@@ -91,14 +93,15 @@ export const PUBLICATION_PHASE_LABELS: Record<PublicationPhase, string> = {
 
 export interface OfferingRecord {
   applicationId: string;
+  /** 공개 요청이 보낸 version과 맞는지 확인하는 값. 신고·투자설명서가 바뀔 때마다 오른다. */
+  version: number;
   filing: SecuritiesFiling;
   prospectus?: Prospectus;
   dueDiligence?: DueDiligenceRecord;
   publication?: Publication;
 }
 
-export type PublicationConditionKey =
-  "filing" | "ip-valuation" | "product" | "prospectus" | "due-diligence";
+export type PublicationConditionKey = "filing" | "prospectus";
 
 export interface PublicationCondition {
   key: PublicationConditionKey;

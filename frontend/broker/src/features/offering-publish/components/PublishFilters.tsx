@@ -1,11 +1,6 @@
 import Link from "@/shared/ui/Link";
 import { RefreshIcon, SearchIcon } from "@/shared/ui/icons";
-import {
-  PUBLISH_LABELS,
-  STAGES,
-  SUBSCRIPTION_LABELS,
-  type PublishQuery,
-} from "../types";
+import { STAGES, STAGE_TAB_LABELS, type PublishQuery } from "../types";
 
 const fieldClass =
   "h-11 rounded-lg border border-line bg-white px-3 text-small font-normal outline-none transition focus:border-accent focus:shadow-[0_0_0_3px_rgb(36_130_197/0.12)]";
@@ -54,22 +49,7 @@ export function PublishFilters({ query }: { query: PublishQuery }) {
           <option value="">전체</option>
           {STAGES.map((stage) => (
             <option key={stage} value={stage}>
-              {PUBLISH_LABELS[stage]}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="flex items-center gap-3 text-body font-bold">
-        청약 상태
-        <select
-          name="sub"
-          defaultValue={query.subscription ?? ""}
-          className={`${fieldClass} w-[120px]`}
-        >
-          <option value="">전체</option>
-          {STAGES.filter((stage) => SUBSCRIPTION_LABELS[stage]).map((stage) => (
-            <option key={stage} value={stage}>
-              {SUBSCRIPTION_LABELS[stage]}
+              {STAGE_TAB_LABELS[stage]}
             </option>
           ))}
         </select>
