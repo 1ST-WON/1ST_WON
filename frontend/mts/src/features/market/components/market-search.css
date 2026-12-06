@@ -1,0 +1,44 @@
+.mts-search {
+  display: flex;
+  align-items: center;
+  gap: 2cqw;
+  border-radius: 3cqw;
+  background: #f1f4f8;
+  padding: 2.7cqw 3cqw;
+  color: #66778d;
+}
+.mts-search input {
+  background: transparent;
+  border: 0;
+  min-width: 0;
+  width: 100%;
+  font: inherit;
+  font-size: 16px;
+  color: #243146;
+}
+.list-filters {
+  display: flex;
+  gap: 2cqw;
+  margin: 3cqw 0 6cqw;
+}
+.list-filters select {
+  font: inherit;
+  font-size: 3.3cqw;
+  padding: 1.4cqw 2cqw;
+  border: 1px solid #dce3ef;
+  border-radius: 12px;
+  background: white;
+  color: #39465a;
+}
+.menu-group {
+  margin-top: 5cqw;
+}
+.menu-group h2 {
+  color: #3759a7;
+}
+.menu-group button {
+  width: 100%;
+  padding: 3.5cqw 0;
+  border-bottom: 1px solid #e7ebf2;
+  text-align: left;
+}
