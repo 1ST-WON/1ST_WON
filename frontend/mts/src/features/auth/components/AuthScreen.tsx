@@ -3,12 +3,10 @@ import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { Icon } from "@/shared/components/Icon";
 import { StatusBar } from "@/shared/components/MtsNavigation";
-import {
-  demoName,
-  demoPassword,
-  demoUsername,
-  useDemoAuth,
-} from "../hooks/demoAuth";
+import { requestMessage } from "@/shared/api/client";
+import AccountStatus from "@/features/account/components/AccountStatus";
+import { register as registerInvestor } from "../api/auth";
+import { useAuth } from "../hooks/useAuth";
 import SimplePassword from "./SimplePassword";
 import "./auth-screen.css";
 
@@ -20,26 +18,56 @@ const methods: [LoginTab, string][] = [
   ["passkey", "패스키"],
   ["simple", "간편비밀번호"],
 ];
-const credentials = z.object({
-  username: z.literal(demoUsername),
-  password: z.literal(demoPassword),
-});
 const signupSchema = z.object({
-  loginId: z.string().regex(/^[A-Za-z0-9_]{4,20}$/),
-  password: z.string().min(8),
-  name: z.string().trim().min(1),
-  accountPin: z.string().regex(/^\d{4}$/),
+  loginId: z.string().regex(/^[a-z][a-z0-9]{3,19}$/),
+  password: z.string().regex(/^(?=.*[A-Za-z])(?=.*[0-9])[!-~]{8,64}$/),
+  name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(50)
+    .regex(/^\P{Cc}+$/u),
 });
 
-function Signup({ back }: { back: () => void }) {
-  const { register, control, handleSubmit } = useForm({
-    defaultValues: { loginId: "", password: "", name: "", accountPin: "" },
+function Signup({
+  back,
+  onRegistered,
+}: {
+  back: () => void;
+  onRegistered: (loginId: string, message: string) => void;
+}) {
+  const { signIn } = useAuth();
+  const {
+    register,
+    control,
+    handleSubmit,
+    formState: { isSubmitting },
+  } = useForm({
+    defaultValues: { loginId: "", password: "", name: "" },
   });
-  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
   const fields = useWatch({ control });
-  const submit = handleSubmit((values) => {
-    if (signupSchema.safeParse(values).success)
-      setNotice("회원가입과 계좌 개설은 API 연동 단계에서 이용할 수 있어요.");
+  const submit = handleSubmit(async (values) => {
+    const result = signupSchema.safeParse(values);
+    if (!result.success) return;
+    setError("");
+    try {
+      await registerInvestor(result.data);
+    } catch (error) {
+      setError(requestMessage(error));
+      return;
+    }
+    try {
+      await signIn({
+        loginId: result.data.loginId,
+        password: result.data.password,
+      });
+    } catch (error) {
+      onRegistered(
+        result.data.loginId,
+        `회원가입을 완료했어요. 로그인해 주세요. ${requestMessage(error)}`,
+      );
+    }
   });
   return (
     <form className="signup" onSubmit={submit}>
@@ -67,7 +95,7 @@ function Signup({ back }: { back: () => void }) {
                 : ""
             }
           >
-            영문·숫자·밑줄 4~20자
+            영문 소문자로 시작하는 영문 소문자·숫자 4~20자
           </small>
         </label>
         <label className="field">
@@ -75,7 +103,7 @@ function Signup({ back }: { back: () => void }) {
           <input
             type="password"
             autoComplete="new-password"
-            maxLength={256}
+            maxLength={64}
             placeholder="8자 이상"
             {...register("password")}
           />
@@ -86,7 +114,7 @@ function Signup({ back }: { back: () => void }) {
                 : ""
             }
           >
-            8자 이상
+            영문과 숫자를 포함해 8~64자
           </small>
         </label>
       </fieldset>
@@ -96,7 +124,7 @@ function Signup({ back }: { back: () => void }) {
           이름
           <input
             autoComplete="name"
-            maxLength={30}
+            maxLength={50}
             placeholder="실명"
             {...register("name")}
           />
@@ -108,32 +136,24 @@ function Signup({ back }: { back: () => void }) {
             inputMode="numeric"
             autoComplete="off"
             maxLength={4}
-            placeholder="숫자 4자리"
-            {...register("accountPin")}
+            placeholder="추후 지원"
+            disabled
           />
-          <small
-            className={
-              signupSchema.shape.accountPin.safeParse(fields.accountPin).success
-                ? "ok"
-                : ""
-            }
-          >
-            주문·청약을 승인할 때 입력해요
-          </small>
+          <small>모의 계좌 개설에는 계좌비밀번호가 필요하지 않아요.</small>
         </label>
       </fieldset>
       <button
         className="auth-primary"
-        disabled={!signupSchema.safeParse(fields).success}
+        disabled={isSubmitting || !signupSchema.safeParse(fields).success}
       >
-        가입하고 계좌 개설하기
+        {isSubmitting ? "가입 처리 중…" : "가입하고 계좌 개설하기"}
       </button>
       <button type="button" className="auth-link" onClick={back}>
         이미 계정이 있어요 · 로그인
       </button>
-      {notice && (
-        <p role="status" className="auth-notice">
-          {notice}
+      {error && (
+        <p role="alert" className="auth-error">
+          {error}
         </p>
       )}
     </form>
@@ -149,7 +169,7 @@ export default function AuthScreen({
   onBack: () => void;
   onDone: () => void;
 }) {
-  const { signedIn, setSignedIn } = useDemoAuth();
+  const { signedIn, signIn, signOut, sessionNotice } = useAuth();
   const [tab, setTab] = useState<LoginTab>(
     initialMethod === "signup" || initialMethod === "register-simple"
       ? "password"
@@ -161,7 +181,14 @@ export default function AuthScreen({
   const [signup, setSignup] = useState(initialMethod === "signup");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const { control, register, handleSubmit, setValue } = useForm({
+  const [signingOut, setSigningOut] = useState(false);
+  const {
+    control,
+    register,
+    handleSubmit,
+    setValue,
+    formState: { isSubmitting },
+  } = useForm({
     defaultValues: { username: "", password: "" },
   });
   const [username, password] = useWatch({
@@ -169,19 +196,35 @@ export default function AuthScreen({
     name: ["username", "password"],
   });
 
-  function onLogin() {
-    setSignedIn(true);
-    if (initialMethod !== "register-simple") onDone();
-  }
-
   function useMockPasskey() {
-    setNotice("패스키의 기기 인증은 API 연동 단계에서 이용할 수 있어요.");
+    setNotice("패스키의 기기 인증은 추후 연동할 예정이에요.");
   }
 
-  const submit = handleSubmit((fields) => {
-    if (credentials.safeParse(fields).success) onLogin();
-    else setError("아이디 또는 비밀번호가 일치하지 않아요.");
+  const submit = handleSubmit(async ({ username, password }) => {
+    setError("");
+    setNotice("");
+    try {
+      await signIn({ loginId: username, password });
+      if (initialMethod !== "register-simple") onDone();
+    } catch (error) {
+      setError(requestMessage(error));
+    }
   });
+
+  async function handleLogout() {
+    setSigningOut(true);
+    setError("");
+    try {
+      await signOut();
+      onDone();
+    } catch (error) {
+      setSignup(false);
+      setNotice("이 브라우저에서 로그아웃했어요.");
+      setError(requestMessage(error));
+    } finally {
+      setSigningOut(false);
+    }
+  }
 
   return (
     <div className="auth-screen">
@@ -201,18 +244,52 @@ export default function AuthScreen({
             aria-hidden="true"
           />
         )}
-        <h1>{signedIn ? "로그인 관리" : signup ? "회원가입" : "로그인"}</h1>
+        <h1>
+          {signedIn
+            ? signup
+              ? "계좌 개설"
+              : "로그인 관리"
+            : signup
+              ? "회원가입"
+              : "로그인"}
+        </h1>
         <p className="auth-intro">
           {signedIn
-            ? `${demoName}님으로 로그인했어요.`
+            ? signup
+              ? "가입을 완료했어요. 모의 증권계좌를 개설할 수 있어요."
+              : "로그인했어요."
             : signup
               ? "가입한 뒤 증권계좌를 개설하면 청약·거래를 시작할 수 있어요."
               : setupSimple
                 ? "간편비밀번호를 등록하려면 먼저 로그인해 주세요."
-                : "WON COIN 데모 계정으로 이용하세요."}
+                : "등록한 아이디와 비밀번호로 로그인해 주세요."}
         </p>
-        {!signedIn && signup ? (
+        {!signedIn && sessionNotice && (
+          <p role="status" className="auth-notice">
+            {sessionNotice}
+          </p>
+        )}
+        {signedIn && signup ? (
+          <div className="auth-fields">
+            <ol className="signup-steps" aria-label="가입 순서">
+              <li>정보 입력</li>
+              <li className="on">계좌 개설</li>
+              <li>투자 시작</li>
+            </ol>
+            <AccountStatus />
+            <button className="auth-link" onClick={onDone}>
+              MY로 돌아가기
+            </button>
+          </div>
+        ) : !signedIn && signup ? (
           <Signup
+            onRegistered={(loginId, message) => {
+              setSignup(false);
+              setTab("password");
+              setValue("username", loginId);
+              setValue("password", "");
+              setNotice(message);
+            }}
             back={() => {
               setSignup(false);
               setError("");
@@ -239,7 +316,11 @@ export default function AuthScreen({
                 ))}
             </div>
             {tab === "simple" ? (
-              <SimplePassword onSuccess={onLogin} />
+              <SimplePassword
+                onSuccess={() =>
+                  setNotice("간편비밀번호 로그인은 추후 연동할 예정이에요.")
+                }
+              />
             ) : tab === "password" ? (
               <form className="auth-fields" onSubmit={submit}>
                 <label>
@@ -248,7 +329,7 @@ export default function AuthScreen({
                     autoComplete="username"
                     autoCapitalize="none"
                     spellCheck={false}
-                    maxLength={100}
+                    maxLength={20}
                     required
                     {...register("username")}
                   />
@@ -258,32 +339,19 @@ export default function AuthScreen({
                   <input
                     type="password"
                     autoComplete="current-password"
-                    maxLength={256}
+                    maxLength={64}
                     required
                     {...register("password")}
                   />
                 </label>
                 <button
                   className="auth-primary"
-                  disabled={!username || !password}
+                  disabled={
+                    isSubmitting || !username.trim() || !password.trim()
+                  }
                 >
-                  로그인
+                  {isSubmitting ? "로그인 중…" : "로그인"}
                 </button>
-                <button
-                  type="button"
-                  className="auth-secondary"
-                  onClick={() => {
-                    setValue("username", demoUsername);
-                    setValue("password", demoPassword);
-                    setError("");
-                  }}
-                >
-                  데모 계정 자동 입력
-                </button>
-                <p className="auth-hint">
-                  데모 아이디 <b>{demoUsername}</b> · 비밀번호{" "}
-                  <b>{demoPassword}</b>
-                </p>
               </form>
             ) : (
               <div className="auth-fields">
@@ -317,6 +385,7 @@ export default function AuthScreen({
           </>
         ) : (
           <div className="auth-fields">
+            <AccountStatus />
             <section className="auth-group">
               <h2>간편비밀번호</h2>
               {setupSimple ? (
@@ -346,10 +415,8 @@ export default function AuthScreen({
             </section>
             <button
               className="auth-link"
-              onClick={() => {
-                setSignedIn(false);
-                onDone();
-              }}
+              disabled={signingOut}
+              onClick={() => void handleLogout()}
             >
               로그아웃
             </button>

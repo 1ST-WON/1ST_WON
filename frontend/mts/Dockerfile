@@ -10,6 +10,7 @@ COPY contracts/package.json contracts/
 RUN pnpm --filter mts... install --frozen-lockfile --ignore-scripts
 
 COPY frontend/mts frontend/mts
+COPY backend/mts/openapi.json backend/mts/
 ARG VITE_MTS_API_BASE_URL=/mts
 RUN pnpm --filter mts build
 

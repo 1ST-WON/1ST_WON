@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import LoginMethods from "@/features/auth/components/LoginMethods";
 import LoginWelcome from "@/features/auth/components/LoginWelcome";
-import { useDemoAuth } from "@/features/auth/hooks/demoAuth";
+import { useAuth } from "@/features/auth/hooks/useAuth";
 import { BottomNav, Header } from "./MtsNavigation";
 import Splash from "./Splash";
 
@@ -36,7 +36,7 @@ const catalogRoutes: Partial<Record<string, string>> = {
 export default function MtsLayout() {
   const routerNavigate = useNavigate();
   const { pathname } = useLocation();
-  const { signedIn } = useDemoAuth();
+  const { signedIn } = useAuth();
   const content = useRef<HTMLDivElement>(null);
   const lastHome = useRef("my");
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(

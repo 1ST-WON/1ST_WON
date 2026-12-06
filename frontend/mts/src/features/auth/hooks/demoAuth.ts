@@ -1,12 +1,6 @@
 import { createContext, useContext } from "react";
 
-export const demoUsername = "demo";
-export const demoPassword = "1stwon@";
-export const demoName = "한우리";
-
 type DemoAuth = {
-  signedIn: boolean;
-  setSignedIn: (signedIn: boolean) => void;
   hasSimplePassword: boolean;
   setSimplePassword: (code: string) => void;
   matchesSimplePassword: (code: string) => boolean;
