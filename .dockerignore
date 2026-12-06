@@ -4,6 +4,7 @@
 !pnpm-workspace.yaml
 !contracts/package.json
 !backend/broker/openapi.json
+!backend/issuer/openapi.json
 !frontend/*/package.json
 !frontend/*/index.html
 !frontend/*/tsconfig.json

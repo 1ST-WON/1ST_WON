@@ -10,6 +10,7 @@ COPY contracts/package.json contracts/
 RUN pnpm --filter issuer... install --frozen-lockfile --ignore-scripts
 
 COPY frontend/issuer frontend/issuer
+COPY backend/issuer/openapi.json backend/issuer/
 ARG VITE_ISSUER_API_BASE_URL=/issuer
 RUN pnpm --filter issuer build
 
