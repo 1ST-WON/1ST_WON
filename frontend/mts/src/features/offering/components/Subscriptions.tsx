@@ -1,35 +1,15 @@
 import { useState } from "react";
 import { Icon } from "@/shared/components/Icon";
-import {
-  amountForUnits,
-  formatCompactWon,
-  formatInteger,
-  formatWon as won,
-  percentage,
-} from "@/shared/lib/money";
+import { formatInteger, formatWon as won } from "@/shared/lib/money";
 import { useTokenList } from "@/features/trading/hooks/useTokenList";
 import { useOfferingDemo } from "../hooks/offeringContext";
-import {
-  applicationAmounts,
-  offeringLabel,
-  offeringStamp as stamp,
-} from "../mocks/offerings";
-import type { Offering } from "../mocks/offerings";
+import { applicationAmounts, offeringStamp as stamp } from "../mocks/offerings";
+import PublicOfferingList from "./PublicOfferingList";
 import GrowthStories from "./GrowthStories";
 import "./subscriptions.css";
 
-const badge = (item: Offering) =>
-  item.daysLeft <= 1 ? "오늘 마감" : `D-${item.daysLeft - 1}`;
-const chip = (item: Offering) =>
-  item.status === "진행중"
-    ? `청약 중 · ${badge(item)}`
-    : offeringLabel(item.status);
-const rate = (item: Offering) =>
-  percentage(item.subscribedUnits, item.totalUnits);
-const amount = (value: bigint) => formatCompactWon(value, 3);
-
 export default function Subscriptions() {
-  const { navigate, favorites, toggleFavorite } = useTokenList();
+  const { navigate } = useTokenList();
   const {
     items,
     applications: mine,
@@ -63,60 +43,7 @@ export default function Subscriptions() {
         </button>
       </div>
 
-      {tab === "open" && (
-        <>
-          <ul className="sub-grid">
-            {items.map((item) => (
-              <li key={item.id} className={"pcard status-" + item.status}>
-                <button
-                  className="pcard-heart"
-                  aria-label={`${item.issuer} 관심기업 ${favorites.includes(item.id) ? "해제" : "추가"}`}
-                  aria-pressed={favorites.includes(item.id)}
-                  onClick={() => toggleFavorite(item.id)}
-                >
-                  <Icon name="heart" size={20} />
-                </button>
-                <button
-                  className="pcard-main"
-                  onClick={() => navigate("subscriptions/" + item.id)}
-                >
-                  <span className="pcard-photo">
-                    <img
-                      src={`${import.meta.env.BASE_URL}${item.detail.image}`}
-                      alt=""
-                    />
-                    <span className="pcard-chip">{chip(item)}</span>
-                  </span>
-                  <small>{item.category}</small>
-                  <strong>{item.detail.headline.replace(/\n/g, " ")}</strong>
-                  <span className="pcard-issuer">
-                    {item.issuer} <Icon name="chevron" size={13} />
-                  </span>
-                  <span className="pcard-rate">
-                    <span className="pcard-rate-head">
-                      <small>달성률</small>
-                      <b>{String(rate(item))}%</b>
-                    </span>
-                    <span
-                      className="sub-bar"
-                      role="img"
-                      aria-label={`모집 달성률 ${String(rate(item))}%`}
-                    >
-                      <i style={{ width: String(rate(item)) + "%" }} />
-                    </span>
-                    <small>
-                      {amount(
-                        amountForUnits(item.subscribedUnits, item.unitPrice),
-                      )}{" "}
-                      / {amount(item.totalAmount)}
-                    </small>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
+      {tab === "open" && <PublicOfferingList />}
 
       {tab === "mine" &&
         (!mine.length ? (
