@@ -498,7 +498,7 @@ class ProjectQueryIntegrationTest extends IntegrationTestSupport {
     String projectId = createProject(createCompany("1111111111", me), "A", "DRAFT");
 
     // when
-    ResultActions result = perform(me, get(URL + "/" + projectId + "/documents"));
+    ResultActions result = perform(me, get(URL + "/" + projectId + "/members"));
 
     // then
     expectProblem(result, 403, "COMMON-003");

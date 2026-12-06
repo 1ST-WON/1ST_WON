@@ -9,12 +9,13 @@
 | 서비스 (기본 포트) | 실제 경로 | 성공 응답 |
 |---|---|---|
 | Issuer (8081) | `POST /api/v1/issuer/auth/register` | 201 · `userId`(문자열), `loginId` |
-| Issuer (8081) | `POST /api/v1/issuer/auth/login` | 200 · `accessToken`, `expiresAt` |
+| Issuer (8081) | `POST /api/v1/issuer/auth/login` | 200 · `accessToken`, `expiresAt`. 브라우저 요청에는 Refresh Token 쿠키 발급 |
+| Issuer (8081) | `POST /api/v1/issuer/auth/refresh` | 200 · 새 `accessToken`, `expiresAt` 및 Refresh Token 쿠키 교체 (CEO-043) |
 | Issuer (8081) | `GET /api/v1/issuer/auth/me` | 200 · `userId`(문자열), `role`, `status` |
 | Broker (8082) | `POST /api/v1/broker/auth/login` | 200 · `accessToken`, `expiresAt`. 브라우저 요청에는 Refresh Token 쿠키 발급 |
 | Broker (8082) | `POST /api/v1/broker/auth/refresh` | 200 · 새 `accessToken`, `expiresAt` 및 Refresh Token 쿠키 교체 |
 | Broker (8082) | `GET /api/v1/broker/auth/me` | 200 · `userId`(문자열), `role`, `status` |
-| Issuer | `POST /api/v1/issuer/auth/logout` | 204 · 클라이언트가 JWT를 폐기 |
+| Issuer | `POST /api/v1/issuer/auth/logout` | 204 · 클라이언트가 Access Token을 비우고 백엔드가 브라우저 Refresh Token을 폐기 |
 | Broker (8082) | `POST /api/v1/broker/auth/logout` | 204 · 클라이언트가 Access Token을 비우고 백엔드가 브라우저 Refresh Token을 폐기 |
 | MTS (8083) | `POST /api/v1/mts/auth/register` | 201 · `userId`, `investorId`, `status` |
 | MTS (8083) | `POST /api/v1/mts/auth/login` · `POST /api/v1/mts/auth/logout` | 로그인 200 · `accessToken`, `expiresAt`. 로그아웃 204 |
@@ -59,7 +60,7 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 서버는 수량·가격·상태·계좌 소유권을 재검증; 본문에서 임의 주소/키/역할을 받지 않는다. 원화는 PostgreSQL, 좌수 권리는 Sepolia(11155111), Owner 수동 배포·승인, Operator 업무 실행. Owner 개인키 서버 전달 금지. 투자자 데모 키는 서버 보안 설정으로 제한하고 고객 지갑 UI 없음. OCR/실제 거래소 매칭 엔진 제외.
 - 개별 API 성공 코드는 제안이며 비동기 처리 여부가 실제 구현과 다르면 문서와 함께 변경. 공통 오류 외 업무 오류는 도메인 코드 적용. 목록 필드는 items 요소 기준. 배열 객체 세부 DTO 및 실제 ABI 검증은 착수 전 확인.
 
-## Issuer (35개)
+## Issuer (37개)
 
 | ID | Method | 경로 | 기능 | 개발 담당 | 우선순위 |
 |---|---|---|---|---|---|
@@ -104,6 +105,8 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 | CEO-039 | POST | /api/v1/companies/{companyId}/registration-requests | 반려된 기업의 승인 재신청 | Issuer | P2 |
 | CEO-040 | POST | /api/v1/contracts/{id}/rejections | 확인한 버전의 투자계약을 발행인이 거절합니다. | Issuer | P2 |
 | CEO-041 | GET | /api/v1/companies | 내 소속 기업 목록을 확인합니다. | Issuer | P2 |
+| CEO-042 | GET | /api/v1/projects/{id}/documents | 사업에 올린 증빙 목록을 최신 순으로 확인합니다. | Issuer | P2 |
+| CEO-043 | POST | /api/v1/issuer/auth/refresh | Refresh Token 쿠키로 Access Token을 갱신합니다. | Issuer | P0 |
 
 ### CEO-001 · GET /api/v1/companies/{companyId}/registration
 
@@ -135,6 +138,16 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 성공 HTTP: 201
 - 처리/요구사항 근거: 증빙 버전과 저장소 참조 · CEO-007. 사업이 DRAFT·SUPPLEMENT_REQUIRED·REJECTED일 때만 받는다. REJECTED는 새 서류를 올려 새 심사로 다시 신청(CEO-006)하기 위해서다. 업로드는 사업 상태를 바꾸지 않는다. 처리 순서는 CEO-031과 같다. 사전 확인은 사용자 존재·상태와 소속(사업이 있고 요청자가 그 기업의 멤버)만 본다. 사업 상태는 저장 트랜잭션의 멱등 처리 뒤 새 요청에서만 본다. 이때 사업 행을 FOR NO KEY UPDATE로 잠그면서 상태를 읽는다. 그래서 처음 201 뒤 사업이 제출돼도 같은 키·같은 파일 재요청은 처음 결과(201)를 돌려주고, 상태가 맞지 않는 새 요청은 업로드한 뒤 422이며 올린 파일은 정리한다. version은 같은 사업·같은 documentType마다 0부터 1씩 오른다. object_ref는 project-documents/{uuid}.{pdf|jpg|png}다.
 - 오류: 400 COMMON-001(파일·documentType·멱등 키·id 형식), 401 AUTH-003·004·005, 403 AUTH-002(비활성 계정), 404 COMMON-004(없는 사업·멤버가 아닌 기업의 사업, 본문은 같고 instance만 다름), 409 COMMON-006(같은 멱등 키에 다른 대상·documentType·파일), 415 COMMON-002(multipart가 아닌 요청), 422 COMMON-007(새 요청인데 사업이 DRAFT·SUPPLEMENT_REQUIRED·REJECTED가 아님. 같은 키 재요청은 처음 결과), 500 COMMON-999(저장소 설정 오류 등), 503 COMMON-009(저장소 일시 장애). 오류 코드는 [04_ERROR_CODE](04_ERROR_CODE.md)의 "현재 구현" 표 기준이다.
+
+### CEO-042 · GET /api/v1/projects/{id}/documents
+
+- 서비스/담당: Issuer / Issuer · P2 · v2 추가
+- 목적: 사업에 올린 증빙 목록을 최신 순으로 확인합니다.
+- 요청: 경로 id(UUID)
+- 응답: { items[{documentId(UUID 문자열), documentType(BUSINESS_PLAN·COST_ESTIMATE·CONTRACT·OTHER), version(정수), uploadedAt(ISO 8601 UTC)}] }. 페이지를 나누지 않고 전부 준다(같은 documentType의 이전 버전 포함)
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 요청자 존재·ACTIVE → 사업 조회 → 멤버 확인(CEO-005와 같은 소속 확인) → 조회. 정렬은 uploadedAt 내림차순, 같으면 documentId 오름차순이다. object_ref·checksum·업로더는 응답에 넣지 않는다. 원본 파일명은 저장하지 않으므로(CEO-003) 응답에도 없다. 읽기 전용, 잠금 없음.
+- 오류: 400 COMMON-001(id 형식), 401 AUTH-003·004·005, 403 AUTH-002(비활성 계정), 404 COMMON-004(없는 사업·멤버가 아닌 기업의 사업, 본문은 같고 instance만 다름). 오류 코드는 [04_ERROR_CODE](04_ERROR_CODE.md)의 "현재 구현" 표 기준이다.
 
 ### CEO-041 · GET /api/v1/companies
 
@@ -405,9 +418,10 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 서비스/담당: Issuer / Issuer · P0 · v2 추가
 - 목적: 로그인
 - 요청: loginId, password
-- 응답: accessToken, expiresAt
+- 요청 헤더: `X-Issuer-Auth: browser`(선택). 있으면 Refresh Token을 쿠키로 함께 발급한다(CEO-043과 같은 쿠키). 없으면 Access Token만 준다(API 클라이언트용). `browser`가 아닌 값은 403 COMMON-003
+- 응답: accessToken, expiresAt. Refresh Token은 본문에 넣지 않는다
 - 성공 HTTP: 200
-- 처리/요구사항 근거: 공개. Issuer 액세스 토큰 발급.
+- 처리/요구사항 근거: 공개. Issuer 액세스 토큰 발급. 응답에 `Cache-Control: no-store`.
 - 오류: 공통 + AUTH 해당 코드 (04 참조)
 
 ### CEO-028 · POST /api/v1/issuer/auth/logout
@@ -417,8 +431,20 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 요청: —
 - 응답: —
 - 성공 HTTP: 204
-- 처리/요구사항 근거: 클라이언트가 액세스 토큰을 폐기한다.
+- 요청 헤더: `Authorization: Bearer <accessToken>`, Refresh Token 쿠키가 있거나 `X-Issuer-Auth`를 보내면 `X-Issuer-Auth: browser` 필수(아니면 403 COMMON-003)
+- 처리/요구사항 근거: 클라이언트가 액세스 토큰을 폐기한다. 쿠키의 Refresh Token이 요청자 것이고 ACTIVE면 REVOKED로 바꾸고 쿠키를 지운다(Max-Age=0). Access Token은 서버에 상태가 없어 만료 전까지 유효하다(ADR-89).
 - 오류: 공통 + AUTH 해당 코드 (04 참조)
+
+### CEO-043 · POST /api/v1/issuer/auth/refresh
+
+- 서비스/담당: Issuer / Issuer · P0 · v2 추가
+- 목적: Refresh Token 쿠키로 Access Token을 갱신합니다.
+- 요청: 헤더 `X-Issuer-Auth: browser`(필수), 쿠키 `__Secure-issuer_refresh`. 본문 없음. Authorization 헤더는 보지 않는다
+- 응답: accessToken, expiresAt. 새 Refresh Token은 `Set-Cookie`로만 준다(본문에 넣지 않는다)
+- 성공 HTTP: 200
+- 쿠키: `__Secure-issuer_refresh`, `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/api/v1/issuer/auth`, Max-Age는 최초 로그인 기준 남은 시간(최대 8시간, 갱신해도 늘지 않음). 브라우저는 `/issuer/api` 아래로 부르므로 nginx(`proxy_cookie_path`)와 로컬 vite 프록시(`cookiePathRewrite`)가 경로를 `/issuer/api/v1/issuer/auth`로 바꾼다. Broker(#174)와 같은 기준이다
+- 처리/요구사항 근거: 공개 경로(쿠키로 인증). CSRF는 `X-Issuer-Auth` 헤더 요구와 SameSite=Strict로 막는다. 토큰은 32바이트 난수(base64url 43자)이고 DB(`issuer.sessions`)에는 SHA-256 해시만 저장한다. 쓸 때마다 회전한다: 쓴 행은 ROTATED로 남기고 같은 만료 시각의 새 ACTIVE 행을 만든다. ROTATED 토큰이 다시 오면(재사용) 그 사용자의 ACTIVE 세션을 모두 REVOKED로 바꾸고 401이다. 사용자가 비활성이면 그 사용자의 ACTIVE 세션을 모두 폐기하고 403 AUTH-002다. 거절할 때 한 폐기는 롤백하지 않는다. 토큰 원문·해시는 로그에 남기지 않는다. 응답에 `Cache-Control: no-store`
+- 오류: 401 AUTH-004(쿠키 없음·형식 오류·없는 토큰·만료·폐기·재사용), 403 COMMON-003(`X-Issuer-Auth` 없음·다른 값), 403 AUTH-002(비활성 계정). 오류 코드는 [04_ERROR_CODE](04_ERROR_CODE.md)의 "현재 구현" 표 기준이다.
 
 ### CEO-029 · GET /api/v1/issuer/auth/me
 

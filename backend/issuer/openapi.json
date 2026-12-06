@@ -1207,6 +1207,84 @@
       }
     },
     "/api/v1/projects/{id}/documents": {
+      "get": {
+        "operationId": "getProjectDocuments",
+        "summary": "사업 증빙 목록",
+        "tags": [
+          "STEP 2"
+        ],
+        "x-api-id": "CEO-042",
+        "x-priority": "P2",
+        "description": "검증·처리: 요청자(토큰 sub)가 ACTIVE인지 확인한 뒤 사업을 조회하고, 요청자가 그 사업 기업의 멤버인지 확인한다(CEO-005와 같은 소속 확인). 읽기 전용이며 잠금이 없다\n응답: 그 사업에 올린 증빙 전부(같은 documentType의 이전 버전 포함)를 uploadedAt 내림차순, 같으면 documentId 오름차순으로 돌려준다. 페이지를 나누지 않는다. object_ref·checksum·업로더는 응답에 넣지 않고, 원본 파일명은 저장하지 않으므로 응답에도 없다\n접근: 없는 사업과 멤버가 아닌 기업의 사업은 같은 404 COMMON-004(존재 여부를 숨김)\n인증·접근: aud=issuer 토큰 필요\n참조 테이블: issuer.users; issuer.projects; issuer.company_members; issuer.project_documents",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectDocumentListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "COMMON-001 id가 UUID 형식이 아님",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "AUTH-003 토큰 없음, AUTH-004 잘못된 토큰 또는 해당 사용자 없음, AUTH-005 토큰 만료. WWW-Authenticate: Bearer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "AUTH-002 비활성 계정",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "COMMON-004 없는 사업 또는 멤버가 아닌 기업의 사업(본문은 같고 instance만 요청 경로)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
       "post": {
         "operationId": "postProjectDocuments",
         "summary": "사업 증빙 등록",
@@ -2468,7 +2546,7 @@
         "x-api-id": "API-111",
         "x-priority": "하",
         "x-requirements": "CEO001",
-        "description": "검증·처리: issuer.users의 login_id와 password_hash(BCrypt)를 검증하고 status=ACTIVE 계정만 토큰을 발급한다 (ADR-89)\n토큰: JWT(HS256) access token만 발급한다. 만료 1시간, refresh 없음. 클레임 sub=userId, aud=issuer, role\n실패: 없는 아이디·비밀번호 불일치·비밀번호 미설정 계정은 모두 AUTH-001. 비활성 계정은 비밀번호가 맞을 때만 AUTH-002\n인증·접근: 공개 API(인증 없음). Authorization 헤더가 있어도 검증하지 않는다. Idempotency-Key 대상 아님\n참조 테이블: issuer.users",
+        "description": "검증·처리: issuer.users의 login_id와 password_hash(BCrypt)를 검증하고 status=ACTIVE 계정만 토큰을 발급한다 (ADR-89)\n토큰: JWT(HS256) access token. 만료 1시간. X-Issuer-Auth: browser 헤더가 있으면 refresh token을 HttpOnly 쿠키(__Secure-issuer_refresh, Secure, SameSite=Strict, Path=/api/v1/issuer/auth, 최대 8시간)로 함께 발급한다. 본문에는 넣지 않는다. 클레임 sub=userId, aud=issuer, role\n실패: 없는 아이디·비밀번호 불일치·비밀번호 미설정 계정은 모두 AUTH-001. 비활성 계정은 비밀번호가 맞을 때만 AUTH-002\n인증·접근: 공개 API(인증 없음). Authorization 헤더가 있어도 검증하지 않는다. Idempotency-Key 대상 아님\n참조 테이블: issuer.users",
         "responses": {
           "200": {
             "description": "OK",
@@ -2491,6 +2569,14 @@
                     "accessToken",
                     "expiresAt"
                   ]
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "브라우저 요청에만 refresh 쿠키",
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -2564,7 +2650,103 @@
             }
           }
         },
-        "security": []
+        "security": [],
+        "parameters": [
+          {
+            "name": "X-Issuer-Auth",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "browser"
+              ]
+            },
+            "description": "브라우저 요청 표시. 있으면 refresh 쿠키를 주고받는다. browser가 아닌 값은 403 COMMON-003"
+          }
+        ]
+      }
+    },
+    "/api/v1/issuer/auth/refresh": {
+      "post": {
+        "operationId": "refreshIssuerAuth",
+        "summary": "Issuer Access Token 갱신",
+        "tags": [
+          "STEP 19"
+        ],
+        "x-api-id": "CEO-043",
+        "x-priority": "P0",
+        "description": "검증·처리: refresh 쿠키(__Secure-issuer_refresh)를 검증하고 새 access token을 돌려준다. 쿠키는 쓸 때마다 새 토큰으로 바꾸고(회전) 최초 로그인 기준 8시간 만료는 늘리지 않는다. DB(issuer.sessions)에는 SHA-256 해시만 저장한다. 쓴 행은 ROTATED로 남긴다\n재사용: ROTATED 토큰이 다시 오면 그 사용자의 ACTIVE 세션을 모두 REVOKED로 바꾸고 401 AUTH-004\n비활성: 사용자가 ACTIVE가 아니면 그 사용자의 ACTIVE 세션을 모두 폐기하고 403 AUTH-002. 거절 때 한 폐기는 롤백하지 않는다\nCSRF: X-Issuer-Auth: browser 헤더 필수와 SameSite=Strict(Broker #174와 같은 방식)\n쿠키 경로: 백엔드는 Path=/api/v1/issuer/auth로 주고 nginx proxy_cookie_path·vite cookiePathRewrite가 /issuer/api/v1/issuer/auth로 바꾼다\n인증·접근: 공개 경로(Authorization 헤더는 보지 않는다). Idempotency-Key 대상 아님. Cache-Control: no-store\n참조 테이블: issuer.sessions; issuer.users",
+        "parameters": [
+          {
+            "name": "X-Issuer-Auth",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "browser"
+              ]
+            },
+            "description": "필수. browser가 아니면 403 COMMON-003"
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "토큰 갱신 및 refresh 쿠키 교체",
+            "headers": {
+              "Set-Cookie": {
+                "description": "새 refresh 쿠키",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "accessToken": {
+                      "type": "string",
+                      "description": "JWT access token (HS256)"
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "만료 시각. ISO 8601 UTC, 발급 1시간 뒤"
+                    }
+                  },
+                  "required": [
+                    "accessToken",
+                    "expiresAt"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "AUTH-004 쿠키 없음·형식 오류·없는 토큰·만료·폐기·재사용",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "COMMON-003 X-Issuer-Auth 없음·다른 값, AUTH-002 비활성 계정",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/issuer/auth/logout": {
@@ -2577,7 +2759,7 @@
         "x-api-id": "API-112",
         "x-priority": "하",
         "x-requirements": "CEO001",
-        "description": "검증·처리: 서버에 토큰 상태가 없어 무효화하지 않는다 (ADR-89). 클라이언트가 토큰을 버린다. 발급된 토큰은 만료 전까지 유효하다\n인증·접근: aud=issuer 토큰 필요. Idempotency-Key 대상 아님\n참조 테이블: 없음",
+        "description": "검증·처리: access token은 서버에 상태가 없어 만료 전까지 유효하다(ADR-89). refresh 쿠키가 있거나 X-Issuer-Auth를 보내면 X-Issuer-Auth: browser가 필요하고, 쿠키의 refresh token이 요청자 것이고 ACTIVE면 REVOKED로 바꾼 뒤 쿠키를 지운다(Max-Age=0)\n인증·접근: aud=issuer 토큰 필요. Idempotency-Key 대상 아님\n참조 테이블: issuer.sessions",
         "responses": {
           "204": {
             "description": "No Content"
@@ -2591,8 +2773,32 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "COMMON-003 X-Issuer-Auth가 browser가 아님(쿠키가 있거나 헤더를 보낸 경우)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-Issuer-Auth",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "browser"
+              ]
+            },
+            "description": "브라우저 요청 표시. 있으면 refresh 쿠키를 주고받는다. browser가 아닌 값은 403 COMMON-003"
+          }
+        ]
       }
     },
     "/api/v1/issuer/auth/me": {
@@ -7426,6 +7632,49 @@
           "REJECTED"
         ],
         "description": "투자계약 상태(broker.investment_contracts). Broker 원장의 상태 값을 그대로 전달한다"
+      },
+      "ProjectDocumentListResponse": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "documentId",
+                "documentType",
+                "version",
+                "uploadedAt"
+              ],
+              "properties": {
+                "documentId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "documentType": {
+                  "type": "string",
+                  "enum": [
+                    "BUSINESS_PLAN",
+                    "COST_ESTIMATE",
+                    "CONTRACT",
+                    "OTHER"
+                  ]
+                },
+                "version": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "uploadedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "responses": {

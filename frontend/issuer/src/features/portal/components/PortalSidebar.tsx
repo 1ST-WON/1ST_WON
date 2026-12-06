@@ -2,7 +2,7 @@ import { Fragment } from "react";
 import { Link, matchPath, useLocation, useNavigate } from "react-router-dom";
 import { isMockMode } from "@/shared/config/env";
 import { DEMO_LIVE, DEMO_PAST } from "@/features/home/demoData";
-import { groupProjects, useProjects } from "../hooks/useProjects";
+import { useProjectBoard } from "../hooks/useProjects";
 import { ProjectSelect, type ProjectOptionGroup } from "./ProjectSelect";
 import { SideIcon, type SideIconName } from "./SideIcons";
 
@@ -91,9 +91,8 @@ function projectRoute(pathname: string) {
 export function PortalSidebar() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const { data: page } = useProjects();
-  const projects = page?.items ?? [];
-  const grouped = groupProjects(projects);
+  const { query, groups: grouped } = useProjectBoard();
+  const projects = query.data?.items ?? [];
   const demo = isMockMode ? demoKindOf(pathname) : null;
   const route = projectRoute(pathname);
   const pid = route.pid ?? projects[0]?.projectId ?? null;

@@ -69,9 +69,8 @@ test("더 최신 회차가 맨 위에 와도 요청한 회차에 요청 ID가 �
   );
 
   // when
-  fireEvent.click(
-    await screen.findByRole("button", { name: "지급 요청" }, WAIT),
-  );
+  fireEvent.click(await screen.findByRole("checkbox", {}, WAIT));
+  fireEvent.click(screen.getByRole("button", { name: "지급 요청" }));
   await new Promise((resolve) => setTimeout(resolve, 3_300));
 
   // then

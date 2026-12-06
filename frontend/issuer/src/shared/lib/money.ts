@@ -63,3 +63,21 @@ const UINT256_MAX = BigInt(2) ** BigInt(256) - BigInt(1);
 export function isWithinUint256(value: string) {
   return DIGITS.test(value) && BigInt(value) <= UINT256_MAX;
 }
+
+const HUNDRED = BigInt(100);
+
+// 달성률처럼 정수 문자열끼리의 백분율. 소수점 아래는 버린다. 분모가 0이거나 형식이 틀리면 표시하지 않는다.
+export function ratioPercent(
+  part: string | null | undefined,
+  whole: string | null | undefined,
+) {
+  if (part == null || whole == null) return undefined;
+  if (!DIGITS.test(part) || !DIGITS.test(whole)) return undefined;
+  const denominator = BigInt(whole);
+  if (denominator === ZERO) return undefined;
+  return (BigInt(part) * HUNDRED) / denominator;
+}
+
+export function formatPercent(value: bigint | undefined) {
+  return value === undefined ? EMPTY : `${value.toString()}%`;
+}
