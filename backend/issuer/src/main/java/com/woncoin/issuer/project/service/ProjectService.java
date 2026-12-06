@@ -99,7 +99,8 @@ public class ProjectService {
         project.getBusinessCost().toPlainString(),
         project.getStatus(),
         idOrNull(project.getOfferingId()),
-        idOrNull(project.getSecurityId()));
+        idOrNull(project.getSecurityId()),
+        idOrNull(project.getIssuanceApplicationId()));
   }
 
   private void requireActiveUser(long userId) {

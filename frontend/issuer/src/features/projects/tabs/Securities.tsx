@@ -7,7 +7,13 @@ import {
   useTradingSummary,
 } from "../api";
 import { Badge, Callout, Card, Empty, Kv, Loaded } from "../components/ui";
-import { dateTime, EVENT_TYPE } from "../labels";
+import {
+  CLOSEOUT_STATUS,
+  dateTime,
+  EVENT_TYPE,
+  SECURITY_STATUS,
+  statusLabel,
+} from "../labels";
 import type { TabProps } from "./types";
 
 function BeforeIssue() {
@@ -116,7 +122,13 @@ export function CustodyTab({ project }: TabProps) {
         data ? (
           <Card
             title="증권 관리 결과"
-            badge={<Badge tone="ok">{data.lifecycleStatus}</Badge>}
+            badge={
+              <Badge
+                tone={statusLabel(SECURITY_STATUS, data.lifecycleStatus).tone}
+              >
+                {statusLabel(SECURITY_STATUS, data.lifecycleStatus).label}
+              </Badge>
+            }
           >
             <Loaded query={issuance}>
               {(issued) => (
@@ -159,25 +171,17 @@ export function ClosureTab({ project }: TabProps) {
   return (
     <Loaded query={closeout}>
       {(data) =>
-        data ? (
+        // Broker는 종료 절차가 없는 종목도 PENDING으로 돌려준다. 404와 같이 "시작 전"으로 본다.
+        data && data.status !== "PENDING" ? (
           <Card
             title="사업 종료"
             badge={
-              <Badge tone={data.status === "COMPLETED" ? "ok" : "blue"}>
-                {data.status === "COMPLETED" ? "종료 완료" : "종료 진행"}
+              <Badge tone={statusLabel(CLOSEOUT_STATUS, data.status).tone}>
+                {statusLabel(CLOSEOUT_STATUS, data.status).label}
               </Badge>
             }
           >
-            {data.status === "COMPLETED" ? (
-              <Callout tone="ok">
-                권리 소멸과 최종 대사까지 모두 끝났어요.
-              </Callout>
-            ) : (
-              <Callout>
-                종료 절차를 확인하고 있어요. 미확정 거래와 미지급 건이 정리되면
-                종료돼요.
-              </Callout>
-            )}
+            <CloseoutNote status={data.status} />
             <Kv
               rows={[
                 ["남은 좌수", formatQuantity(data.outstandingQuantity)],
@@ -187,7 +191,10 @@ export function ClosureTab({ project }: TabProps) {
             />
           </Card>
         ) : (
-          <Card>
+          <Card
+            title="사업 종료"
+            badge={<Badge>{CLOSEOUT_STATUS.PENDING.label}</Badge>}
+          >
             <Empty title="종료 절차가 시작되지 않았어요">
               분배와 최종 정산이 끝나면 증권사가 종료 절차를 시작해요.
             </Empty>
@@ -195,5 +202,30 @@ export function ClosureTab({ project }: TabProps) {
         )
       }
     </Loaded>
+  );
+}
+
+function CloseoutNote({ status }: { status: string }) {
+  if (status === "COMPLETED")
+    return (
+      <Callout tone="ok">권리 소멸과 최종 대사까지 모두 끝났어요.</Callout>
+    );
+  if (status === "FAILED")
+    return (
+      <Callout tone="red">
+        종료 처리에 실패했어요. 증권사가 원인을 확인하고 있어요.
+      </Callout>
+    );
+  if (status === "BLOCKED")
+    return (
+      <Callout tone="warn">
+        미확정 거래나 미지급 건이 남아 종료가 보류됐어요. 정리되면 이어서
+        진행돼요.
+      </Callout>
+    );
+  return (
+    <Callout>
+      종료 절차를 진행하고 있어요. 미확정 거래와 미지급 건이 정리되면 종료돼요.
+    </Callout>
   );
 }

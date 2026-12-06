@@ -32,6 +32,7 @@ type MockProject = {
   reports: MockReport[];
   reviewId: string;
   reviewOutcome: "APPROVED" | "SUPPLEMENT_REQUIRED" | "REJECTED";
+  contractRejected: boolean;
   idemKeys: Map<string, Response>;
   createdAt: string;
 };
@@ -196,6 +197,7 @@ function makeProject(
     reports: [],
     reviewId: newId(),
     reviewOutcome: "APPROVED",
+    contractRejected: false,
     idemKeys: new Map(),
     createdAt: new Date().toISOString(),
   };
@@ -228,6 +230,20 @@ const offeringId = (p: MockProject) =>
     ? `${p.projectId.slice(0, 24)}000000000b01`
     : null;
 
+const applicationIdOf = (p: MockProject) =>
+  p.step >= STEP.applicationSubmitted
+    ? `${p.projectId.slice(0, 24)}000000000c01`
+    : null;
+const contractIdOf = (p: MockProject) =>
+  `${p.projectId.slice(0, 24)}000000000d01`;
+const MOCK_CONTRACT_VERSION = 0;
+const MOCK_TERMS = [
+  "WattON Biz 1.0 투자계약 조건 (시연용)",
+  "- 발행 좌수 10,000좌, 좌당 10,000원",
+  "- 투자자 전체 이익배분율: 계약상 분배 재원의 40%",
+  "- 사업기간 18개월, 원금과 수익은 보장되지 않음",
+].join("\n");
+
 const summary = (p: MockProject) => ({
   projectId: p.projectId,
   name: p.name,
@@ -237,10 +253,11 @@ const summary = (p: MockProject) => ({
 });
 
 function offeringStatus(p: MockProject) {
-  if (p.step >= STEP.paymentConfirmed) return "COMPLETED";
+  if (p.step >= STEP.issued) return "COMPLETED";
+  if (p.step >= STEP.paymentConfirmed) return "PAYMENT_CONFIRMED";
   if (p.step >= STEP.allocated) return "ALLOCATED";
   if (p.step >= STEP.offeringOpen) return "OPEN";
-  return "READY";
+  return "PUBLISHED";
 }
 
 function distributionStatus(p: MockProject) {
@@ -249,8 +266,8 @@ function distributionStatus(p: MockProject) {
 
 function closeoutStatus(p: MockProject) {
   if (p.step >= STEP.completed) return "COMPLETED";
-  if (p.step >= STEP.closing) return "CLOSING";
-  return "NONE";
+  if (p.step >= STEP.closing) return "REDEEMING";
+  return "PENDING";
 }
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
@@ -420,6 +437,21 @@ function handleGet(path: string, url: URL): Response | undefined {
       summary: p.summary,
       fundingPurpose: p.fundingPurpose,
       businessCost: p.businessCost,
+      issuanceApplicationId: applicationIdOf(p),
+    });
+  }
+  if ((m = path.match(/^\/projects\/([\w-]+)\/contracts$/))) {
+    const p = find(m[1]);
+    const proposed = p && p.step >= STEP.contractProposed;
+    if (!p || (!proposed && !p.contractRejected))
+      return problem(404, "COMMON-004", "요청한 정보를 찾을 수 없습니다.");
+    const accepted = p.step >= STEP.contractConsented;
+    return json({
+      contractId: contractIdOf(p),
+      version: MOCK_CONTRACT_VERSION,
+      terms: MOCK_TERMS,
+      status: accepted ? "ACCEPTED" : proposed ? "PROPOSED" : "REJECTED",
+      acceptedAt: accepted ? iso(0) : null,
     });
   }
   if ((m = path.match(/^\/projects\/([\w-]+)\/reviews$/))) {
@@ -516,7 +548,7 @@ function handleGet(path: string, url: URL): Response | undefined {
       registrationStatus: issued ? "REGISTERED" : "PENDING",
       bookStatus: issued ? "RECORDED" : "PENDING",
       reconciliationStatus: issued ? "MATCHED" : "PENDING",
-      issuanceStatus: issued ? "COMPLETED" : "IN_PROGRESS",
+      issuanceStatus: issued ? "COMPLETED" : "PROCESSING",
     });
   }
   if ((m = path.match(/^\/issuer\/projects\/([\w-]+)\/funding-payout$/))) {
@@ -627,8 +659,8 @@ function handleGet(path: string, url: URL): Response | undefined {
   }
   if ((m = path.match(/^\/issuer\/securities\/([\w-]+)\/closure$/))) {
     const p = findBySecurity(m[1]);
-    if (!p || p.step < STEP.closing)
-      return problem(404, "COMMON-004", "종료 절차가 시작되지 않았습니다.");
+    if (!p)
+      return problem(404, "COMMON-004", "요청한 정보를 찾을 수 없습니다.");
     const done = p.step >= STEP.completed;
     return json({
       closureStatus: closeoutStatus(p),
@@ -668,7 +700,7 @@ function handleGet(path: string, url: URL): Response | undefined {
     if (!p || p.step < STEP.allocated)
       return problem(404, "COMMON-004", "아직 배정 결과가 없습니다.");
     return json({
-      status: "ESTABLISHED",
+      status: offeringStatus(p),
       allocatedTotal: TARGET_QUANTITY,
       validPaidQuantity: TARGET_QUANTITY,
       failureReason: null,
@@ -868,29 +900,64 @@ async function handlePost(
       return json({ reviewId: p.reviewId, status: "SUBMITTED" }, 202);
     });
   }
-  if (
-    (m = path.match(/^\/issuer\/projects\/([\w-]+)\/issuance-applications$/))
-  ) {
-    const p = activeProject();
+  if ((m = path.match(/^\/projects\/([\w-]+)\/issuance-applications$/))) {
+    const p = find(m[1]);
     if (!p)
       return problem(404, "COMMON-004", "요청한 정보를 찾을 수 없습니다.");
+    const body = await readBody(request);
     return idempotent(p, request, () => {
+      if (
+        !/^[1-9][0-9]{0,77}$/.test(String(body.desiredQuantity)) ||
+        !/^[1-9][0-9]{0,18}$/.test(String(body.desiredUnitPrice)) ||
+        typeof body.reviewId !== "string"
+      )
+        return problem(400, "COMMON-001", "요청 형식이 올바르지 않습니다.");
+      if (p.step !== STEP.approved || body.reviewId !== p.reviewId)
+        return problem(
+          422,
+          "COMMON-007",
+          "발행을 신청할 수 있는 상태가 아닙니다.",
+        );
+      p.contractRejected = false;
       userAdvance(p, STEP.approved);
-      return json({ applicationId: 1, status: "SUBMITTED" }, 201);
+      return json(
+        { applicationId: applicationIdOf(p), status: "SUBMITTED" },
+        201,
+      );
     });
   }
-  if ((m = path.match(/^\/issuer\/contracts\/(\d+)\/consents$/))) {
-    const p = activeProject();
+  if ((m = path.match(/^\/contracts\/([\w-]+)\/(acceptances|rejections)$/))) {
+    const [, contractId, action] = m;
+    const p = projects.find((item) => contractIdOf(item) === contractId);
+    if (!p)
+      return problem(404, "COMMON-004", "요청한 정보를 찾을 수 없습니다.");
+    const body = await readBody(request);
     return idempotent(p, request, () => {
-      if (p) userAdvance(p, STEP.contractProposed);
+      if (
+        p.step !== STEP.contractProposed ||
+        body.version !== MOCK_CONTRACT_VERSION
+      )
+        return problem(
+          409,
+          "COMMON-005",
+          "계약 정보가 변경되었습니다. 최신 내용을 확인해 주세요.",
+        );
+      // 시연에서는 Broker 반영을 기다리지 않고 바로 반영한다.
+      if (action === "acceptances") userAdvance(p, STEP.contractProposed);
+      else {
+        p.step = STEP.approved;
+        p.contractRejected = true;
+      }
       return json(
         {
-          consentId: 1,
-          contractVersionId: Number(m![1]),
-          status: "ACCEPTED",
-          consentedAt: iso(0),
+          contractId,
+          version: MOCK_CONTRACT_VERSION,
+          ...(action === "acceptances"
+            ? { terms: MOCK_TERMS, acceptedAt: null }
+            : {}),
+          status: "PROPOSED",
         },
-        201,
+        202,
       );
     });
   }

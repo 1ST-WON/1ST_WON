@@ -163,7 +163,8 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 서비스/담당: Issuer / Issuer · P2 · v1
 - 목적: 특정 사업의 진행 상태와 연결된 공모·증권을 확인합니다.
 - 요청: 경로 id(UUID)
-- 응답: projectId, companyId, name, summary, fundingPurpose, businessCost(원 단위 정수 문자열), status, offeringId, securityId. offeringId·securityId는 Broker 연결 통보(`PROJECT_OFFERING_LINKED`·`PROJECT_SECURITY_ISSUED`)로 저장한 값이고 받기 전에는 null
+- 응답: projectId, companyId, name, summary, fundingPurpose, businessCost(원 단위 정수 문자열), status, offeringId, securityId, issuanceApplicationId. offeringId·securityId는 Broker 연결 통보(`PROJECT_OFFERING_LINKED`·`PROJECT_SECURITY_ISSUED`)로 저장한 값이고 받기 전에는 null
+- issuanceApplicationId: 지금 발행 신청 ID(CEO-009에서 저장). 신청 전이거나 반려·취소(계약 거절 포함) 결과를 받아 신청이 해제되면 null
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 자기 사업 목록·상세 · CEO-010. 요청자가 ACTIVE인지 확인한 뒤 사업을 조회하고, 요청자가 그 사업 기업의 멤버인지 확인한다. 없는 사업과 멤버가 아닌 기업의 사업은 같은 404로 존재 여부를 숨긴다. 본문은 같고 instance에는 각 요청 경로가 들어간다. 읽기 전용, 잠금 없음.
 - 오류: 400 COMMON-001(id가 UUID 형식이 아님), 401 AUTH-003·004·005(AUTH-004는 토큰의 사용자가 없을 때 포함), 403 AUTH-002(비활성 계정), 404 COMMON-004(없는 사업·멤버가 아닌 기업의 사업, 본문은 같고 instance에는 각 요청 경로). 오류 코드는 [04_ERROR_CODE](04_ERROR_CODE.md)의 "현재 구현" 표 기준이다.

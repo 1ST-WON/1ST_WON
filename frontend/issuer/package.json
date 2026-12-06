@@ -7,7 +7,7 @@
     "build": "pnpm api && vite build",
     "preview": "vite preview",
     "lint": "eslint .",
-    "test": "node --import tsx --test src/features/auth/components/RouteGuards.test.tsx src/features/auth/components/RouteGuardsReload.test.tsx src/features/company/CompanyGate.test.tsx src/features/company/hooks/useCompany.test.ts src/features/projects/labels.test.ts src/shared/api/allPages.test.ts src/shared/api/authLifecycle.test.tsx src/shared/api/browser-auth.test.ts src/shared/api/errors.test.ts src/shared/api/session.test.ts src/shared/api/sessionSwitch.test.tsx",
+    "test": "node --import tsx --test \"src/**/*.test.ts\" \"src/**/*.test.tsx\"",
     "typecheck": "pnpm api && tsc --noEmit",
     "api": "openapi-typescript ../../backend/issuer/openapi.json -o src/shared/api/schema.d.ts"
   },

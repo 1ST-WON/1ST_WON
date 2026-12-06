@@ -1,7 +1,12 @@
 import { formatQuantity, formatWon } from "@/shared/lib/money";
 import { useFundingSettlement, useIssuance } from "../api";
 import { Badge, Card, Empty, Kv, Loaded } from "../components/ui";
-import { dateTime } from "../labels";
+import {
+  dateTime,
+  FUNDING_STATUS,
+  ISSUANCE_STATUS,
+  statusLabel,
+} from "../labels";
 import type { TabProps } from "./types";
 
 export default function IssuanceTab({ project }: TabProps) {
@@ -26,11 +31,9 @@ export default function IssuanceTab({ project }: TabProps) {
             badge={
               data ? (
                 <Badge
-                  tone={data.issuanceStatus === "COMPLETED" ? "ok" : "blue"}
+                  tone={statusLabel(ISSUANCE_STATUS, data.issuanceStatus).tone}
                 >
-                  {data.issuanceStatus === "COMPLETED"
-                    ? "발행 완료"
-                    : "발행 진행"}
+                  {statusLabel(ISSUANCE_STATUS, data.issuanceStatus).label}
                 </Badge>
               ) : undefined
             }
@@ -54,8 +57,8 @@ export default function IssuanceTab({ project }: TabProps) {
             title="조달금 정산"
             badge={
               data ? (
-                <Badge tone={data.status === "PAID" ? "ok" : "blue"}>
-                  {data.status === "PAID" ? "지급 완료" : "지급 대기"}
+                <Badge tone={statusLabel(FUNDING_STATUS, data.status).tone}>
+                  {statusLabel(FUNDING_STATUS, data.status).label}
                 </Badge>
               ) : undefined
             }

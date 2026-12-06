@@ -42,30 +42,60 @@ export function useIdempotencyKey() {
   };
 }
 
+// 아래 fetch 함수는 캐시를 거치지 않고 재시도도 하지 않는다. 202 뒤 자동 재조회는 이것으로 묻고,
+// 반영이 확인되면 그때 해당 조회를 무효화한다. 일시 오류가 화면의 마지막 값을 덮지 않게 하려는 것이다.
+export const fetchProject = (projectId: string) =>
+  unwrap(
+    issuerApi.GET("/api/v1/projects/{id}", {
+      params: { path: { id: projectId } },
+    }),
+  );
+
+export const fetchReviews = (projectId: string) =>
+  unwrap(
+    issuerApi.GET("/api/v1/projects/{id}/reviews", {
+      params: {
+        path: { id: projectId },
+        query: { page: 0, size: PAGE_SIZE },
+      },
+    }),
+  );
+
+export const fetchContract = (projectId: string) =>
+  unwrapOrNull(
+    issuerApi.GET("/api/v1/projects/{id}/contracts", {
+      params: { path: { id: projectId } },
+    }),
+  );
+
+export const fetchPerformanceReports = (projectId: string) =>
+  unwrap(
+    issuerApi.GET("/api/v1/projects/{id}/performance-reports", {
+      params: {
+        path: { id: projectId },
+        query: { page: 0, size: PAGE_SIZE },
+      },
+    }),
+  );
+
+export const fetchDistributions = (securityId: string) =>
+  unwrap(
+    issuerApi.GET("/api/v1/securities/{id}/distributions", {
+      params: { path: { id: securityId }, query: { page: 0, size: PAGE_SIZE } },
+    }),
+  );
+
 export function useProject(projectId: string) {
   return useQuery({
     queryKey: ["project", projectId],
-    queryFn: () =>
-      unwrap(
-        issuerApi.GET("/api/v1/projects/{id}", {
-          params: { path: { id: projectId } },
-        }),
-      ),
+    queryFn: () => fetchProject(projectId),
   });
 }
 
 export function useReviews(projectId: string) {
   return useQuery({
     queryKey: ["reviews", projectId],
-    queryFn: () =>
-      unwrap(
-        issuerApi.GET("/api/v1/projects/{id}/reviews", {
-          params: {
-            path: { id: projectId },
-            query: { page: 0, size: PAGE_SIZE },
-          },
-        }),
-      ),
+    queryFn: () => fetchReviews(projectId),
   });
 }
 
@@ -95,6 +125,15 @@ function enabledQuery<T>(
     enabled: Boolean(id),
     queryFn: () => load(id ?? ""),
   };
+}
+
+// 발행 신청 뒤 증권사가 계약을 등록하기 전에는 404다. 그때는 "아직 계약 없음"으로 다룬다.
+export function useContract(projectId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["contract", projectId],
+    enabled,
+    queryFn: () => fetchContract(projectId),
+  });
 }
 
 export function useOffering(offeringId: string | null | undefined) {
@@ -170,15 +209,7 @@ export function useTradingSummary(securityId: string | null | undefined) {
 export function usePerformanceReports(projectId: string) {
   return useQuery({
     queryKey: ["performance-reports", projectId],
-    queryFn: () =>
-      unwrap(
-        issuerApi.GET("/api/v1/projects/{id}/performance-reports", {
-          params: {
-            path: { id: projectId },
-            query: { page: 0, size: PAGE_SIZE },
-          },
-        }),
-      ),
+    queryFn: () => fetchPerformanceReports(projectId),
   });
 }
 
@@ -196,13 +227,7 @@ export function useRightsEvents(securityId: string | null | undefined) {
 
 export function useDistributions(securityId: string | null | undefined) {
   return useQuery(
-    enabledQuery(["distributions"], securityId, (id) =>
-      unwrap(
-        issuerApi.GET("/api/v1/securities/{id}/distributions", {
-          params: { path: { id }, query: { page: 0, size: PAGE_SIZE } },
-        }),
-      ),
-    ),
+    enabledQuery(["distributions"], securityId, fetchDistributions),
   );
 }
 

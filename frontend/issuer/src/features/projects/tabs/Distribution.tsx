@@ -1,12 +1,23 @@
 import { useState } from "react";
-import { ApiError } from "@/shared/api/errors";
+import {
+  isSameIssuerSession,
+  type IssuerSessionContext,
+} from "@/shared/api/sessionGuard";
 import { formatWon } from "@/shared/lib/money";
 import {
+  fetchDistributions,
+  fetchPerformanceReports,
   useDistributions,
   usePerformanceReports,
   useUploadedDocs,
 } from "../api";
-import { useRequestPayment, useSubmitReport } from "../actions";
+import {
+  BUSINESS_RULE,
+  VERSION_CONFLICT,
+  errorCode,
+  useRequestPayment,
+  useSubmitReport,
+} from "../actions";
 import { DocUpload } from "../components/DocUpload";
 import {
   Badge,
@@ -17,8 +28,15 @@ import {
   Kv,
   Loaded,
 } from "../components/ui";
-import { DOC_TYPES, REPORT_STATUS, dateTime, roundDisplay } from "../labels";
+import {
+  DOC_TYPES,
+  REPORT_STATUS,
+  dateTime,
+  roundDisplay,
+  statusLabel,
+} from "../labels";
 import type { DocType } from "../labels";
+import { useSettle } from "../settle";
 import type { TabProps } from "./types";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -38,6 +56,17 @@ function BeforeIssue() {
 
 function ReportForm({ projectId }: { projectId: string }) {
   const submit = useSubmitReport(projectId);
+  const reports = usePerformanceReports(projectId);
+  const settle = useSettle();
+  const [sentReportId, setSentReportId] = useState<string | null>(null);
+  const watchReport = (reportId: string) =>
+    settle.start(
+      async () =>
+        (await fetchPerformanceReports(projectId)).items.some(
+          (item) => item.reportId === reportId,
+        ),
+      () => void reports.refetch(),
+    );
   const { docs, add } = useUploadedDocs(projectId);
   const [periodStart, setPeriodStart] = useState("");
   const [periodEnd, setPeriodEnd] = useState("");
@@ -66,11 +95,18 @@ function ReportForm({ projectId }: { projectId: string }) {
     submit.mutate(
       { periodStart, periodEnd, summary: text, documentIds: selected },
       {
-        onSuccess: () => {
+        onSuccess: (
+          data,
+          _input,
+          started: IssuerSessionContext | undefined,
+        ) => {
+          if (!isSameIssuerSession(started)) return;
           setPeriodStart("");
           setPeriodEnd("");
           setSummary("");
           setSelected([]);
+          setSentReportId(data.reportId);
+          watchReport(data.reportId);
         },
       },
     );
@@ -145,9 +181,21 @@ function ReportForm({ projectId }: { projectId: string }) {
         </p>
       )}
       {submit.isError && <ErrorNote error={submit.error} />}
-      {submit.isSuccess && (
-        <Callout tone="ok">
-          실적을 제출했어요. 증권사 검토를 기다려 주세요.
+      {sentReportId && settle.waiting && (
+        <Callout>
+          실적 제출을 접수했어요. 증권사 반영을 확인하고 있어요.
+        </Callout>
+      )}
+      {sentReportId && settle.gaveUp && (
+        <Callout>
+          실적 제출을 접수했어요. 아직 반영을 확인하지 못했어요.{" "}
+          <button
+            className="pg-btn"
+            type="button"
+            onClick={() => watchReport(sentReportId)}
+          >
+            다시 확인
+          </button>
         </Callout>
       )}
       <div className="pg-right">
@@ -180,13 +228,11 @@ function ReportList({ projectId }: { projectId: string }) {
               </thead>
               <tbody>
                 {data.items.map((item) => {
-                  const status = REPORT_STATUS[item.reviewStatus];
+                  const status = statusLabel(REPORT_STATUS, item.reviewStatus);
                   return (
                     <tr key={item.reportId}>
                       <td>
-                        <Badge tone={status?.tone}>
-                          {status?.label ?? item.reviewStatus}
-                        </Badge>
+                        <Badge tone={status.tone}>{status.label}</Badge>
                       </td>
                       <td>{item.reason ?? "—"}</td>
                     </tr>
@@ -303,11 +349,26 @@ export function ProfitTab({ project }: TabProps) {
   );
 }
 
+type SentPayout = { roundId: string; payoutRequestId: string; version: number };
+
 export function PayoutTab({ project }: TabProps) {
   const distributions = useDistributions(project.securityId);
   const pay = useRequestPayment();
-  const [requestedVersion, setRequestedVersion] = useState<number | null>(null);
-  if (!project.securityId) return <BeforeIssue />;
+  const settle = useSettle();
+  const [sent, setSent] = useState<SentPayout | null>(null);
+  const securityId = project.securityId;
+  if (!securityId) return <BeforeIssue />;
+  // 목록 맨 위 회차가 아니라 요청한 회차에 그 요청 ID가 보일 때만 반영된 것으로 본다.
+  const watchPayout = (target: SentPayout) =>
+    settle.start(
+      async () =>
+        (await fetchDistributions(securityId)).items.some(
+          (item) =>
+            item.roundId === target.roundId &&
+            item.payoutRequestId === target.payoutRequestId,
+        ),
+      () => void distributions.refetch(),
+    );
   return (
     <Loaded query={distributions}>
       {(data) => {
@@ -324,32 +385,44 @@ export function PayoutTab({ project }: TabProps) {
         const display = roundDisplay(round);
         const beforeRequest =
           round.status === "CONFIRMED" && !round.payoutRequestId;
-        const waiting = requestedVersion !== null && beforeRequest;
-        const changed = waiting && round.version !== requestedVersion;
-        const checking = waiting && !changed;
+        const mine =
+          sent !== null &&
+          sent.roundId === round.roundId &&
+          round.payoutRequestId !== sent.payoutRequestId;
+        const changed =
+          mine && !round.payoutRequestId && round.version !== sent.version;
+        const checking = mine && !changed;
         const canRequest = beforeRequest && !checking;
-        const conflict = pay.error instanceof ApiError ? pay.error.code : null;
-        const versionChanged = changed || conflict === "COMMON-005";
+        const conflict = errorCode(pay.error);
+        const versionChanged = changed || conflict === VERSION_CONFLICT;
         const request = () => {
-          setRequestedVersion(null);
+          setSent(null);
           pay.mutate(
             { roundId: round.roundId, expectedVersion: round.version },
             {
-              onSuccess: () => setRequestedVersion(round.version),
-              onError: (error) => {
-                if (
-                  error instanceof ApiError &&
-                  (error.code === "COMMON-005" || error.code === "COMMON-007")
-                )
+              onSuccess: (data, _input, started) => {
+                if (!isSameIssuerSession(started)) return;
+                const target = {
+                  roundId: data.roundId,
+                  payoutRequestId: data.payoutRequestId,
+                  version: round.version,
+                };
+                setSent(target);
+                watchPayout(target);
+              },
+              onError: (error, _input, started) => {
+                if (!isSameIssuerSession(started)) return;
+                const code = errorCode(error);
+                if (code === VERSION_CONFLICT || code === BUSINESS_RULE)
                   void distributions.refetch();
               },
             },
           );
         };
         const requestLabel = round.payoutRequestId
-          ? "접수 완료"
+          ? "접수됨"
           : checking
-            ? "접수 확인 중"
+            ? "접수됨 · 반영 확인 중"
             : "요청 전";
         return (
           <Card
@@ -370,14 +443,21 @@ export function PayoutTab({ project }: TabProps) {
             )}
             {checking && (
               <Callout>
-                지급 요청을 보냈어요. 증권사 접수를 확인하고 있어요.
-                <button
-                  className="pg-btn"
-                  type="button"
-                  onClick={() => void distributions.refetch()}
-                >
-                  다시 확인
-                </button>
+                지급 요청을 접수했어요.{" "}
+                {settle.waiting ? (
+                  "증권사 반영을 확인하고 있어요."
+                ) : (
+                  <>
+                    아직 반영을 확인하지 못했어요.{" "}
+                    <button
+                      className="pg-btn"
+                      type="button"
+                      onClick={() => sent && watchPayout(sent)}
+                    >
+                      다시 확인
+                    </button>
+                  </>
+                )}
               </Callout>
             )}
             {canRequest && (
@@ -392,12 +472,12 @@ export function PayoutTab({ project }: TabProps) {
                 </button>
               </div>
             )}
-            {conflict === "COMMON-007" && (
+            {conflict === BUSINESS_RULE && (
               <Callout tone="warn">
                 이미 접수된 지급 요청이에요. 최신 상태를 불러왔어요.
               </Callout>
             )}
-            {pay.isError && !versionChanged && conflict !== "COMMON-007" && (
+            {pay.isError && !versionChanged && conflict !== BUSINESS_RULE && (
               <ErrorNote error={pay.error} />
             )}
           </Card>

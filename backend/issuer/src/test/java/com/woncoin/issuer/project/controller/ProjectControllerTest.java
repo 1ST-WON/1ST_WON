@@ -397,6 +397,7 @@ class ProjectControllerTest {
                 "9999999999999999999",
                 ProjectStatus.DRAFT,
                 null,
+                null,
                 null));
 
     // when
@@ -414,7 +415,8 @@ class ProjectControllerTest {
                         + COMPANY_ID
                         + "\",\"name\":\"WattON Biz\",\"summary\":\"요약\""
                         + ",\"fundingPurpose\":\"외주 생산\",\"businessCost\":\"9999999999999999999\""
-                        + ",\"status\":\"DRAFT\",\"offeringId\":null,\"securityId\":null}",
+                        + ",\"status\":\"DRAFT\",\"offeringId\":null,\"securityId\":null"
+                        + ",\"issuanceApplicationId\":null}",
                     JsonCompareMode.STRICT));
   }
 

@@ -55,3 +55,11 @@ export function formatWonShort(value: string | null | undefined) {
     return `${sign}${(abs / MAN).toLocaleString("ko-KR")}만원`;
   return `${sign}${abs.toLocaleString("ko-KR")}원`;
 }
+
+const DIGITS = /^\d+$/;
+const UINT256_MAX = BigInt(2) ** BigInt(256) - BigInt(1);
+
+// 증권 수량은 체인에서 uint256이라 서버도 2^256-1을 넘는 값을 거절한다.
+export function isWithinUint256(value: string) {
+  return DIGITS.test(value) && BigInt(value) <= UINT256_MAX;
+}

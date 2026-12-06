@@ -92,19 +92,22 @@ export function ErrorNote({ error }: { error: unknown }) {
 }
 
 // 조회 중·실패를 한 곳에서 처리한다. 성공하면 데이터(없으면 null)를 children으로 넘긴다.
+// keepData면 다시 받기가 실패해도 이전에 받은 데이터가 있는 동안은 그 데이터로 그린다.
 export function Loaded<T>({
   query,
+  keepData = false,
   children,
 }: {
   query: Pick<
     UseQueryResult<T>,
     "data" | "isPending" | "isError" | "error" | "fetchStatus"
   >;
+  keepData?: boolean;
   children: (data: T) => ReactNode;
 }) {
   if (query.isPending && query.fetchStatus !== "idle")
     return <div className="pg-skeleton" />;
-  if (query.isError) {
+  if (query.isError && !(keepData && query.data !== undefined)) {
     return (
       <Card>
         <Empty title="불러오지 못했어요">{messageOf(query.error)}</Empty>
