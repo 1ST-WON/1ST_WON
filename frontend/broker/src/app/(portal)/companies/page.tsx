@@ -1,9 +1,17 @@
-import { LiveCompanyReviews } from "@/features/companies/components/LiveCompanyReviews";
+import { Suspense } from "react";
+import {
+  CompanyWorkspace,
+  CompanyWorkspaceSkeleton,
+} from "@/features/companies/components/CompanyWorkspace";
 
 export default function CompaniesPage({
-  searchParams: _searchParams,
+  searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  return <LiveCompanyReviews />;
+  return (
+    <Suspense fallback={<CompanyWorkspaceSkeleton />}>
+      <CompanyWorkspace searchParams={searchParams} />
+    </Suspense>
+  );
 }
