@@ -653,6 +653,19 @@ Issuer 전달기(`issuer-outbox-relay`)를 서버 한 곳에서만 실행하는 
 | `subscription_enabled` | boolean | 아니오 | `false` |  |
 | `trading_enabled` | boolean | 아니오 | `false` |  |
 
+## `broker.account_pins`
+
+[DDL](../flyway/sql/V20261206182301__broker_account_pins.sql)
+
+기존 계좌는 최초 등록까지 행이 없다. 해시에는 서버 키로 보호한 입력에 대한 BCrypt 결과를 저장한다.
+
+| 필드 | PostgreSQL 타입 | NULL 허용 | 기본값 | 키 |
+|---|---|---|---|---|
+| `account_id` | uuid | 아니오 | — | PK, FK |
+| `pin_hash` | text | 아니오 | — | |
+| `failed_attempts` | smallint | 아니오 | 0 | |
+| `locked_until` | timestamp with time zone | 예 | — | |
+
 ## `broker.wallet_bindings`
 
 [DDL](../flyway/sql/V20261201133247__create_broker_investors_and_accounts.sql)

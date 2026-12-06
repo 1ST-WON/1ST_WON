@@ -1,10 +1,14 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { useForm, useWatch } from "react-hook-form";
+import { z } from "zod";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import type { Session } from "@/features/auth/hooks/useAuth";
 import { requestMessage } from "@/shared/api/client";
 import { getAccount, openAccount } from "../api/account";
+
+const accountPinSchema = z.string().regex(/^[0-9]{4}$/);
 
 const accountLabels = {
   PENDING: "계좌 개설 대기",
@@ -33,10 +37,6 @@ function InvestorAccount({
   const { handleSessionError } = useAuth();
   const queryClient = useQueryClient();
   const queryKey = ["mts", session.id, "account"];
-  const [idempotencyKey, setIdempotencyKey] = useState(() =>
-    crypto.randomUUID(),
-  );
-  const submitting = useRef(false);
   const account = useQuery({
     queryKey,
     queryFn: async ({ signal }) => {
@@ -49,18 +49,17 @@ function InvestorAccount({
     },
     retry: false,
   });
-  const opening = useMutation({
-    mutationFn: () => openAccount(session.accessToken, idempotencyKey),
-    onError: (error) => handleSessionError(session, error),
-    onSuccess: (result) => {
-      if (!queryClient.getQueryState(queryKey)) return;
-      queryClient.setQueryData(queryKey, result);
-      setIdempotencyKey(crypto.randomUUID());
-    },
-    onSettled: () => {
-      submitting.current = false;
-    },
-  });
+  async function submitAccount(pin: string, key: string) {
+    try {
+      const result = await openAccount(session.accessToken, key, pin);
+      if (queryClient.getQueryState(queryKey)) {
+        queryClient.setQueryData(queryKey, result);
+      }
+    } catch (error) {
+      handleSessionError(session, error);
+      throw error;
+    }
+  }
 
   if (account.data?.status === "ACTIVE" && children) return children;
 
@@ -84,22 +83,7 @@ function InvestorAccount({
       ) : account.data === null ? (
         <>
           <p>아직 개설된 계좌가 없어요.</p>
-          <button
-            className="auth-primary"
-            disabled={opening.isPending}
-            onClick={() => {
-              if (submitting.current) return;
-              submitting.current = true;
-              opening.mutate();
-            }}
-          >
-            {opening.isPending ? "계좌 개설 중…" : "모의 증권계좌 개설하기"}
-          </button>
-          {opening.isError && (
-            <p role="alert" className="auth-error">
-              {requestMessage(opening.error)}
-            </p>
-          )}
+          <AccountOpeningForm open={submitAccount} />
         </>
       ) : (
         <>
@@ -122,5 +106,86 @@ function InvestorAccount({
         </>
       )}
     </section>
+  );
+}
+
+function AccountOpeningForm({
+  open,
+}: {
+  open: (pin: string, key: string) => Promise<void>;
+}) {
+  const {
+    register,
+    control,
+    handleSubmit,
+    reset,
+    formState: { isSubmitting },
+  } = useForm({ defaultValues: { accountPin: "" } });
+  const accountPin = useWatch({ control, name: "accountPin" });
+  const [requestKey, setRequestKey] = useState(() => crypto.randomUUID());
+  const [error, setError] = useState("");
+  const submitted = useRef(false);
+  const submitting = useRef(false);
+
+  const pinField = register("accountPin");
+
+  async function submit(fields: { accountPin: string }) {
+    const result = accountPinSchema.safeParse(fields.accountPin);
+    if (!result.success || submitting.current) return;
+    submitting.current = true;
+    submitted.current = true;
+    setError("");
+    try {
+      await open(result.data, requestKey);
+      reset();
+    } catch (error) {
+      setError(requestMessage(error));
+    } finally {
+      submitting.current = false;
+    }
+  }
+
+  return (
+    <form
+      className="auth-fields account-opening-form"
+      onSubmit={(event) => void handleSubmit(submit)(event)}
+    >
+      <label>
+        계좌 비밀번호
+        <input
+          type="password"
+          inputMode="numeric"
+          autoComplete="new-password"
+          minLength={4}
+          maxLength={4}
+          pattern="[0-9]{4}"
+          required
+          readOnly={isSubmitting}
+          placeholder="숫자 4자리"
+          {...pinField}
+          onChange={(event) => {
+            if (submitted.current) {
+              setRequestKey(crypto.randomUUID());
+              submitted.current = false;
+            }
+            setError("");
+            void pinField.onChange(event);
+          }}
+        />
+      </label>
+      <button
+        className="auth-primary"
+        disabled={
+          isSubmitting || !accountPinSchema.safeParse(accountPin).success
+        }
+      >
+        {isSubmitting ? "계좌 개설 중…" : "모의 증권계좌 개설하기"}
+      </button>
+      {error && (
+        <p role="alert" className="auth-error">
+          {error}
+        </p>
+      )}
+    </form>
   );
 }

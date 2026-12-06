@@ -129,18 +129,7 @@ function Signup({
             {...register("name")}
           />
         </label>
-        <label className="field">
-          계좌비밀번호
-          <input
-            type="password"
-            inputMode="numeric"
-            autoComplete="off"
-            maxLength={4}
-            placeholder="추후 지원"
-            disabled
-          />
-          <small>모의 계좌 개설에는 계좌비밀번호가 필요하지 않아요.</small>
-        </label>
+        <small>계좌 비밀번호는 다음 계좌 개설 단계에서 설정해요.</small>
       </fieldset>
       <button
         className="auth-primary"

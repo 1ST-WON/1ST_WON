@@ -25,7 +25,8 @@ public class InvestorReadinessRepository {
   public Optional<Account> account(long actor) {
     return jdbc.sql(
             """
-            SELECT a.id, a.status, a.subscription_enabled, a.trading_enabled
+            SELECT a.id, a.status, a.subscription_enabled, a.trading_enabled,
+                   EXISTS (SELECT 1 FROM broker.account_pins p WHERE p.account_id = a.id) AS pin_registered
             FROM broker.securities_accounts a JOIN broker.investors i ON i.id = a.investor_id
             WHERE i.mts_user_id = :actor
             ORDER BY (a.status = 'CLOSED'), a.id LIMIT 1
@@ -39,6 +40,7 @@ public class InvestorReadinessRepository {
     return jdbc.sql(
             """
             SELECT a.id, a.status, a.subscription_enabled, a.trading_enabled,
+                   EXISTS (SELECT 1 FROM broker.account_pins p WHERE p.account_id = a.id) AS pin_registered,
                    i.id AS investor_id, i.status = 'ACTIVE' AS investor_active
             FROM broker.securities_accounts a JOIN broker.investors i ON i.id = a.investor_id
             WHERE a.id = :accountId AND i.mts_user_id = :actor
@@ -78,7 +80,7 @@ public class InvestorReadinessRepository {
                 """
                 INSERT INTO broker.securities_accounts (investor_id, institution_id)
                 SELECT :investorId, id FROM broker.institutions WHERE institution_code = :code
-                RETURNING id, status, subscription_enabled, trading_enabled
+                RETURNING id, status, subscription_enabled, trading_enabled, FALSE AS pin_registered
                 """)
             .param("investorId", investorId)
             .param("code", DEMO_INSTITUTION_CODE)
@@ -156,7 +158,8 @@ public class InvestorReadinessRepository {
         row.getObject("id", UUID.class),
         row.getString("status"),
         row.getBoolean("subscription_enabled"),
-        row.getBoolean("trading_enabled"));
+        row.getBoolean("trading_enabled"),
+        row.getBoolean("pin_registered"));
   }
 
   public record Investor(UUID id, String status) {}
