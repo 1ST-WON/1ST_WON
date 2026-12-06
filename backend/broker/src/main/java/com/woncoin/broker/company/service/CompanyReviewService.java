@@ -6,6 +6,7 @@ import com.woncoin.broker.company.dto.CompanyReviews.DecisionEvent;
 import com.woncoin.broker.company.dto.CompanyReviews.DecisionRequest;
 import com.woncoin.broker.company.dto.CompanyReviews.Item;
 import com.woncoin.broker.company.dto.CompanyReviews.Page;
+import com.woncoin.broker.company.dto.CompanyReviews.RegistrationDetail;
 import com.woncoin.broker.company.dto.CompanyReviews.Status;
 import com.woncoin.broker.company.repository.CompanyDecisionRepository;
 import com.woncoin.broker.global.client.IssuerCompanyClient;
@@ -17,6 +18,7 @@ import com.woncoin.common.exception.CommonErrorCode;
 import com.woncoin.common.integration.OutboxWriter;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -32,6 +34,21 @@ public class CompanyReviewService {
   private final BrokerIdempotencyService idempotency;
   private final OutboxWriter outbox;
   private final Clock clock;
+
+  public RegistrationDetail detail(String actor, UUID id) {
+    staff.requireActiveStaff(actor);
+    var company = issuer.get(id);
+    if (!id.equals(company.companyId()))
+      throw new BusinessException(CommonErrorCode.INTERNAL_ERROR);
+    return new RegistrationDetail(
+        id,
+        company.name(),
+        company.status(),
+        company.updatedAt(),
+        company.businessNumber(),
+        company.documents() == null ? List.of() : company.documents(),
+        decisions.history(id));
+  }
 
   public Page list(String actor, Status status, int page, int size) {
     staff.requireActiveStaff(actor);

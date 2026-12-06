@@ -1,11 +1,14 @@
 package com.woncoin.broker.projectreview.service;
 
+import com.woncoin.broker.global.client.IssuerCompanyClient;
 import com.woncoin.broker.global.idempotency.BrokerIdempotencyService;
 import com.woncoin.broker.global.outbox.CompanyDecisionRelayConfig;
 import com.woncoin.broker.global.web.BrokerStaffAccess;
 import com.woncoin.broker.projectreview.dto.ProjectReviews.DecisionLink;
 import com.woncoin.broker.projectreview.dto.ProjectReviews.DecisionRequest;
 import com.woncoin.broker.projectreview.dto.ProjectReviews.Page;
+import com.woncoin.broker.projectreview.dto.ProjectReviews.ProjectInfo;
+import com.woncoin.broker.projectreview.dto.ProjectReviews.Review;
 import com.woncoin.broker.projectreview.dto.ProjectReviews.ReviewDetail;
 import com.woncoin.broker.projectreview.dto.ProjectReviews.ReviewLinks;
 import com.woncoin.broker.projectreview.dto.ProjectReviews.ReviewUpdate;
@@ -32,20 +35,29 @@ import tools.jackson.databind.ObjectMapper;
 public class ProjectReviewService {
   private final ProjectReviewRepository reviews;
   private final BrokerStaffAccess staff;
+  private final IssuerCompanyClient issuer;
   private final BrokerIdempotencyService idempotency;
   private final OutboxWriter outbox;
   private final ObjectMapper mapper;
   private final Clock clock;
 
-  public Page list(String actor, Status status, int page, int size) {
+  public Page list(String actor, Status status, int page, int size, boolean includeProject) {
     staff.requireActiveStaff(actor);
     if (page < 0 || size < 1 || size > 100) {
       throw new BusinessException(CommonErrorCode.INVALID_INPUT);
     }
-    return new Page(reviews.list(status, page, size), page, size, reviews.count(status));
+    var items = reviews.list(status, page, size);
+    return new Page(
+        items,
+        page,
+        size,
+        reviews.count(status),
+        includeProject
+            ? issuer.getProjectNames(items.stream().map(Review::projectId).toList())
+            : null);
   }
 
-  public ReviewDetail detail(String actor, UUID reviewId) {
+  public ReviewDetail detail(String actor, UUID reviewId, boolean includeProject) {
     staff.requireActiveStaff(actor);
     var state =
         reviews.find(reviewId).orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
@@ -54,7 +66,18 @@ public class ProjectReviewService {
             ? new ReviewLinks(
                 new DecisionLink("POST", "/api/v1/project-reviews/" + reviewId + "/decisions"))
             : null;
-    return new ReviewDetail(state.review(), links);
+    var project = includeProject ? issuer.getProject(state.review().projectId()) : null;
+    return new ReviewDetail(
+        state.review(),
+        reviews.history(reviewId),
+        project == null
+            ? null
+            : new ProjectInfo(
+                project.name(),
+                project.summary(),
+                project.fundingPurpose(),
+                project.businessCost()),
+        links);
   }
 
   // 결정은 접수만 한다. Issuer에 반영되면 ReviewApplyingSender가 심사 상태를 바꾸므로, 그 전까지 응답과 조회는 RECEIVED다.

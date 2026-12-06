@@ -34,13 +34,17 @@ public class ProjectReviewController {
       @AuthenticationPrincipal Jwt jwt,
       @RequestParam(required = false) Status status,
       @RequestParam(defaultValue = "0") int page,
-      @RequestParam(defaultValue = "20") int size) {
-    return reviews.list(jwt.getSubject(), status, page, size);
+      @RequestParam(defaultValue = "20") int size,
+      @RequestParam(defaultValue = "false") boolean includeProject) {
+    return reviews.list(jwt.getSubject(), status, page, size, includeProject);
   }
 
   @GetMapping("/{id}")
-  public ReviewDetail detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
-    return reviews.detail(jwt.getSubject(), id);
+  public ReviewDetail detail(
+      @AuthenticationPrincipal Jwt jwt,
+      @PathVariable UUID id,
+      @RequestParam(defaultValue = "false") boolean includeProject) {
+    return reviews.detail(jwt.getSubject(), id, includeProject);
   }
 
   @PostMapping("/{id}/supplement-requests")

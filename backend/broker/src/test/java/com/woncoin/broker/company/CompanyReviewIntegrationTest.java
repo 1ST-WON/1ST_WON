@@ -171,6 +171,12 @@ class CompanyReviewIntegrationTest extends IntegrationTestSupport {
     relay.deliverDue();
 
     // then
+    mvc.perform(get("/api/v1/companies/{id}", company)).andExpect(status().isUnauthorized());
+    mvc.perform(get("/api/v1/companies/{id}", company).header(HttpHeaders.AUTHORIZATION, auth))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.history.length()").value(1))
+        .andExpect(jsonPath("$.history[0].decision").value("REJECTED"))
+        .andExpect(jsonPath("$.history[0].reason").value("보완 필요"));
     assertThat(
             jdbc.queryForObject(
                 "SELECT payload ->> 'requestedAt' FROM broker.integration_outboxes WHERE aggregate_id=?",

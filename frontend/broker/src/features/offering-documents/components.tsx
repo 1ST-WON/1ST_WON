@@ -2,6 +2,10 @@ import { useMutation } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { formatKstDateTime } from "@/shared/lib/datetime";
 import { Badge } from "@/shared/ui/Badge";
+import {
+  WorkspaceStatusTabs,
+  WorkspaceTable,
+} from "@/shared/ui/WorkspacePanels";
 import { pageSize, useOfferingSelection } from "./hooks";
 
 export const panelClass =
@@ -22,6 +26,8 @@ export function OfferingList<T extends ListItem>({
   statusOf,
   pending,
   error,
+  showStatusTabs = true,
+  table,
 }: {
   title: string;
   selection: ReturnType<typeof useOfferingSelection>;
@@ -31,58 +37,51 @@ export function OfferingList<T extends ListItem>({
   statusOf: (item: T) => string | undefined;
   pending: boolean;
   error: Error | null;
+  showStatusTabs?: boolean;
+  table?: {
+    columns: string[];
+    cells: (item: T) => ReactNode[];
+    className: string;
+  };
 }) {
   const { id, page, status, update } = selection;
   return (
     <section className={panelClass}>
       <h2 className="font-bold">{title}</h2>
-      <label className="block">
-        상태
-        <select
-          className="ml-2 rounded border border-line p-1"
+      {showStatusTabs && (
+        <WorkspaceStatusTabs
+          labels={labels}
           value={status ?? ""}
-          onChange={(event) => update("status", event.target.value)}
-        >
-          <option value="">전체</option>
-          {Object.entries(labels).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
+          onChange={(value) => update("status", value)}
+        />
+      )}
       {pending && <p role="status">공모 목록을 불러오는 중입니다.</p>}
       {error && <p role="alert">{error.message}</p>}
       {!error && items && (
         <>
-          {!items.length && <p>조회할 공모가 없습니다.</p>}
-          <ul className="divide-y divide-line">
-            {items.map((item) => {
+          <WorkspaceTable
+            columns={table?.columns ?? ["공모상품", "기업명", "처리 상태"]}
+            className={table?.className}
+            selectedId={id}
+            onSelect={(id) => update("id", id)}
+            rows={items.flatMap((item) => {
               const offeringId = item.offeringId;
-              if (!offeringId) return null;
+              if (!offeringId) return [];
               const itemStatus = statusOf(item);
-              return (
-                <li key={offeringId}>
-                  <button
-                    type="button"
-                    aria-pressed={id === offeringId}
-                    className="flex w-full flex-wrap justify-between gap-2 py-3 text-left text-brand"
-                    onClick={() => update("id", offeringId)}
-                  >
-                    <span className="break-all">
-                      <strong className="block">
-                        {item.title ?? offeringId}
-                      </strong>
-                      {item.companyName && <span>{item.companyName}</span>}
-                    </span>
-                    {itemStatus && (
+              return [
+                {
+                  id: offeringId,
+                  cells: table?.cells(item) ?? [
+                    item.title ?? offeringId,
+                    item.companyName,
+                    itemStatus ? (
                       <Badge>{labels[itemStatus] ?? itemStatus}</Badge>
-                    )}
-                  </button>
-                </li>
-              );
+                    ) : null,
+                  ],
+                },
+              ];
             })}
-          </ul>
+          />
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -108,11 +107,18 @@ export function OfferingList<T extends ListItem>({
 
 export function OfferingFields({ rows }: { rows: Array<[string, ReactNode]> }) {
   return (
-    <dl className="grid grid-cols-[auto_1fr] gap-2">
+    <dl>
       {rows.map(([label, value]) => (
-        <div key={label} className="contents">
-          <dt>{label}</dt>
-          <dd className="break-words">{value ?? "—"}</dd>
+        <div
+          key={label}
+          className="grid grid-cols-[minmax(110px,0.4fr)_1fr] border-b border-line/70 last:border-0"
+        >
+          <dt className="bg-[#f4f6fa] px-3 py-2 text-small text-muted">
+            {label}
+          </dt>
+          <dd className="break-words px-3 py-2 text-small font-medium">
+            {value ?? "—"}
+          </dd>
         </div>
       ))}
     </dl>

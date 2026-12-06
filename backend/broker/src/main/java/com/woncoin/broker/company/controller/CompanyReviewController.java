@@ -3,6 +3,7 @@ package com.woncoin.broker.company.controller;
 import com.woncoin.broker.company.dto.CompanyReviews.Accepted;
 import com.woncoin.broker.company.dto.CompanyReviews.DecisionRequest;
 import com.woncoin.broker.company.dto.CompanyReviews.Page;
+import com.woncoin.broker.company.dto.CompanyReviews.RegistrationDetail;
 import com.woncoin.broker.company.dto.CompanyReviews.Status;
 import com.woncoin.broker.company.service.CompanyReviewService;
 import jakarta.validation.Valid;
@@ -26,6 +27,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class CompanyReviewController {
   private final CompanyReviewService service;
+
+  @GetMapping("/{id}")
+  public RegistrationDetail detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+    return service.detail(jwt.getSubject(), id);
+  }
 
   @GetMapping
   public Page list(

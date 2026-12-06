@@ -1,5 +1,4 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link } from "react-router-dom";
 import { z } from "zod";
@@ -25,6 +24,11 @@ import {
 } from "@/features/offering-documents/hooks";
 import { amountForUnits, formatUnits, formatWon } from "@/shared/lib/money";
 import { Badge } from "@/shared/ui/Badge";
+import {
+  WorkspaceStatusTabs,
+  WorkspaceTable,
+  WorkspaceTabs,
+} from "@/shared/ui/WorkspacePanels";
 import { inputClass, primaryButtonClass } from "@/shared/ui/form";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import {
@@ -156,12 +160,7 @@ function SubmittedDocuments({ reviewId }: { reviewId: string }) {
 }
 
 function IssuanceDetail({ data }: { data: ApplicationDetail }) {
-  const [tab, setTab] = useState<"request" | "documents">("request");
-  const project = useQuery({
-    queryKey: [...workflowKey, "project", data.applicationId],
-    queryFn: ({ signal }) => getApplication(data.applicationId, true, signal),
-    select: (result) => result.project,
-  });
+  const project = data.project;
   const state =
     data.status === "APPROVED"
       ? data.offeringId
@@ -172,75 +171,91 @@ function IssuanceDetail({ data }: { data: ApplicationDetail }) {
     <>
       <div className="space-y-2">
         <h3 className="break-all text-title font-bold">
-          {project.data?.name ?? data.projectId}
+          {project?.name ?? data.projectId}
         </h3>
         <Badge>{state}</Badge>
-        {project.data?.companyName && <p>{project.data.companyName}</p>}
+        {project?.companyName && <p>{project.companyName}</p>}
       </div>
-      <div className="flex flex-wrap gap-4 border-b border-line">
-        <button
-          type="button"
-          aria-pressed={tab === "request"}
-          onClick={() => setTab("request")}
-          className="py-2 aria-pressed:border-b-2 aria-pressed:border-brand aria-pressed:text-brand"
-        >
-          발행 신청 정보
-        </button>
-        <button
-          type="button"
-          aria-pressed={tab === "documents"}
-          onClick={() => setTab("documents")}
-          className="py-2 aria-pressed:border-b-2 aria-pressed:border-brand aria-pressed:text-brand"
-        >
-          사업 심사 제출 서류
-        </button>
-      </div>
-      {tab === "request" ? (
-        <>
-          <OfferingFields
-            rows={[
-              ["발행 신청 ID", data.applicationId],
-              ["사업 ID", data.projectId],
-              ["제출 시각", formatTime(data.requestedAt)],
-              ["희망 발행 좌수", formatUnits(data.desiredQuantity)],
-              ["희망 1좌 금액", formatWon(data.desiredUnitPrice)],
-              [
-                "희망 모집금액",
-                formatWon(
-                  amountForUnits(data.desiredQuantity, data.desiredUnitPrice),
-                ),
-              ],
-              ["공모 희망 시작", formatTime(data.desiredOpensAt)],
-              ["공모 희망 종료", formatTime(data.desiredClosesAt)],
-              [
-                "희망 최소 성립 비율",
-                data.desiredMinSuccessRateBps === null
-                  ? null
-                  : `${data.desiredMinSuccessRateBps / 100}%`,
-              ],
-              ["신청 사유", data.applicationReason],
-              ["결정 시각", formatTime(data.decidedAt)],
-              ["결정 사유", data.decisionReason],
-            ]}
-          />
-          {project.error && (
-            <p role="alert">
-              Issuer 사업 정보 조회 실패 · {project.error.message}
-            </p>
-          )}
-          {project.data && (
-            <OfferingFields
-              rows={[
-                ["사업 요약", project.data.summary],
-                ["자금 사용 목적", project.data.fundingPurpose],
-                ["총사업비", formatWon(project.data.businessCost)],
-              ]}
-            />
-          )}
-        </>
-      ) : (
-        <SubmittedDocuments reviewId={data.reviewId} />
-      )}
+      <WorkspaceTabs
+        tabs={[
+          {
+            label: "신청 정보",
+            content: (
+              <>
+                <OfferingFields
+                  rows={[
+                    ["발행 신청 ID", data.applicationId],
+                    ["사업 ID", data.projectId],
+                    ["제출 시각", formatTime(data.requestedAt)],
+                    ["희망 발행 좌수", formatUnits(data.desiredQuantity)],
+                    ["희망 1좌 금액", formatWon(data.desiredUnitPrice)],
+                    [
+                      "희망 모집금액",
+                      formatWon(
+                        amountForUnits(
+                          data.desiredQuantity,
+                          data.desiredUnitPrice,
+                        ),
+                      ),
+                    ],
+                    ["공모 희망 시작", formatTime(data.desiredOpensAt)],
+                    ["공모 희망 종료", formatTime(data.desiredClosesAt)],
+                    [
+                      "희망 최소 성립 비율",
+                      data.desiredMinSuccessRateBps === null
+                        ? null
+                        : `${data.desiredMinSuccessRateBps / 100}%`,
+                    ],
+                    ["신청 사유", data.applicationReason],
+                    ["결정 시각", formatTime(data.decidedAt)],
+                    ["결정 사유", data.decisionReason],
+                  ]}
+                />
+                <OfferingFields
+                  rows={[
+                    ["사업 요약", project?.summary ?? ""],
+                    ["자금 사용 목적", project?.fundingPurpose ?? ""],
+                    [
+                      "총사업비",
+                      project ? formatWon(project.businessCost) : "",
+                    ],
+                  ]}
+                />
+              </>
+            ),
+          },
+          {
+            label: "사업 심사 제출 서류",
+            content: <SubmittedDocuments reviewId={data.reviewId} />,
+          },
+          {
+            label: "접수 검토",
+            content: (
+              <OfferingFields
+                rows={[
+                  ["연결된 사업 심사", data.reviewId],
+                  ["발행 신청 상태", labels[data.status]],
+                  ["담당자 메모", ""],
+                  ["검토 체크리스트", ""],
+                ]}
+              />
+            ),
+          },
+          {
+            label: "연계 이력",
+            content: (
+              <OfferingFields
+                rows={[
+                  ["발행 신청 접수", formatTime(data.requestedAt)],
+                  ["신청 결정", formatTime(data.decidedAt)],
+                  ["결정 사유", data.decisionReason],
+                  ["연결 공모 ID", data.offeringId],
+                ]}
+              />
+            ),
+          },
+        ]}
+      />
       <IssuanceDecisionForm data={data} />
       {data.status === "APPROVED" && (
         <Link
@@ -274,7 +289,12 @@ export function LiveIssuanceRequests() {
         title="발행 신청 관리"
         breadcrumbs={[{ label: "업무관리" }, { label: "발행 신청 관리" }]}
       />
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(380px,0.85fr)_minmax(0,2fr)]">
+      <WorkspaceStatusTabs
+        labels={labels}
+        value={status ?? ""}
+        onChange={(value) => update("status", value)}
+      />
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(420px,0.9fr)_minmax(0,1.7fr)]">
         <section className={panelClass}>
           <h2 className="flex items-baseline gap-3 font-bold">
             발행 신청 목록
@@ -284,45 +304,30 @@ export function LiveIssuanceRequests() {
               </span>
             )}
           </h2>
-          <label className="block">
-            신청 상태
-            <select
-              className="ml-2 rounded border border-line p-1"
-              value={status ?? ""}
-              onChange={(event) => {
-                update("status", event.target.value);
-              }}
-            >
-              <option value="">전체</option>
-              {statuses.map((status) => (
-                <option key={status} value={status}>
-                  {labels[status]}
-                </option>
-              ))}
-            </select>
-          </label>
           {list.isPending && (
             <p role="status">발행 신청을 불러오는 중입니다.</p>
           )}
           {list.error && <p role="alert">{list.error.message}</p>}
           {list.data && !list.error && (
             <>
-              {!list.data.items.length && <p>조건에 맞는 신청이 없습니다.</p>}
-              <ul className="divide-y divide-line">
-                {list.data.items.map((item) => (
-                  <li key={item.applicationId}>
-                    <button
-                      type="button"
-                      aria-pressed={item.applicationId === selectedId}
-                      onClick={() => update("id", item.applicationId)}
-                      className="flex w-full flex-wrap justify-between gap-2 py-3 text-left text-brand aria-pressed:bg-brand-soft"
-                    >
-                      <span className="break-all">{item.projectId}</span>
-                      <Badge>{labels[item.status]}</Badge>
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              <WorkspaceTable
+                columns={["신청번호", "사업명", "기업명", "제출일", "상태"]}
+                className="min-w-[640px]"
+                selectedId={selectedId}
+                rows={list.data.items.map((item) => ({
+                  id: item.applicationId,
+                  cells: [
+                    item.applicationId,
+                    list.data?.projectNames?.[item.projectId]?.projectName ??
+                      "",
+                    list.data?.projectNames?.[item.projectId]?.companyName ??
+                      "",
+                    formatTime(item.requestedAt) ?? "",
+                    <Badge>{labels[item.status]}</Badge>,
+                  ],
+                }))}
+                onSelect={(id) => update("id", id)}
+              />
               <div className="flex items-center gap-3">
                 <button
                   type="button"

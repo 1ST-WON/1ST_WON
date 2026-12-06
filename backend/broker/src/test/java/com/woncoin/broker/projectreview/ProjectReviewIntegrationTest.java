@@ -80,6 +80,10 @@ class ProjectReviewIntegrationTest extends IntegrationTestSupport {
     mvc.perform(get(REVIEWS + "/{id}", review).header(HttpHeaders.AUTHORIZATION, auth))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.status").value("RECEIVED"))
+        .andExpect(jsonPath("$.history.length()").value(1))
+        .andExpect(
+            jsonPath("$.history[0].action")
+                .value(decision.equals("APPROVED") ? "APPROVE" : "REJECT"))
         .andExpect(jsonPath("$._links").doesNotHaveJsonPath());
     assertThat(reviewStatus(review)).isEqualTo("RECEIVED");
     reviews.applyPending(review, 1);

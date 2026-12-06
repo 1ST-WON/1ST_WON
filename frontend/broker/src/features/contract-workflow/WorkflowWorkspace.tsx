@@ -1,6 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Badge } from "@/shared/ui/Badge";
+import {
+  WorkspaceStatusTabs,
+  WorkspaceTable,
+  WorkspaceTabs,
+} from "@/shared/ui/WorkspacePanels";
+import {
+  getPublication,
+  publicationKey,
+} from "@/features/offering-documents/api";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { amountForUnits, formatUnits, formatWon } from "@/shared/lib/money";
 import {
@@ -17,6 +26,7 @@ import {
   getApplication,
   getContractPdf,
   getContractVersions,
+  type ContractVersions,
   listApplicationsForWorkflow,
   workflowKey,
 } from "./api";
@@ -24,10 +34,31 @@ import { ContractForm, OfferingForm } from "./WorkflowForms";
 
 const statusLabels = {
   PROPOSED: "기업 동의 대기",
-  ACCEPTED: "계약 동의 완료",
+  ACCEPTED: "체결 완료",
   SUPERSEDED: "이전 버전",
   REJECTED: "기업 거절",
 };
+
+const contractColumns = [
+  "계약번호",
+  "사업명",
+  "기업명",
+  "계약 유형",
+  "계약금액",
+  "수익배분 비율",
+  "계약일",
+  "계약 상태",
+  "다음 업무",
+];
+const offeringColumns = [
+  "상품번호",
+  "상품명",
+  "기업명",
+  "증권 유형",
+  "심사 승인 조달금액",
+  "조건 상태",
+  "담당자",
+];
 
 export function WorkflowWorkspace({ mode }: { mode: "contract" | "offering" }) {
   const {
@@ -49,12 +80,6 @@ export function WorkflowWorkspace({ mode }: { mode: "contract" | "offering" }) {
     queryFn: ({ signal }) => getApplication(id, false, signal),
     enabled: Boolean(id),
   });
-  const project = useQuery({
-    queryKey: [...workflowKey, "project", id],
-    queryFn: ({ signal }) => getApplication(id, true, signal),
-    enabled: Boolean(application.data && !application.error),
-    select: (result) => result.project,
-  });
   const versions = useQuery({
     queryKey: [...workflowKey, "versions", id],
     queryFn: ({ signal }) => getContractVersions(id, signal),
@@ -65,6 +90,13 @@ export function WorkflowWorkspace({ mode }: { mode: "contract" | "offering" }) {
         : false,
   });
   const request = application.data;
+  const project = request?.project;
+  const offeringId = request?.offeringId ?? "";
+  const offering = useQuery({
+    queryKey: [...publicationKey, "detail", offeringId],
+    queryFn: ({ signal }) => getPublication(offeringId, signal),
+    enabled: mode === "offering" && Boolean(offeringId),
+  });
   const contracts = versions.data;
   const title = mode === "contract" ? "투자계약 관리" : "발행·공모 조건 관리";
 
@@ -74,43 +106,75 @@ export function WorkflowWorkspace({ mode }: { mode: "contract" | "offering" }) {
         title={title}
         breadcrumbs={[{ label: "발행·공모" }, { label: title }]}
       />
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(380px,0.85fr)_minmax(0,2fr)]">
+      {mode === "contract" && (
+        <WorkspaceStatusTabs
+          labels={{ APPROVED: "승인", CANCELLED: "취소" }}
+          value={selectedStatus ?? "APPROVED"}
+          includeAll={false}
+          onChange={(value) => update("status", value)}
+        />
+      )}
+      <div className="space-y-5">
         <section className={panelClass}>
-          <h2 className="font-bold">발행 신청 목록</h2>
-          {mode === "contract" && (
-            <label className="block">
-              신청 상태
-              <select
-                className="ml-2 rounded border border-line p-1"
-                value={selectedStatus}
-                onChange={(event) => update("status", event.target.value)}
-              >
-                <option value="APPROVED">승인</option>
-                <option value="CANCELLED">취소</option>
-              </select>
-            </label>
-          )}
+          <h2 className="font-bold">
+            {mode === "contract" ? "투자계약 목록" : "발행·공모 조건 목록"}
+          </h2>
           {list.isPending && (
             <p role="status">발행 신청을 불러오는 중입니다.</p>
           )}
           {list.error && <p role="alert">{list.error.message}</p>}
           {list.data && !list.error && (
             <>
-              {!list.data.items?.length && <p>조회할 발행 신청이 없습니다.</p>}
-              <ul className="divide-y divide-line">
-                {list.data.items?.map(({ applicationId, projectId }) => (
-                  <li key={applicationId}>
-                    <button
-                      type="button"
-                      aria-pressed={id === applicationId}
-                      onClick={() => update("id", applicationId)}
-                      className="w-full break-all py-3 text-left text-brand"
-                    >
-                      {projectId}
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              <WorkspaceTable
+                columns={
+                  mode === "contract" ? contractColumns : offeringColumns
+                }
+                className={
+                  mode === "contract" ? "min-w-[1080px]" : "min-w-[960px]"
+                }
+                selectedId={id}
+                rows={list.data.items.map((item) => ({
+                  id: item.applicationId,
+                  cells:
+                    mode === "contract"
+                      ? [
+                          item.currentContract?.contractId ??
+                            `신청 ${item.applicationId}`,
+                          list.data?.projectNames?.[item.projectId]
+                            ?.projectName ?? "",
+                          list.data?.projectNames?.[item.projectId]
+                            ?.companyName ?? "",
+                          "",
+                          "",
+                          "",
+                          formatTime(item.currentContract?.acceptedAt) ?? "",
+                          item.currentContract ? (
+                            <Badge>
+                              {statusLabels[item.currentContract.status]}
+                            </Badge>
+                          ) : (
+                            ""
+                          ),
+                          item.currentContract?.status === "ACCEPTED" &&
+                          !item.offeringId
+                            ? "공모 조건 확정"
+                            : "",
+                        ]
+                      : [
+                          item.offeringId ?? `신청 ${item.applicationId}`,
+                          item.offeringTitle ?? "",
+                          list.data?.projectNames?.[item.projectId]
+                            ?.companyName ?? "",
+                          "",
+                          "",
+                          <Badge>
+                            {item.offeringId ? "조건 확정" : "조건 검토 중"}
+                          </Badge>,
+                          "",
+                        ],
+                }))}
+                onSelect={(id) => update("id", id)}
+              />
               <div className="flex items-center gap-3">
                 <button
                   type="button"
@@ -132,7 +196,9 @@ export function WorkflowWorkspace({ mode }: { mode: "contract" | "offering" }) {
           )}
         </section>
         <section className={panelClass}>
-          <h2 className="font-bold">발행 신청 상세</h2>
+          <h2 className="font-bold">
+            {mode === "contract" ? "투자계약 상세" : "조건 상세"}
+          </h2>
           {!id && <p>목록에서 신청을 선택해 주세요.</p>}
           {id && application.isPending && (
             <p role="status">신청 상세를 불러오는 중입니다.</p>
@@ -166,53 +232,162 @@ export function WorkflowWorkspace({ mode }: { mode: "contract" | "offering" }) {
                   ["신청 사유", request.applicationReason],
                 ]}
               />
-              {project.isPending && (
-                <p role="status">Issuer의 사업 정보를 불러오는 중입니다.</p>
-              )}
-              {project.error && (
-                <p role="alert">
-                  Issuer 사업 정보 조회 실패 · {project.error.message}
-                </p>
-              )}
-              {project.data && (
-                <OfferingFields
-                  rows={[
-                    ["기업명", project.data.companyName],
-                    ["사업명", project.data.name],
-                    ["사업 요약", project.data.summary],
-                    ["자금 사용 목적", project.data.fundingPurpose],
-                    ["총사업비", formatWon(project.data.businessCost)],
-                  ]}
-                />
-              )}
+              <OfferingFields
+                rows={[
+                  ["기업명", project?.companyName ?? ""],
+                  ["사업명", project?.name ?? ""],
+                  ["사업 요약", project?.summary ?? ""],
+                  ["자금 사용 목적", project?.fundingPurpose ?? ""],
+                  ["총사업비", project ? formatWon(project.businessCost) : ""],
+                ]}
+              />
             </>
           )}
           {versions.error && <p role="alert">{versions.error.message}</p>}
           {request && contracts && !application.error && !versions.error && (
             <section className="space-y-3 border-t border-line pt-4">
-              <h3 className="font-bold">계약 버전</h3>
-              {!contracts.items.length && <p>제안된 투자계약이 없습니다.</p>}
-              <ul className="space-y-2">
-                {contracts.items.map((contract) => (
-                  <li
-                    key={contract.contractId}
-                    className="flex flex-wrap items-center gap-2"
-                  >
-                    <strong>v{contract.version}</strong>
-                    <Badge>{statusLabels[contract.status]}</Badge>
-                    {contract.acceptedAt && (
-                      <span>{formatTime(contract.acceptedAt)}</span>
-                    )}
-                    {contract.pdfAvailable && (
-                      <PdfDownload
-                        label="계약서 PDF"
-                        filename={`contract-v${contract.version}.pdf`}
-                        load={() => getContractPdf(id, contract.contractId)}
-                      />
-                    )}
-                  </li>
-                ))}
-              </ul>
+              {mode === "contract" ? (
+                <WorkspaceTabs
+                  key={id}
+                  tabs={[
+                    {
+                      label: "계약 조건",
+                      content: (
+                        <OfferingFields
+                          rows={[
+                            ["현재 버전", contracts.items[0]?.version],
+                            [
+                              "계약 상태",
+                              contracts.items[0]
+                                ? statusLabels[contracts.items[0].status]
+                                : null,
+                            ],
+                            ["계약 조건 본문", contracts.items[0]?.terms ?? ""],
+                          ]}
+                        />
+                      ),
+                    },
+                    {
+                      label: "계약서",
+                      content: (
+                        <ContractFiles id={id} contracts={contracts.items} />
+                      ),
+                    },
+                    {
+                      label: "검토 이력",
+                      content: (
+                        <OfferingFields
+                          rows={[
+                            ["신청 접수", formatTime(request.requestedAt)],
+                            ["신청 결정", formatTime(request.decidedAt)],
+                            ["결정 사유", request.decisionReason],
+                            ["직원 메모", ""],
+                            [
+                              "기업 계약 동의",
+                              formatTime(contracts.items[0]?.acceptedAt),
+                            ],
+                          ]}
+                        />
+                      ),
+                    },
+                    {
+                      label: "변경 이력",
+                      content: (
+                        <ContractFiles id={id} contracts={contracts.items} />
+                      ),
+                    },
+                  ]}
+                />
+              ) : (
+                <WorkspaceTabs
+                  key={id}
+                  tabs={[
+                    {
+                      label: "발행 조건",
+                      content: (
+                        <OfferingFields
+                          rows={[
+                            [
+                              "확정 목표 발행 좌수",
+                              offering.data
+                                ? formatUnits(offering.data.targetQuantity)
+                                : null,
+                            ],
+                            [
+                              "확정 1좌 금액",
+                              offering.data
+                                ? formatWon(offering.data.unitPrice)
+                                : null,
+                            ],
+                            [
+                              "확정 모집금액",
+                              offering.data?.offeringAmount
+                                ? formatWon(offering.data.offeringAmount)
+                                : null,
+                            ],
+                            ["청약 시작", formatTime(offering.data?.opensAt)],
+                            ["청약 마감", formatTime(offering.data?.closesAt)],
+                          ]}
+                        />
+                      ),
+                    },
+                    {
+                      label: "공모 한도",
+                      content: (
+                        <OfferingFields
+                          rows={[
+                            [
+                              "개인 청약 한도",
+                              offering.data
+                                ? formatUnits(offering.data.subscriptionLimit)
+                                : null,
+                            ],
+                            [
+                              "증거금률",
+                              offering.data
+                                ? `${offering.data.marginRateBps / 100}%`
+                                : null,
+                            ],
+                          ]}
+                        />
+                      ),
+                    },
+                    {
+                      label: "투자자 권리",
+                      content: (
+                        <Link
+                          className="text-brand underline"
+                          to={`/contracts?id=${encodeURIComponent(id)}`}
+                        >
+                          투자계약서 확인
+                        </Link>
+                      ),
+                    },
+                    {
+                      label: "수수료",
+                      content: (
+                        <OfferingFields rows={[["발행 주선 수수료", ""]]} />
+                      ),
+                    },
+                    {
+                      label: "검토 이력",
+                      content: (
+                        <OfferingFields
+                          rows={[
+                            ["발행 신청 결정", formatTime(request.decidedAt)],
+                            [
+                              "기업 계약 동의",
+                              formatTime(contracts.items[0]?.acceptedAt),
+                            ],
+                            ["확정 공모 ID", request.offeringId],
+                          ]}
+                        />
+                      ),
+                    },
+                  ]}
+                />
+              )}
+              {offering.error && <p role="alert">{offering.error.message}</p>}
               {mode === "contract" ? (
                 <>
                   <ContractForm
@@ -247,7 +422,7 @@ export function WorkflowWorkspace({ mode }: { mode: "contract" | "offering" }) {
                   <OfferingForm
                     key={id}
                     request={request}
-                    title={project.data?.name}
+                    title={project?.name}
                     available={Boolean(contracts._links.createOffering)}
                   />
                 </>
@@ -257,5 +432,37 @@ export function WorkflowWorkspace({ mode }: { mode: "contract" | "offering" }) {
         </section>
       </div>
     </>
+  );
+}
+
+function ContractFiles({
+  id,
+  contracts,
+}: {
+  id: string;
+  contracts: ContractVersions["items"];
+}) {
+  if (!contracts.length) return <p>제안된 투자계약이 없습니다.</p>;
+  return (
+    <WorkspaceTable
+      columns={["버전", "상태", "기업 동의", "계약서"]}
+      rows={contracts.map((contract) => ({
+        id: contract.contractId,
+        cells: [
+          `v${contract.version}`,
+          <Badge>{statusLabels[contract.status]}</Badge>,
+          formatTime(contract.acceptedAt),
+          contract.pdfAvailable ? (
+            <PdfDownload
+              label="계약서 PDF"
+              filename={`contract-v${contract.version}.pdf`}
+              load={() => getContractPdf(id, contract.contractId)}
+            />
+          ) : (
+            "파일 연결 없음"
+          ),
+        ],
+      }))}
+    />
   );
 }

@@ -1,6 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { Badge } from "@/shared/ui/Badge";
+import { formatWon } from "@/shared/lib/money";
+import {
+  WorkspaceStatusTabs,
+  WorkspaceTable,
+  WorkspaceTabs,
+} from "@/shared/ui/WorkspacePanels";
+import {
+  formatTime,
+  OfferingFields,
+} from "@/features/offering-documents/components";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import {
   canDecideReview,
@@ -18,6 +28,13 @@ const pageSize = 20;
 const refreshInterval = 5000;
 const panelClass =
   "space-y-4 rounded-2xl border border-line bg-white p-5 shadow-card";
+
+const reviewActions: Record<string, string> = {
+  SUBMIT: "심사 접수",
+  APPROVE: "승인 결정 접수",
+  REJECT: "반려 결정 접수",
+  REQUEST_SUPPLEMENT: "보완 요청 접수",
+};
 
 function isReviewStatus(value: string): value is ReviewStatus {
   return Object.hasOwn(reviewStatusLabels, value);
@@ -65,6 +82,7 @@ export function ReviewWorkspace() {
   }
 
   const detailData = detail.data;
+  const project = detailData?.project;
   const available = Boolean(
     detailData &&
     !detail.error &&
@@ -78,6 +96,11 @@ export function ReviewWorkspace() {
         title="사업 심사 관리"
         breadcrumbs={[{ label: "업무관리" }, { label: "사업 심사 관리" }]}
       />
+      <WorkspaceStatusTabs
+        labels={reviewStatusLabels}
+        value={status ?? ""}
+        onChange={(value) => update("status", value)}
+      />
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(420px,0.9fr)_minmax(0,1.7fr)]">
         <section className={panelClass}>
           <h2 className="flex items-baseline gap-3 font-bold">
@@ -88,45 +111,30 @@ export function ReviewWorkspace() {
               </span>
             )}
           </h2>
-          <label className="block">
-            심사 상태
-            <select
-              className="ml-2 rounded border border-line p-1"
-              value={status ?? ""}
-              onChange={(event) => update("status", event.target.value)}
-            >
-              <option value="">전체</option>
-              {Object.entries(reviewStatusLabels).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
           {reviews.isPending && (
             <p role="status">사업 심사를 불러오는 중입니다.</p>
           )}
           {reviews.error && <p role="alert">{reviews.error.message}</p>}
           {!reviews.error && reviews.data && (
             <>
-              {!reviews.data.items.length && (
-                <p>조회할 사업 심사가 없습니다.</p>
-              )}
-              <ul className="divide-y divide-line">
-                {reviews.data.items.map((review) => (
-                  <li key={review.reviewId}>
-                    <button
-                      type="button"
-                      aria-pressed={id === review.reviewId}
-                      className="flex w-full flex-wrap items-center justify-between gap-x-3 py-3 text-left text-brand aria-pressed:bg-brand-soft"
-                      onClick={() => update("id", review.reviewId)}
-                    >
-                      <span className="break-all">{review.projectId}</span>
-                      <Badge>{reviewStatusLabels[review.status]}</Badge>
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              <WorkspaceTable
+                columns={["신청번호", "사업명", "기업명", "접수일", "상태"]}
+                className="min-w-[640px]"
+                selectedId={id}
+                rows={reviews.data.items.map((review) => ({
+                  id: review.reviewId,
+                  cells: [
+                    review.reviewId,
+                    reviews.data?.projectNames?.[review.projectId]
+                      ?.projectName ?? "",
+                    reviews.data?.projectNames?.[review.projectId]
+                      ?.companyName ?? "",
+                    formatTime(review.receivedAt) ?? "",
+                    <Badge>{reviewStatusLabels[review.status]}</Badge>,
+                  ],
+                }))}
+                onSelect={(id) => update("id", id)}
+              />
               <div className="flex items-center gap-3">
                 <button
                   type="button"
@@ -156,33 +164,77 @@ export function ReviewWorkspace() {
           {detail.error && <p role="alert">{detail.error.message}</p>}
           {detailData && !detail.error && (
             <>
-              <dl className="grid grid-cols-[auto_1fr] items-center gap-2">
-                <dt>심사 ID</dt>
-                <dd className="break-all">{detailData.reviewId}</dd>
-                <dt>사업 ID</dt>
-                <dd className="break-all">{detailData.projectId}</dd>
-                <dt>상태</dt>
-                <dd>
-                  <Badge>{reviewStatusLabels[detailData.status]}</Badge>
-                </dd>
-              </dl>
-              <div>
-                <h3 className="font-bold">증빙</h3>
-                {detailData.documentRefs.length ? (
-                  <ul className="list-inside list-disc">
-                    {detailData.documentRefs.map((doc) => (
-                      <li key={doc.documentId}>
-                        {doc.documentType
-                          ? documentTypeLabels[doc.documentType]
-                          : "유형 미기록"}{" "}
-                        · 버전 {doc.version}
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p>등록된 증빙이 없습니다.</p>
-                )}
-              </div>
+              <Badge>{reviewStatusLabels[detailData.status]}</Badge>
+              <WorkspaceTabs
+                key={detailData.reviewId}
+                tabs={[
+                  {
+                    label: "사업 정보",
+                    content: (
+                      <OfferingFields
+                        rows={[
+                          ["심사 ID", detailData.reviewId],
+                          ["사업 ID", detailData.projectId],
+                          ["사업명", project?.name ?? ""],
+                          ["사업 요약", project?.summary ?? ""],
+                          ["자금 사용 계획", project?.fundingPurpose ?? ""],
+                          [
+                            "총사업비",
+                            project ? formatWon(project.businessCost) : "",
+                          ],
+                          ["접수 시각", formatTime(detailData.receivedAt)],
+                          ["상태", reviewStatusLabels[detailData.status]],
+                        ]}
+                      />
+                    ),
+                  },
+                  {
+                    label: `제출 서류 (${detailData.documentRefs.length})`,
+                    content: detailData.documentRefs.length ? (
+                      <ul className="list-inside list-disc">
+                        {detailData.documentRefs.map((doc) => (
+                          <li key={doc.documentId}>
+                            {doc.documentType
+                              ? documentTypeLabels[doc.documentType]
+                              : "유형 미기록"}{" "}
+                            · 버전 {doc.version}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p>등록된 증빙이 없습니다.</p>
+                    ),
+                  },
+                  {
+                    label: "심사 검토",
+                    content: (
+                      <p>
+                        {available
+                          ? "이 심사 건의 결정을 접수할 수 있습니다."
+                          : "현재 처리 가능한 심사 결정이 없습니다."}
+                      </p>
+                    ),
+                  },
+                  {
+                    label: "심사 이력",
+                    content: detailData.history?.length ? (
+                      <ul className="space-y-2">
+                        {detailData.history.map(
+                          ({ action, reason, at }, index) => (
+                            <li key={`${at}:${index}`}>
+                              {reviewActions[action] ?? action} ·{" "}
+                              {formatTime(at)}
+                              {reason && <p>{reason}</p>}
+                            </li>
+                          ),
+                        )}
+                      </ul>
+                    ) : (
+                      <p>조회할 심사 이력이 없습니다.</p>
+                    ),
+                  },
+                ]}
+              />
               {pendingReview && (
                 <p role="status">처리 결과 반영을 기다리는 중입니다.</p>
               )}

@@ -25,6 +25,7 @@ public class BrokerSecurityPolicyConfig {
         "/api/v1/broker/**",
         List.of(
             paths.matcher(HttpMethod.GET, "/api/v1/companies"),
+            paths.matcher(HttpMethod.GET, "/api/v1/companies/{id}"),
             paths.matcher(HttpMethod.GET, "/api/v1/project-reviews"),
             paths.matcher(HttpMethod.GET, "/api/v1/project-reviews/{id}"),
             paths.matcher(HttpMethod.GET, "/api/v1/issuance-applications"),

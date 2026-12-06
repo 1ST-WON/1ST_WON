@@ -3,6 +3,7 @@ package com.woncoin.broker.issuanceapplication.dto;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
+import com.woncoin.broker.global.web.ProjectNames;
 import com.woncoin.common.validation.NoNullCharacter;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Max;
@@ -13,6 +14,7 @@ import jakarta.validation.constraints.Size;
 import java.math.BigInteger;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 public final class IssuanceApplications {
@@ -84,7 +86,16 @@ public final class IssuanceApplications {
 
   public record Item(UUID applicationId, UUID projectId, Status status) {}
 
-  public record ListItem(UUID applicationId, UUID projectId, Status status, UUID offeringId) {}
+  public record ListItem(
+      UUID applicationId,
+      UUID projectId,
+      Status status,
+      UUID offeringId,
+      String offeringTitle,
+      Instant requestedAt,
+      ContractListSummary currentContract) {}
+
+  public record ContractListSummary(UUID contractId, String status, Instant acceptedAt) {}
 
   public record Detail(
       UUID applicationId,
@@ -117,7 +128,12 @@ public final class IssuanceApplications {
   public record ContractDocument(UUID contractDocumentId) {}
 
   public record ContractVersion(
-      UUID contractId, String status, int version, Instant acceptedAt, boolean pdfAvailable) {}
+      UUID contractId,
+      String status,
+      int version,
+      Instant acceptedAt,
+      boolean pdfAvailable,
+      String terms) {}
 
   public record Contracts(
       List<ContractVersion> items, @JsonProperty("_links") ContractActions links) {}
@@ -127,7 +143,12 @@ public final class IssuanceApplications {
 
   public record Action(String method, String href) {}
 
-  public record Page(List<ListItem> items, int page, int size, long totalCount) {}
+  public record Page(
+      List<ListItem> items,
+      int page,
+      int size,
+      long totalCount,
+      @JsonInclude(JsonInclude.Include.NON_NULL) Map<UUID, ProjectNames> projectNames) {}
 
   public record DecidedEvent(
       UUID applicationId, UUID projectId, Status decision, String reason, Instant decidedAt) {}

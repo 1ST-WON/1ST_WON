@@ -1,5 +1,6 @@
 package com.woncoin.broker.issuanceapplication.repository;
 
+import com.woncoin.broker.issuanceapplication.dto.IssuanceApplications.ContractListSummary;
 import com.woncoin.broker.issuanceapplication.dto.IssuanceApplications.ContractRequest;
 import com.woncoin.broker.issuanceapplication.dto.IssuanceApplications.ContractResult;
 import com.woncoin.broker.issuanceapplication.dto.IssuanceApplications.ContractVersion;
@@ -85,18 +86,41 @@ public class IssuanceApplicationRepository {
 
   public List<ListItem> list(Status status, int page, int size) {
     return jdbc.sql(
-            "SELECT a.id, r.external_project_id, a.status, "
-                + OFFERING_ID
+            """
+            SELECT a.id, r.external_project_id, a.status, a.requested_at,
+                   o.id AS offering_id, o.title,
+                   c.id AS contract_id, c.status AS contract_status, c.accepted_at
+            """
                 + JOIN
+                + """
+                LEFT JOIN LATERAL (
+                  SELECT id, title FROM broker.offerings
+                  WHERE application_id=a.id AND status<>'CANCELLED' ORDER BY id LIMIT 1
+                ) o ON true
+                LEFT JOIN LATERAL (
+                  SELECT id, status, accepted_at FROM broker.investment_contracts
+                  WHERE application_id=a.id ORDER BY version DESC LIMIT 1
+                ) c ON true
+                """
                 + FILTER
                 + " ORDER BY a.requested_at DESC NULLS LAST, a.id LIMIT :size OFFSET :offset")
         .param("status", status == null ? null : status.name())
         .param("size", size)
         .param("offset", (long) page * size)
-        .query((row, index) ->
-            new ListItem(
-                row.getObject("id", UUID.class), row.getObject("external_project_id", UUID.class),
-                Status.valueOf(row.getString("status")), row.getObject("offering_id", UUID.class)))
+        .query((row, index) -> {
+          UUID contractId = row.getObject("contract_id", UUID.class);
+          return new ListItem(
+              row.getObject("id", UUID.class),
+              row.getObject("external_project_id", UUID.class),
+              Status.valueOf(row.getString("status")),
+              row.getObject("offering_id", UUID.class),
+              row.getString("title"),
+              instant(row, "requested_at"),
+              contractId == null
+                  ? null
+                  : new ContractListSummary(
+                      contractId, row.getString("contract_status"), instant(row, "accepted_at")));
+        })
         .list();
   }
 
@@ -226,7 +250,7 @@ public class IssuanceApplicationRepository {
   public List<ContractVersion> contracts(UUID applicationId) {
     return jdbc.sql(
             """
-            SELECT id, status, version, accepted_at, contract_document_id IS NOT NULL
+            SELECT id, status, version, accepted_at, contract_document_id IS NOT NULL, terms
             FROM broker.investment_contracts WHERE application_id=:id
             ORDER BY version DESC
             """)
@@ -237,7 +261,8 @@ public class IssuanceApplicationRepository {
                 row.getString(2),
                 row.getInt(3),
                 instant(row, "accepted_at"),
-                row.getBoolean(5)))
+                row.getBoolean(5),
+                row.getString(6)))
         .list();
   }
 

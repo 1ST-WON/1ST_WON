@@ -35,8 +35,9 @@ public class IssuanceApplicationController {
       @AuthenticationPrincipal Jwt jwt,
       @RequestParam(required = false) Status status,
       @RequestParam(defaultValue = "0") int page,
-      @RequestParam(defaultValue = "20") int size) {
-    return service.list(jwt.getSubject(), status, page, size);
+      @RequestParam(defaultValue = "20") int size,
+      @RequestParam(defaultValue = "false") boolean includeProject) {
+    return service.list(jwt.getSubject(), status, page, size, includeProject);
   }
 
   @GetMapping("/{id}")

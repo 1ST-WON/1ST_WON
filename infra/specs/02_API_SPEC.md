@@ -568,6 +568,12 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 처리: 활성 Broker STAFF가 Issuer의 등록 상태를 내부 HTTP로 조회한다. PENDING 기업은 `requestedAt`을, 결정이 반영된 기업은 `decidedAt`을 반환한다.
 - 오류: 공통 + COMMON 해당 코드 (04 참조)
 
+### SEC-001 보조 조회 · GET /api/v1/companies/{id}
+
+- 활성 Broker 직원이 기업 ID로 Issuer의 기업명·사업자등록번호·등록 상태·최근 반영 시각·제출 서류 정보와 Broker에 저장된 결정 이력을 조회한다.
+- HTTP 200: `companyId`, `name`, `status`, `updatedAt`, `businessNumber`, `documents[{documentId, documentType, version, uploadedAt}]`, `history[{decision, reason, requestedAt, decidedAt}]`. 서류는 제출 시각 내림차순이며 없으면 빈 배열이다. 이력은 결정 시각 내림차순이며 `reason`·`name`은 없으면 null이다. 이력에는 접수된 결정이 포함되고, 현재 등록 상태는 Issuer 반영 결과로 표시한다.
+- 오류는 공통 인증·조회 계약을 따른다. 기업 증빙 원본과 담당자 연락처는 이 조회의 응답에 포함하지 않는다.
+
 ### SEC-002 · POST /api/v1/companies/{id}/registration-decisions
 
 - 서비스/담당: Broker / Broker · P2 · v1
@@ -584,8 +590,9 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 
 - 서비스/담당: Broker / Broker · P2 · v1
 - 목적: 증권사에 접수된 사업 심사 작업을 목록으로 확인합니다.
-- 요청: status?, page?(기본 0), size?(기본 20, 최대 100)
-- 응답: items[{reviewId, projectId, documentRefs[], status}], page, size, totalCount
+- 요청: status?, page?(기본 0), size?(기본 20, 최대 100), includeProject?(기본 false)
+- 응답: items[{reviewId, projectId, documentRefs[], status, receivedAt}], page, size, totalCount. 미기록 접수 시각은 null이다.
+- `includeProject=true`일 때 목록의 사업별 이름 정보 `projectNames`를 추가한다. 키는 사업 ID이고 값은 `{projectId, projectName, companyName}`이다.
 - 성공 HTTP: 200
 - 처리: 활성 Broker 직원이 접수된 심사를 조회한다. 접수 시각 내림차순, 같은 시각은 reviewId 오름차순이다. 조회는 심사 상태를 변경하지 않는다.
 - 오류: 공통 + COMMON 해당 코드 (04 참조)
@@ -594,9 +601,10 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 
 - 서비스/담당: Broker / Broker · P2 · v1
 - 목적: 개별 심사의 증빙과 처리 상태를 상세 조회합니다.
-- 요청: —
+- 요청: `includeProject?` (기본값 false). true이면 연결된 Issuer 사업의 정보를 함께 조회한다.
 
-- 응답: reviewId, projectId, documentRefs[], status, _links(조건부).
+- 응답: reviewId, projectId, documentRefs[], status, receivedAt, history[{action, reason, at}], _links(조건부). history는 저장된 심사 처리 이력을 최신순으로 반환하며 reason과 receivedAt은 미기록이면 null이다. 결정 접수가 이력에 있어도 status는 Issuer 반영 전까지 기존 상태를 유지한다.
+- 사업 정보 요청 시 `project{name, summary, fundingPurpose, businessCost}`를 포함한다. `businessCost`는 원 단위 문자열이다.
 - 승인·반려 링크: 심사 상태가 RECEIVED이고 반영 대기 결정이나 보완 요청이 없을 때만 _links.decide에 method="POST"와 href="/api/v1/project-reviews/{reviewId}/decisions"를 반환한다. href의 reviewId는 조회한 심사 ID다. 승인·반려·보완 요청이 이미 접수됐거나 상태가 RECEIVED가 아니면 _links 필드를 생략한다. 실제 요청은 SEC-005에서 직원 권한과 심사 상태를 다시 확인한다.
 - 성공 HTTP: 200
 - 처리: 활성 Broker 직원이 심사 상세를 조회한다. 증빙 참조는 documentId, documentType(기존 기록에 없으면 null), version, objectRef, checksum을 반환한다. 조회는 심사 상태를 변경하지 않는다. 심사가 없으면 404다.
@@ -638,6 +646,8 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 오류: 공통 + COMMON 해당 코드 (04 참조)
 
 ### SEC-008 · GET /api/v1/issuance-applications
+
+- 목록 표시용 `requestedAt`, `offeringTitle`, `currentContract{contractId, status, acceptedAt}`를 각 항목에 포함한다. 연결된 공모나 계약이 없으면 해당 정보는 null이다. `includeProject=true` 요청은 SEC-003과 동일한 `projectNames`를 추가한다.
 
 - 서비스/담당: Broker / Broker · P2 · v1
 - 목적: 승인된 사업이 제출한 발행 신청을 확인합니다.
@@ -682,7 +692,7 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 | 경로 | 계약 |
 | --- | --- |
 | POST /api/v1/issuance-applications/{id}/contract-documents | 활성 직원 전용. multipart PDF `file` 1개, 최대 10 MiB, Idempotency-Key 필수. 201 `{contractDocumentId}`. 승인된 신청의 PDF를 보관하고 다른 신청의 제안에는 사용할 수 없다. 같은 요청을 재전송하면 원래 ID를 반환한다. PDF 등록만으로 기업에 제안되지는 않는다. |
-| GET /api/v1/issuance-applications/{id}/contracts | 활성 직원 전용. `{items, _links}`. 버전 내림차순. 항목은 `{contractId,status,version,acceptedAt,pdfAvailable}`. 발행 신청과 계약 상태에 따라 `_links.upload`, `_links.propose`, `_links.createOffering`을 제공한다. |
+| GET /api/v1/issuance-applications/{id}/contracts | 활성 직원 전용. `{items, _links}`. 버전 내림차순. 항목은 `{contractId,status,version,acceptedAt,pdfAvailable,terms}`. 선택 계약 본문 `terms`는 미기록이면 null이다. 발행 신청과 계약 상태에 따라 `_links.upload`, `_links.propose`, `_links.createOffering`을 제공한다. |
 | GET /api/v1/issuance-applications/{id}/contracts/{contractId}/pdf | 활성 직원 전용. 해당 신청에 속한 계약 버전의 PDF를 제공한다. PDF가 연결된 과거 버전도 열람할 수 있다. |
 | GET /api/v1/internal/issuer/projects/{projectId}/contracts/{contractId}/pdf | Issuer → Broker 서비스 인증 및 `X-Issuer-Project-Id` 필수. 정수 쿼리 `version` 필수. 사업 기준 현재 계약의 ID·버전이 일치하고 `PROPOSED` 또는 `ACCEPTED`일 때만 PDF를 제공한다. 불일치·이전 버전·파일 미연결은 404 COMMON-004다. |
 
@@ -730,7 +740,7 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 | GET /api/v1/offerings/filing-results | 신고 목록. 필터 PENDING 또는 SUBMITTED. |
 | GET /api/v1/offerings/{id}/filing-results | offeringId, title, companyName, filingType, reference, submissionStatus, submittedAt, effectiveStatus, effectiveAt, fileUrl, attachments[{type, fileName, fileUrl}], history. |
 | GET /api/v1/offerings/publications | 공개 목록. 필터 READY 또는 COMPLETE. 공개 이력이 있으면 이후 청약 단계와 무관하게 COMPLETE다. |
-| GET /api/v1/offerings/{id}/publications | offeringId, title, companyName, productType, offeringAmount(원 정수 문자열), opensAt, closesAt, publicationStatus, publishedAt, status, version, riskSummary, disclosureVersion, disclosureFileUrl, history. |
+| GET /api/v1/offerings/{id}/publications | offeringId, title, companyName, productType, offeringAmount, targetQuantity, unitPrice, subscriptionLimit, marginRateBps, opensAt, closesAt, publicationStatus, publishedAt, status, version, riskSummary, disclosureVersion, disclosureFileUrl, history. 금액·좌수는 JSON 정수 문자열, 증거금률은 정수 bps다. 공개 목록의 각 항목에도 확정 좌수·단가·한도·증거금률을 포함한다. |
 | GET /api/v1/offerings/{id}/filing-results/file | 기존 직원용 신고서 PDF 다운로드 경로. |
 | GET /api/v1/offerings/{id}/filing-results/attachments/{type} | 활성 직원용 개별 PDF 다운로드. type은 FILING, DISCLOSURE, IP_VALUATION 중 하나다. |
 | GET /api/v1/offerings/{id}/disclosures/file | 직원용 투자설명서 PDF 확인. |
@@ -1729,7 +1739,9 @@ MTS-007·022 목록 기본값은 `page=0`과 `size=20`이다. MTS-008은 경로 
 
 상대 서버의 업무 상태를 바꾸거나 상대가 알려 줘야 하는 결과는 outbox·inbox 편지로 주고받는다. 보낼 때는 업무 저장과 편지 저장을 한 트랜잭션에 하고, ShedLock으로 한 서버의 전달기만 상대 내부 경로로 POST한다(Issuer `issuer-outbox-relay`, Broker `broker-company-decision-relay`). 전달은 "최소 한 번"이라 받는 쪽은 (보낸 서비스, eventId)로 중복을 거른다. 수신·발신 종류와 반영 조건은 아래 표와 "Broker 담당자용 계약"을 따른다.
 
-- 기업 등록 조회는 Broker 서비스 토큰으로 Issuer의 `GET /api/v1/internal/broker/company-registrations`와 `GET /api/v1/internal/broker/company-registrations/{id}`를 호출한다. 내부 조회 항목은 companyId, name, status, updatedAt이며 name은 증권사 공모 화면에 사용한다.
+- 기업 등록 조회는 Broker 서비스 토큰으로 Issuer의 `GET /api/v1/internal/broker/company-registrations`와 `GET /api/v1/internal/broker/company-registrations/{id}`를 호출한다. 목록은 companyId, name, status, updatedAt을 반환한다. 단건 응답은 businessNumber와 documents를 함께 반환한다.
+- 사업 심사와 발행 신청의 Issuer 원본 사업 조회는 Broker 서비스 토큰으로 `GET /api/v1/internal/broker/projects/{id}`를 호출한다. 응답은 projectId, companyId, name, summary, fundingPurpose, businessCost이며 금액은 원 단위 문자열이다.
+- 직원 목록에 표시하는 사업명·기업명은 같은 서비스 토큰으로 `GET /api/v1/internal/broker/projects?ids=...`에서 한 번에 조회한다. 요청당 최대 100개 ID를 받으며 응답 `items`는 조회된 사업만 포함한다.
 - Broker 수신은 `ISSUER_BROKER_SERVICE_TOKEN`으로 인증한다. 봉투와 payload, aggregateId 일치를 검사한 뒤 Inbox 기록과 업무 반영을 한 트랜잭션으로 처리한다. 응답은 200 `{eventId, outcome}`이다. 반영된 요청은 APPLIED, 같은 eventId는 DUPLICATE, 현재 업무 상태와 일치하지 않는 요청은 IGNORED다. 잘못된 입력이나 아직 지원하지 않는 종류는 400이며 Inbox에 기록하지 않는다. 반영 실패 시 Inbox 기록도 롤백한다.
 - Issuer 전달기가 전송할 다른 이벤트가 대기 중인 환경에서는 해당 종류의 Broker 수신까지 준비한 뒤 전달기를 켠다.
 - 계약 거절·취소 전달기를 켜기 전에 Broker 수신·발신 코드와 REJECTED·CANCELLED 상태 제약 마이그레이션을 배포한다.

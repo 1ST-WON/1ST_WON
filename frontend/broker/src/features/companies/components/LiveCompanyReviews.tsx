@@ -7,6 +7,12 @@ import { brokerApi } from "@/shared/api/browser-auth";
 import { requireData } from "@/shared/api/require-data";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Badge } from "@/shared/ui/Badge";
+import {
+  WorkspaceStatusTabs,
+  WorkspaceTable,
+  WorkspaceTabs,
+} from "@/shared/ui/WorkspacePanels";
+import { OfferingFields } from "@/features/offering-documents/components";
 import { formatKstDateTime } from "@/shared/lib/datetime";
 
 const decisionInput = z
@@ -22,6 +28,12 @@ const statuses = {
   PENDING: "등록 대기",
   APPROVED: "승인 완료",
   REJECTED: "반려",
+};
+const companyDocumentLabels = {
+  BUSINESS_REGISTRATION: "사업자등록증",
+  CORPORATE_REGISTRY: "법인등기부등본",
+  FINANCIAL_STATEMENT: "재무제표",
+  OTHER: "기타",
 };
 const pageSize = 20;
 const receiptKey = (id: string, requestedAt?: string | null) =>
@@ -152,9 +164,30 @@ export function LiveCompanyReviews() {
         ? 5000
         : false,
   });
+  const currentId = selectedId || registrations.data?.items[0]?.companyId || "";
+  const listed = registrations.data?.items.find(
+    (item) => item.companyId === currentId,
+  );
+  const detail = useQuery({
+    queryKey: ["company-registrations", "detail", currentId],
+    enabled: Boolean(currentId),
+    queryFn: async ({ signal }) =>
+      requireData(
+        await brokerApi.GET("/api/v1/companies/{id}", {
+          signal,
+          params: { path: { id: currentId } },
+        }),
+      ),
+  });
   const selected =
-    registrations.data?.items.find((item) => item.companyId === selectedId) ??
-    registrations.data?.items[0];
+    listed ??
+    (detail.data && {
+      ...detail.data,
+      requestedAt:
+        detail.data.status === "PENDING" ? detail.data.updatedAt : null,
+      decidedAt:
+        detail.data.status === "PENDING" ? null : detail.data.updatedAt,
+    });
   const awaitingIssuer = Boolean(
     selected &&
     receipts.has(receiptKey(selected.companyId, selected.requestedAt)),
@@ -175,33 +208,22 @@ export function LiveCompanyReviews() {
         title="기업 등록 승인"
         breadcrumbs={[{ label: "업무관리" }, { label: "기업 등록 승인" }]}
       />
+      <WorkspaceStatusTabs
+        labels={statuses}
+        value={status ?? ""}
+        onChange={(value) => {
+          setStatus(
+            Object.hasOwn(statuses, value)
+              ? (value as keyof typeof statuses)
+              : undefined,
+          );
+          setPage(0);
+          choose("");
+        }}
+      />
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(380px,0.85fr)_minmax(0,2fr)]">
         <section className="rounded-2xl border border-line bg-white p-5 shadow-card">
           <h2 className="mb-3 font-bold">기업 등록 신청 목록</h2>
-          <label className="mb-3 block">
-            등록 상태
-            <select
-              className="ml-2 rounded border border-line p-1"
-              value={status ?? ""}
-              onChange={(event) => {
-                const value = event.target.value;
-                setStatus(
-                  Object.hasOwn(statuses, value)
-                    ? (value as keyof typeof statuses)
-                    : undefined,
-                );
-                setPage(0);
-                choose("");
-              }}
-            >
-              <option value="">전체</option>
-              {Object.entries(statuses).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
           {registrations.isPending && (
             <p role="status">신청을 불러오는 중입니다.</p>
           )}
@@ -210,26 +232,20 @@ export function LiveCompanyReviews() {
           )}
           {registrations.data && (
             <>
-              {registrations.data.items.length === 0 && (
-                <p>조회할 신청이 없습니다.</p>
-              )}
-              <ul className="divide-y divide-line">
-                {registrations.data.items.map((item) => (
-                  <li key={item.companyId}>
-                    <button
-                      type="button"
-                      aria-pressed={selected?.companyId === item.companyId}
-                      className="flex w-full flex-wrap justify-between gap-2 py-3 text-left text-brand aria-pressed:bg-brand-soft"
-                      onClick={() => choose(item.companyId)}
-                    >
-                      <span className="break-all">
-                        {item.name ?? item.companyId}
-                      </span>
-                      <Badge>{statuses[item.status]}</Badge>
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              <WorkspaceTable
+                columns={["신청번호", "기업명", "담당자", "제출일"]}
+                rows={registrations.data.items.map((item) => ({
+                  id: item.companyId,
+                  cells: [
+                    item.companyId,
+                    item.name ?? "",
+                    "",
+                    item.requestedAt ? formatKstDateTime(item.requestedAt) : "",
+                  ],
+                }))}
+                selectedId={currentId}
+                onSelect={choose}
+              />
               <div className="mt-3 flex gap-3">
                 <button
                   type="button"
@@ -254,20 +270,89 @@ export function LiveCompanyReviews() {
         </section>
         <section className="space-y-3 rounded-2xl border border-line bg-white p-5 shadow-card">
           <h2 className="font-bold">기업 등록 상세</h2>
-          {!selected && <p>목록에서 신청을 선택해 주세요.</p>}
-          {selected && !registrations.error && (
+          {!currentId && <p>목록에서 신청을 선택해 주세요.</p>}
+          {currentId && detail.isPending && (
+            <p role="status">등록 상세를 불러오는 중입니다.</p>
+          )}
+          {detail.error && <p role="alert">{detail.error.message}</p>}
+          {selected && !registrations.error && !detail.error && (
             <>
               {selected.name && (
                 <h3 className="text-title font-bold">{selected.name}</h3>
               )}
-              <p className="break-all">{selected.companyId}</p>
               <Badge>{statuses[selected.status]}</Badge>
-              {selected.requestedAt && (
-                <p>요청 시각 {formatKstDateTime(selected.requestedAt)}</p>
-              )}
-              {selected.decidedAt && (
-                <p>결정 시각 {formatKstDateTime(selected.decidedAt)}</p>
-              )}
+              <WorkspaceTabs
+                key={currentId}
+                tabs={[
+                  {
+                    label: "기본정보",
+                    content: (
+                      <OfferingFields
+                        rows={[
+                          ["기업 ID", selected.companyId],
+                          ["기업명", selected.name],
+                          ["사업자등록번호", detail.data?.businessNumber ?? ""],
+                          ["대표자명", ""],
+                          ["담당자", ""],
+                          ["연락처", ""],
+                          [
+                            "요청 시각",
+                            selected.requestedAt
+                              ? formatKstDateTime(selected.requestedAt)
+                              : null,
+                          ],
+                          [
+                            "결정 시각",
+                            selected.decidedAt
+                              ? formatKstDateTime(selected.decidedAt)
+                              : null,
+                          ],
+                        ]}
+                      />
+                    ),
+                  },
+                  {
+                    label: "제출 서류",
+                    content: detail.data && (
+                      <WorkspaceTable
+                        columns={["서류 종류", "버전", "제출 시각"]}
+                        rows={detail.data.documents.map((document) => ({
+                          id: document.documentId,
+                          cells: [
+                            companyDocumentLabels[document.documentType],
+                            document.version,
+                            formatKstDateTime(document.uploadedAt),
+                          ],
+                        }))}
+                      />
+                    ),
+                  },
+                  {
+                    label: "검토 체크리스트",
+                    content: (
+                      <OfferingFields rows={[["검토 체크리스트", ""]]} />
+                    ),
+                  },
+                  {
+                    label: "이력",
+                    content: detail.data?.history.length ? (
+                      <ul className="space-y-2">
+                        {detail.data.history.map((item) => (
+                          <li key={item.requestedAt}>
+                            {statuses[item.decision]} ·{" "}
+                            {formatKstDateTime(item.decidedAt)}
+                            {item.reason && (
+                              <p className="text-muted">{item.reason}</p>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p>조회할 승인·반려 이력이 없습니다.</p>
+                    ),
+                  },
+                ]}
+              />
               {selected.status === "PENDING" && awaitingIssuer && (
                 <p role="status">
                   등록 결정을 접수했습니다. Issuer 반영을 기다리는 중입니다.

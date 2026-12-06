@@ -41,12 +41,20 @@ public class IssuanceApplicationService {
   private final IssuerCompanyClient issuer;
 
   @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-  public Page list(String actor, Status status, int page, int size) {
+  public Page list(String actor, Status status, int page, int size, boolean includeProject) {
     staff.requireActiveStaff(actor);
     if (page < 0 || size < 1 || size > 100) {
       throw new BusinessException(CommonErrorCode.INVALID_INPUT);
     }
-    return new Page(applications.list(status, page, size), page, size, applications.count(status));
+    var items = applications.list(status, page, size);
+    return new Page(
+        items,
+        page,
+        size,
+        applications.count(status),
+        includeProject
+            ? issuer.getProjectNames(items.stream().map(item -> item.projectId()).toList())
+            : null);
   }
 
   public DetailView detail(String actor, UUID id, boolean includeProject) {

@@ -25,6 +25,7 @@ public class OfferingDocumentRepository {
   private static final String SELECT =
       """
       SELECT o.id, o.title, r.company_id, o.status, o.version, o.target_quantity * o.unit_price AS amount,
+             o.target_quantity, o.unit_price, o.subscription_limit, o.margin_rate_bps,
              o.opens_at, o.closes_at, o.risk_summary, o.published_at,
              o.disclosure_version, o.disclosure_registered_at,
              f.id AS filing_id, f.external_reference, f.submitted_at, f.effective_at, f.document_ref
@@ -45,6 +46,10 @@ public class OfferingDocumentRepository {
       String status,
       long version,
       String amount,
+      String targetQuantity,
+      String unitPrice,
+      String subscriptionLimit,
+      int marginRateBps,
       Instant opensAt,
       Instant closesAt,
       String riskSummary,
@@ -100,6 +105,10 @@ public class OfferingDocumentRepository {
         row.getString("status"),
         row.getLong("version"),
         row.getBigDecimal("amount").toBigIntegerExact().toString(),
+        row.getBigDecimal("target_quantity").toPlainString(),
+        row.getBigDecimal("unit_price").toPlainString(),
+        row.getBigDecimal("subscription_limit").toPlainString(),
+        row.getInt("margin_rate_bps"),
         instant(row, "opens_at"),
         instant(row, "closes_at"),
         row.getString("risk_summary"),

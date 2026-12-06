@@ -3,6 +3,7 @@ package com.woncoin.broker.global.client;
 import com.woncoin.broker.company.dto.CompanyReviews.CompanyState;
 import com.woncoin.broker.company.dto.CompanyReviews.CompanyStates;
 import com.woncoin.broker.company.dto.CompanyReviews.Status;
+import com.woncoin.broker.global.web.ProjectNames;
 import com.woncoin.broker.global.web.StrictJsonString;
 import com.woncoin.common.exception.BusinessException;
 import com.woncoin.common.exception.CommonErrorCode;
@@ -10,6 +11,7 @@ import com.woncoin.common.integration.DeliveryResult;
 import com.woncoin.common.integration.EventSender;
 import com.woncoin.common.integration.IntegrationEvent;
 import com.woncoin.common.logging.RequestIdPropagator;
+import jakarta.validation.Valid;
 import jakarta.validation.Validator;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -17,6 +19,9 @@ import jakarta.validation.constraints.Pattern;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -120,6 +125,27 @@ public class IssuerCompanyClient implements EventSender {
       @NotBlank String fundingPurpose,
       @NotNull @Pattern(regexp = "^[0-9]{1,19}$") @JsonDeserialize(using = StrictJsonString.class)
           String businessCost) {}
+
+  public Map<UUID, ProjectNames> getProjectNames(List<UUID> projectIds) {
+    if (projectIds.isEmpty()) return Map.of();
+    var ids = projectIds.stream().distinct().toList();
+    var response =
+        query(
+            uri -> uri.path(PROJECTS).queryParam("ids", ids).build(),
+            ProjectNamesList.class,
+            PROJECTS);
+    var expected = Set.copyOf(ids);
+    Map<UUID, ProjectNames> names = new HashMap<>();
+    for (var item : response.items()) {
+      if (!expected.contains(item.projectId())
+          || names.putIfAbsent(item.projectId(), item) != null) {
+        throw queryFailure(CommonErrorCode.INTERNAL_ERROR, PROJECTS, "unexpected-project-id");
+      }
+    }
+    return names;
+  }
+
+  record ProjectNamesList(@NotNull List<@NotNull @Valid ProjectNames> items) {}
 
   private <T> T query(Function<UriBuilder, URI> uri, Class<T> type, String path) {
     if (!ready())
