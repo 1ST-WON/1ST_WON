@@ -1,0 +1,37 @@
+.auth-fields {
+  display: grid;
+  gap: 3.5cqw;
+}
+.auth-primary,
+.auth-secondary {
+  min-height: 44px;
+  padding: 0.8em 1em;
+  border-radius: 12px;
+  font-weight: 650;
+  width: 100%;
+}
+.auth-primary {
+  background: #2166d4;
+  color: white;
+}
+.auth-hint,
+.auth-notice,
+.auth-error {
+  font-size: 0.9em;
+  line-height: 1.6;
+}
+.auth-hint {
+  color: #59677b;
+}
+.auth-error {
+  color: #a22c38;
+  margin-top: 3cqw;
+}
+.auth-summary {
+  background: #f2f6fb;
+  padding: 4cqw;
+  border-radius: 12px;
+}
+.auth-summary p {
+  margin: 1cqw 0 0;
+}

@@ -1,0 +1,130 @@
+.fav-search {
+  display: flex;
+  align-items: center;
+  gap: 3cqw;
+  height: 13cqw;
+  margin-top: 4cqw;
+  padding: 0 4.6cqw;
+  border-radius: 4cqw;
+  background: #f3f5f9;
+  color: #7b8491;
+}
+.fav-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 4cqw;
+  color: #232b38;
+}
+.fav-search input::placeholder {
+  color: #8791a0;
+}
+.fav-search:focus-within {
+  box-shadow: 0 0 0 0.5cqw #2865ed55;
+}
+.fav-chips {
+  display: flex;
+  gap: 2cqw;
+  margin: 4cqw 0 0;
+  padding-bottom: 4cqw;
+  border-bottom: 1px solid #eef0f4;
+}
+.fav-chips button {
+  padding: 2.2cqw 4cqw;
+  border-radius: 6cqw;
+  background: #f3f5f9;
+  color: #4b5563;
+  font-size: 3.5cqw;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+.fav-chips button[aria-pressed="true"] {
+  background: #2b3340;
+  color: #fff;
+}
+.fav-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 5cqw 0 1cqw;
+}
+.fav-head h2 {
+  font-size: 4.6cqw;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  color: #232b38;
+}
+.fav-head h2 em {
+  margin-left: 1.6cqw;
+  font-style: normal;
+  color: #2865ed;
+  font-size: 4cqw;
+}
+.fav-head button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6cqw;
+  font-size: 3.3cqw;
+  color: #5a6a80;
+}
+.fav-empty {
+  display: grid;
+  justify-items: center;
+  gap: 1.6cqw;
+  padding: 14cqw 0 12cqw;
+  text-align: center;
+}
+.fav-empty strong {
+  font-size: 4.6cqw;
+  font-weight: 700;
+  color: #4b5563;
+  letter-spacing: -0.04em;
+}
+.fav-empty p {
+  margin: 0;
+  font-size: 3.4cqw;
+  color: #8a94a3;
+}
+.fav-empty button {
+  margin-top: 5cqw;
+  padding: 3.2cqw 6.4cqw;
+  border-radius: 3.4cqw;
+  background: #eaf1ff;
+  color: #2865ed;
+  font-size: 3.8cqw;
+  font-weight: 700;
+}
+.fav-note {
+  padding: 8cqw 0;
+  text-align: center;
+  font-size: 3.6cqw;
+  color: #8a94a3;
+}
+.fav-list {
+  margin-top: 2cqw;
+}
+
+.fav-section {
+  margin-top: 1cqw;
+}
+.fav-section + .fav-section {
+  margin-top: 6cqw;
+  padding-top: 1cqw;
+  border-top: 2.4cqw solid #f4f6fa;
+  margin-left: -5.6cqw;
+  margin-right: -5.6cqw;
+  padding-left: 5.6cqw;
+  padding-right: 5.6cqw;
+}
+.fav-section .fav-empty {
+  padding: 7cqw 0 6cqw;
+}
+.fav-section .fav-empty strong {
+  font-size: 4.2cqw;
+}
+.fav-section .stock-list {
+  margin-top: 1cqw;
+}
