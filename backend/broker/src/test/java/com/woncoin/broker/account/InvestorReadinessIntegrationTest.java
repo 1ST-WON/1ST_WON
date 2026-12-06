@@ -56,6 +56,12 @@ class InvestorReadinessIntegrationTest extends IntegrationTestSupport {
     assertThat(initial.status()).isEqualTo("PENDING");
     assertThat(initial.subscriptionEnabled()).isFalse();
     assertThat(initial.tradingEnabled()).isFalse();
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT demo_activation_due_at IS NULL FROM broker.securities_accounts WHERE id = ?",
+                Boolean.class,
+                initial.accountId()))
+        .isTrue();
     assertThat(initial.pinRegistered()).isTrue();
     assertThatThrownBy(() -> readiness.open(actor, "open-account", new AccountPin("4321")))
         .isInstanceOf(BusinessException.class)
