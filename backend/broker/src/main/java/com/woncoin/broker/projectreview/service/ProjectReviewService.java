@@ -3,9 +3,11 @@ package com.woncoin.broker.projectreview.service;
 import com.woncoin.broker.global.idempotency.BrokerIdempotencyService;
 import com.woncoin.broker.global.outbox.CompanyDecisionRelayConfig;
 import com.woncoin.broker.global.web.BrokerStaffAccess;
+import com.woncoin.broker.projectreview.dto.ProjectReviews.DecisionLink;
 import com.woncoin.broker.projectreview.dto.ProjectReviews.DecisionRequest;
 import com.woncoin.broker.projectreview.dto.ProjectReviews.Page;
-import com.woncoin.broker.projectreview.dto.ProjectReviews.Review;
+import com.woncoin.broker.projectreview.dto.ProjectReviews.ReviewDetail;
+import com.woncoin.broker.projectreview.dto.ProjectReviews.ReviewLinks;
 import com.woncoin.broker.projectreview.dto.ProjectReviews.ReviewUpdate;
 import com.woncoin.broker.projectreview.dto.ProjectReviews.Status;
 import com.woncoin.broker.projectreview.dto.ProjectReviews.StatusChanged;
@@ -43,11 +45,16 @@ public class ProjectReviewService {
     return new Page(reviews.list(status, page, size), page, size, reviews.count(status));
   }
 
-  public Review detail(String actor, UUID reviewId) {
+  public ReviewDetail detail(String actor, UUID reviewId) {
     staff.requireActiveStaff(actor);
-    return reviews
-        .find(reviewId)
-        .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
+    var state =
+        reviews.find(reviewId).orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
+    var links =
+        canDecide(state.review().status(), state.decisionPending())
+            ? new ReviewLinks(
+                new DecisionLink("POST", "/api/v1/project-reviews/" + reviewId + "/decisions"))
+            : null;
+    return new ReviewDetail(state.review(), links);
   }
 
   // 결정은 접수만 한다. Issuer에 반영되면 ReviewApplyingSender가 심사 상태를 바꾸므로, 그 전까지 응답과 조회는 RECEIVED다.
@@ -99,7 +106,7 @@ public class ProjectReviewService {
       String actor, UUID id, String action, Status next, String reason, String missingTypes) {
     var locked =
         reviews.lock(id).orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
-    if (locked.status() != Status.RECEIVED || locked.decisionPending()) {
+    if (!canDecide(locked.status(), locked.decisionPending())) {
       throw new BusinessException(CommonErrorCode.BUSINESS_RULE_VIOLATION);
     }
     var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
@@ -110,5 +117,9 @@ public class ProjectReviewService {
         change.projectId().toString(),
         new StatusChanged(id, change.projectId(), change.sequence(), next, reason, now));
     return new ReviewUpdate(id, locked.status(), now);
+  }
+
+  private static boolean canDecide(Status status, boolean decisionPending) {
+    return status == Status.RECEIVED && !decisionPending;
   }
 }

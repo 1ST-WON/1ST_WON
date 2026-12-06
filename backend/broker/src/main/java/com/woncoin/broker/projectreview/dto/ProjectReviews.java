@@ -1,5 +1,8 @@
 package com.woncoin.broker.projectreview.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import com.woncoin.common.validation.NoNullCharacter;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
@@ -49,6 +52,14 @@ public final class ProjectReviews {
       @NotNull @Pattern(regexp = "[0-9a-f]{64}") String checksum) {}
 
   public record Review(UUID reviewId, UUID projectId, List<Document> documentRefs, Status status) {}
+
+  public record ReviewDetail(
+      @JsonUnwrapped Review review,
+      @JsonProperty("_links") @JsonInclude(JsonInclude.Include.NON_NULL) ReviewLinks links) {}
+
+  public record ReviewLinks(DecisionLink decide) {}
+
+  public record DecisionLink(String method, String href) {}
 
   public record Page(List<Review> items, int page, int size, long totalCount) {}
 

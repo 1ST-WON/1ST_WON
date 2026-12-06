@@ -86,7 +86,8 @@ class CompanyReviewIntegrationTest extends IntegrationTestSupport {
   void 활성_직원은_Issuer_기업_목록을_조회한다() throws Exception {
     // given
     var company =
-        new CompanyState(UUID.randomUUID(), Status.PENDING, Instant.parse("2026-12-04T00:00:00Z"));
+        new CompanyState(
+            UUID.randomUUID(), Status.PENDING, Instant.parse("2026-12-04T00:00:00Z"), "시연 기업");
     given(issuer.list(Status.PENDING, 0, 20))
         .willReturn(new CompanyStates(List.of(company), 0, 20, 1));
     String auth = staff();
@@ -102,6 +103,7 @@ class CompanyReviewIntegrationTest extends IntegrationTestSupport {
     result
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.items[0].companyId").value(company.companyId().toString()))
+        .andExpect(jsonPath("$.items[0].name").value("시연 기업"))
         .andExpect(jsonPath("$.items[0].requestedAt").value(company.updatedAt().toString()));
     mvc.perform(get("/api/v1/companies")).andExpect(status().isUnauthorized());
   }

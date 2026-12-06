@@ -1,5 +1,6 @@
 package com.woncoin.broker.issuanceapplication.service;
 
+import com.woncoin.broker.global.client.IssuerCompanyClient;
 import com.woncoin.broker.global.idempotency.BrokerIdempotencyService;
 import com.woncoin.broker.global.outbox.CompanyDecisionRelayConfig;
 import com.woncoin.broker.global.web.BrokerStaffAccess;
@@ -7,8 +8,11 @@ import com.woncoin.broker.issuanceapplication.dto.IssuanceApplications.ContractR
 import com.woncoin.broker.issuanceapplication.dto.IssuanceApplications.ContractResult;
 import com.woncoin.broker.issuanceapplication.dto.IssuanceApplications.DecidedEvent;
 import com.woncoin.broker.issuanceapplication.dto.IssuanceApplications.DecisionRequest;
+import com.woncoin.broker.issuanceapplication.dto.IssuanceApplications.Detail;
+import com.woncoin.broker.issuanceapplication.dto.IssuanceApplications.DetailView;
 import com.woncoin.broker.issuanceapplication.dto.IssuanceApplications.Item;
 import com.woncoin.broker.issuanceapplication.dto.IssuanceApplications.Page;
+import com.woncoin.broker.issuanceapplication.dto.IssuanceApplications.ProjectSummary;
 import com.woncoin.broker.issuanceapplication.dto.IssuanceApplications.Status;
 import com.woncoin.broker.issuanceapplication.repository.IssuanceApplicationRepository;
 import com.woncoin.common.exception.BusinessException;
@@ -34,6 +38,7 @@ public class IssuanceApplicationService {
   private final BrokerIdempotencyService idempotency;
   private final OutboxWriter outbox;
   private final Clock clock;
+  private final IssuerCompanyClient issuer;
 
   @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public Page list(String actor, Status status, int page, int size) {
@@ -42,6 +47,29 @@ public class IssuanceApplicationService {
       throw new BusinessException(CommonErrorCode.INVALID_INPUT);
     }
     return new Page(applications.list(status, page, size), page, size, applications.count(status));
+  }
+
+  public DetailView detail(String actor, UUID id, boolean includeProject) {
+    staff.requireActiveStaff(actor);
+    Detail detail =
+        applications
+            .findDetail(id)
+            .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
+    if (!includeProject) return new DetailView(detail, null);
+    var project = issuer.getProject(detail.projectId());
+    var company = issuer.get(project.companyId());
+    if (!project.companyId().equals(company.companyId())) {
+      throw new BusinessException(CommonErrorCode.INTERNAL_ERROR);
+    }
+    return new DetailView(
+        detail,
+        new ProjectSummary(
+            project.companyId(),
+            company.name(),
+            project.name(),
+            project.summary(),
+            project.fundingPurpose(),
+            project.businessCost()));
   }
 
   @Transactional
@@ -80,6 +108,9 @@ public class IssuanceApplicationService {
                 "ACCEPTED".equals(contract.status()) || input.termsVersion() <= contract.version())
             .isPresent()) {
       throw new BusinessException(CommonErrorCode.BUSINESS_RULE_VIOLATION);
+    }
+    if (!applications.hasDocument(id, input.contractDocumentId())) {
+      throw new BusinessException(CommonErrorCode.NOT_FOUND);
     }
     return applications.registerContract(id, input);
   }

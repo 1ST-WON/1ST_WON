@@ -7,6 +7,7 @@ import com.woncoin.broker.blockchain.dto.DispatchRequest.Role;
 import com.woncoin.broker.blockchain.service.BlockchainDispatchService;
 import com.woncoin.broker.blockchain.service.IssuanceChain;
 import com.woncoin.broker.global.idempotency.BrokerIdempotencyService;
+import com.woncoin.broker.global.web.BrokerStaffAccess;
 import com.woncoin.broker.issuance.dto.IssuanceDtos.*;
 import com.woncoin.broker.issuance.repository.IssuanceRepository;
 import com.woncoin.broker.issuance.repository.IssuanceRepository.*;
@@ -28,12 +29,14 @@ import org.springframework.transaction.annotation.Transactional;
 public class IssuanceService {
   private final IssuanceRepository repository;
   private final BrokerIdempotencyService idempotency;
+  private final BrokerStaffAccess staff;
   private final BlockchainDispatchService dispatch;
   private final IssuanceChain chain;
   private final Environment env;
 
   @Transactional
   public Status create(String actor, String key, UUID security, Create request) {
+    staff.lockActiveStaff(actor);
     return idempotency.execute(
         actor,
         "/securities/" + security + "/issuances",
@@ -76,7 +79,13 @@ public class IssuanceService {
   }
 
   @Transactional(readOnly = true)
-  public Status status(UUID id) {
+  public Status status(String actor, UUID id) {
+    staff.requireActiveStaff(actor);
+    return status(id);
+  }
+
+  @Transactional(readOnly = true)
+  Status status(UUID id) {
     var issue = find(id);
     var operations = repository.operations(id);
     String phase =
@@ -88,7 +97,13 @@ public class IssuanceService {
   }
 
   @Transactional(readOnly = true)
-  public Manifest manifest(UUID id) {
+  public Manifest manifest(String actor, UUID id) {
+    staff.requireActiveStaff(actor);
+    return manifest(id);
+  }
+
+  @Transactional(readOnly = true)
+  Manifest manifest(UUID id) {
     var issue = find(id);
     String token = contract(issue.security(), "Token");
     var lines = repository.lines(id);
@@ -105,6 +120,7 @@ public class IssuanceService {
 
   @Transactional
   public Approval approve(String actor, String key, UUID id, Approve request) {
+    staff.lockActiveStaff(actor);
     return idempotency.execute(
         actor,
         "/issuances/" + id + "/owner-approvals",

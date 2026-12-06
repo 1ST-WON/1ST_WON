@@ -1555,8 +1555,16 @@
                         "null"
                       ],
                       "format": "date-time"
+                    },
+                    "registeredAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "신고 등록 시각. submittedAt, effectiveAt과 같은 서버 시각"
                     }
-                  }
+                  },
+                  "required": [
+                    "registeredAt"
+                  ]
                 }
               }
             }
@@ -1809,6 +1817,486 @@
         }
       }
     },
+    "/api/v1/issuance-applications/{id}": {
+      "get": {
+        "operationId": "getIssuanceApplication",
+        "summary": "발행 신청 상세 조회",
+        "description": "활성 직원이 신청 조건과 연결된 사업 심사를 확인한다. 기존 신청의 희망 조건은 null일 수 있다.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "includeProject",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "조회 완료",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssuanceApplicationDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "경로 ID 형식 오류",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "직원 인증 실패",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "활성 직원 권한 없음",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "신청 없음",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "??? ?? ?? ?? ??",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "??? ?? ??",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/issuance-applications/{id}/contract-documents": {
+      "post": {
+        "operationId": "uploadInvestmentContractPdf",
+        "summary": "?? ??? ??? PDF ??",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "?? ??",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "contractDocumentId"
+                  ],
+                  "properties": {
+                    "contractDocumentId": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "??? ??",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "?? ??",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "?? ??",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "?? ??",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "?? ? ??",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "?? ?? ???",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "??? ?? ?? ?? ??",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "??? ?? ??",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/issuance-applications/{id}/contracts/{contractId}/pdf": {
+      "get": {
+        "operationId": "downloadStaffInvestmentContractPdf",
+        "summary": "??? ?? ?? PDF ????",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "contractId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "?? PDF",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "??? ??",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "?? ??",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "?? ??",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "?? ??",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "??? ?? ?? ?? ??",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "??? ?? ??",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/internal/issuer/projects/{projectId}/contracts/{contractId}/pdf": {
+      "get": {
+        "operationId": "downloadIssuerInvestmentContractPdf",
+        "summary": "??? ??? ?? ??? PDF ????",
+        "security": [
+          {
+            "issuerServiceBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "contractId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "X-Issuer-Project-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "?? PDF",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "??? ??",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "?? ??",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "?? ??",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "?? ??",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "??? ?? ?? ?? ??",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "??? ?? ??",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/issuance-applications/{id}/decisions": {
       "post": {
         "operationId": "decideIssuanceApplication",
@@ -2007,7 +2495,7 @@
             }
           },
           "404": {
-            "description": "발행 신청 없음",
+            "description": "?? ??",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2028,6 +2516,185 @@
           },
           "422": {
             "description": "신청 또는 계약 상태 조건 불충족",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "listIssuanceApplicationContracts",
+        "summary": "?? ??? ?? ?? ??",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "?? ??",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items",
+                    "_links"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "contractId",
+                          "status",
+                          "version",
+                          "acceptedAt",
+                          "pdfAvailable"
+                        ],
+                        "properties": {
+                          "contractId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "PROPOSED",
+                              "ACCEPTED",
+                              "SUPERSEDED",
+                              "REJECTED"
+                            ]
+                          },
+                          "version": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "acceptedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          },
+                          "pdfAvailable": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
+                    },
+                    "_links": {
+                      "type": "object",
+                      "properties": {
+                        "upload": {
+                          "type": "object",
+                          "required": [
+                            "method",
+                            "href"
+                          ],
+                          "properties": {
+                            "method": {
+                              "type": "string",
+                              "enum": [
+                                "POST"
+                              ]
+                            },
+                            "href": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "propose": {
+                          "type": "object",
+                          "required": [
+                            "method",
+                            "href"
+                          ],
+                          "properties": {
+                            "method": {
+                              "type": "string",
+                              "enum": [
+                                "POST"
+                              ]
+                            },
+                            "href": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "createOffering": {
+                          "type": "object",
+                          "required": [
+                            "method",
+                            "href"
+                          ],
+                          "properties": {
+                            "method": {
+                              "type": "string",
+                              "enum": [
+                                "POST"
+                              ]
+                            },
+                            "href": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "??? ??",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "?? ??",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "?? ??",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "?? ??",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2365,7 +3032,45 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProjectReviewItem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ProjectReviewItem"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "_links": {
+                          "type": "object",
+                          "description": "미처리 RECEIVED 심사의 단건 응답에만 포함",
+                          "required": [
+                            "decide"
+                          ],
+                          "properties": {
+                            "decide": {
+                              "type": "object",
+                              "required": [
+                                "method",
+                                "href"
+                              ],
+                              "properties": {
+                                "method": {
+                                  "type": "string",
+                                  "enum": [
+                                    "POST"
+                                  ]
+                                },
+                                "href": {
+                                  "type": "string",
+                                  "description": "심사 ID가 들어간 SEC-005 경로",
+                                  "example": "/api/v1/project-reviews/00000000-0000-4000-8000-000000000001/decisions"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
@@ -8407,6 +9112,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "활성 Broker 직원 권한 없음 (COMMON-003)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -8494,6 +9209,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "활성 Broker 직원 권한 없음 (COMMON-003)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           }
         }
       }
@@ -8557,6 +9282,16 @@
               "Location": {
                 "schema": {
                   "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "활성 Broker 직원 권한 없음 (COMMON-003)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
                 }
               }
             }
@@ -8648,6 +9383,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "활성 Broker 직원 권한 없음 (COMMON-003)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           }
         }
       }
@@ -8728,6 +9473,16 @@
               "Location": {
                 "schema": {
                   "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "활성 Broker 직원 권한 없음 (COMMON-003)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
                 }
               }
             }
@@ -8823,6 +9578,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "활성 Broker 직원 권한 없음 (COMMON-003)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           }
         }
       }
@@ -8886,6 +9651,16 @@
               "Location": {
                 "schema": {
                   "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "활성 Broker 직원 권한 없음 (COMMON-003)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
                 }
               }
             }
@@ -8976,6 +9751,16 @@
                     "amounts",
                     "allocationHash"
                   ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "활성 Broker 직원 권한 없음 (COMMON-003)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
                 }
               }
             }
@@ -19081,11 +19866,166 @@
                 "type": "string",
                 "pattern": "^[0-9]{1,19}$",
                 "description": "양의 정수 원화"
+              },
+              "desiredOpensAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "Z$",
+                "description": "공모 희망 시작 시각 (UTC)"
+              },
+              "desiredClosesAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "Z$",
+                "description": "공모 희망 종료 시각 (UTC). 시작 시각보다 뒤여야 한다."
+              },
+              "desiredMinSuccessRateBps": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10000
+              },
+              "applicationReason": {
+                "type": "string",
+                "description": "앞뒤 공백 제거 후 1~2000자. NUL 불가."
               }
+            },
+            "dependentRequired": {
+              "desiredOpensAt": ["desiredClosesAt", "desiredMinSuccessRateBps", "applicationReason"],
+              "desiredClosesAt": ["desiredOpensAt", "desiredMinSuccessRateBps", "applicationReason"],
+              "desiredMinSuccessRateBps": ["desiredOpensAt", "desiredClosesAt", "applicationReason"],
+              "applicationReason": ["desiredOpensAt", "desiredClosesAt", "desiredMinSuccessRateBps"]
             }
           }
         }
       },
+      "IssuanceApplicationDetail": {
+      "allOf": [
+        {
+          "$ref": "#/components/schemas/IssuanceApplicationItem"
+        },
+        {
+          "type": "object",
+          "required": [
+            "reviewId",
+            "offeringId",
+            "desiredQuantity",
+            "desiredUnitPrice",
+            "requestedAt",
+            "decidedAt",
+            "decisionReason",
+            "desiredOpensAt",
+            "desiredClosesAt",
+            "desiredMinSuccessRateBps",
+            "applicationReason"
+          ],
+          "properties": {
+            "reviewId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "offeringId": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            },
+            "desiredQuantity": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,77}$"
+            },
+            "desiredUnitPrice": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            },
+            "requestedAt": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
+            },
+            "decidedAt": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
+            },
+            "decisionReason": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "desiredOpensAt": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
+            },
+            "desiredClosesAt": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
+            },
+            "desiredMinSuccessRateBps": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1,
+              "maximum": 10000
+            },
+            "applicationReason": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "project": {
+              "type": "object",
+              "required": [
+                "companyId",
+                "companyName",
+                "name",
+                "summary",
+                "fundingPurpose",
+                "businessCost"
+              ],
+              "properties": {
+                "companyId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "companyName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "type": "string"
+                },
+                "summary": {
+                  "type": "string"
+                },
+                "fundingPurpose": {
+                  "type": "string"
+                },
+                "businessCost": {
+                  "type": "string",
+                  "pattern": "^[0-9]{1,19}$"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
       "IssuanceApplicationItem": {
         "type": "object",
         "required": [
@@ -19627,6 +20567,10 @@
       "CompanyReviewItem": {
         "type": "object",
         "properties": {
+          "name": {
+            "type": ["string", "null"],
+            "description": "Issuer 기업명"
+          },
           "companyId": {
             "type": "string",
             "format": "uuid"
@@ -19656,6 +20600,7 @@
         },
         "required": [
           "companyId",
+          "name",
           "status"
         ]
       },

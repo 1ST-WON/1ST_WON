@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.woncoin.broker.blockchain.repository.SettlementSnapshotRepository;
@@ -12,6 +14,7 @@ import com.woncoin.broker.closeout.dto.CloseoutDtos.*;
 import com.woncoin.broker.closeout.repository.CloseoutRepository;
 import com.woncoin.broker.global.support.IntegrationTestSupport;
 import com.woncoin.common.exception.BusinessException;
+import com.woncoin.common.security.JwtTokenProvider;
 import java.math.BigInteger;
 import java.nio.file.Files;
 import java.util.*;
@@ -49,12 +52,14 @@ class CloseoutIntegrationTest extends IntegrationTestSupport {
   @Autowired JdbcClient client;
   @Autowired ObjectMapper mapper;
   @Autowired MockMvc mvc;
+  @Autowired JwtTokenProvider tokens;
   @MockitoBean IssuanceChain chain;
 
   @Test
   void blocksOnUnsettledOrderAndReservationBeforePausing() throws Exception {
     // given
     seed();
+    String actor = Long.toString(activeStaffId());
     UUID order =
         jdbc.queryForObject(
             """
@@ -68,7 +73,7 @@ class CloseoutIntegrationTest extends IntegrationTestSupport {
         "INSERT INTO broker.order_reservations(order_id,asset_type,reserved_quantity) VALUES (?,'SECURITY',1)",
         order);
     // when
-    var pending = service.start("staff", "start", SECURITY, new Start(0L));
+    var pending = service.start(actor, "start", SECURITY, new Start(0L));
     assertThat(pending.blockers()).contains("OPEN_ORDERS", "ACTIVE_RESERVATIONS");
     assertThat(pending.operations()).isEmpty();
     jdbc.update("UPDATE broker.trade_orders SET status='CANCELLED' WHERE id=?", order);
@@ -88,8 +93,9 @@ class CloseoutIntegrationTest extends IntegrationTestSupport {
   void freezesActualHoldingsRejectsFrozenAccountAndRecordsBurnOnce() throws Exception {
     // given
     seed();
-    var start = service.start("staff", "start", SECURITY, new Start(0L));
-    assertThat(service.start("staff", "start", SECURITY, new Start(0L))).isEqualTo(start);
+    String actor = Long.toString(activeStaffId());
+    var start = service.start(actor, "start", SECURITY, new Start(0L));
+    assertThat(service.start(actor, "start", SECURITY, new Start(0L))).isEqualTo(start);
     UUID id = start.closeoutId();
     finalAttempt(start.operations().getFirst(), "PAUSE", PAUSE_TX, PAUSE_BLOCK, 100);
     var pause = mapper.valueToTree(Map.of("status", "0x1", "blockHash", PAUSE_BLOCK));
@@ -115,11 +121,11 @@ class CloseoutIntegrationTest extends IntegrationTestSupport {
         .thenReturn(PAUSE_BLOCK);
     when(chain.latestFinalizedHash()).thenReturn(PAUSE_BLOCK);
     when(chain.frozen(TOKEN, before.getFirst().wallet(), PAUSE_BLOCK)).thenReturn(true);
-    assertThatThrownBy(() -> service.approve("staff", "frozen", id, new Approve(APPROVAL)))
+    assertThatThrownBy(() -> service.approve(actor, "frozen", id, new Approve(APPROVAL)))
         .isInstanceOf(BusinessException.class);
     assertThat(service.status(id).operations()).hasSize(1);
     when(chain.frozen(TOKEN, before.getFirst().wallet(), PAUSE_BLOCK)).thenReturn(false);
-    service.approve("staff", "approved", id, new Approve(APPROVAL));
+    service.approve(actor, "approved", id, new Approve(APPROVAL));
     UUID burnOperation =
         jdbc.queryForObject(
             "SELECT id FROM broker.chain_operations WHERE business_id=? AND operation_type='REDEMPTION'",
@@ -233,6 +239,50 @@ class CloseoutIntegrationTest extends IntegrationTestSupport {
         BURN_TX,
         "blockHash",
         BURN_BLOCK);
+  }
+
+  @Test
+  void 비활성화한_직원의_종료_조회와_기존_요청_재생을_거부한다() throws Exception {
+    // given
+    seed();
+    long actor = activeStaffId();
+    String auth = "Bearer " + tokens.issue(actor, "STAFF").value();
+    var request = new Start(0L);
+    String startPath = "/api/v1/securities/" + SECURITY + "/closeouts";
+    UUID id = service.start(Long.toString(actor), "staff-start", SECURITY, request).closeoutId();
+    String detailPath = "/api/v1/closeouts/" + id;
+
+    // when
+    mvc.perform(get(detailPath).header("Authorization", auth)).andExpect(status().isOk());
+    jdbc.update("UPDATE broker.users SET status='INACTIVE' WHERE id=?", actor);
+
+    // then
+    mvc.perform(get(detailPath).header("Authorization", auth))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("COMMON-003"));
+    mvc.perform(get(detailPath + "/manifest").header("Authorization", auth))
+        .andExpect(status().isForbidden());
+    mvc.perform(
+            post(startPath)
+                .header("Authorization", auth)
+                .header("Idempotency-Key", "staff-start")
+                .contentType("application/json")
+                .content(mapper.writeValueAsString(request)))
+        .andExpect(status().isForbidden());
+    mvc.perform(
+            post(detailPath + "/owner-approvals")
+                .header("Authorization", auth)
+                .header("Idempotency-Key", "inactive-approval")
+                .contentType("application/json")
+                .content(mapper.writeValueAsString(new Approve(APPROVAL))))
+        .andExpect(status().isForbidden());
+  }
+
+  private long activeStaffId() {
+    return jdbc.queryForObject(
+        "INSERT INTO broker.users (login_id, role, status) VALUES (?, 'STAFF', 'ACTIVE') RETURNING id",
+        Long.class,
+        UUID.randomUUID().toString());
   }
 
   private void seed() throws Exception {

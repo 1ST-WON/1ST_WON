@@ -33,7 +33,8 @@ public final class CompanyReviews {
   public record CompanyStates(
       @NotNull List<@NotNull @Valid CompanyState> items, int page, int size, long totalCount) {}
 
-  public record Item(UUID companyId, Status status, Instant requestedAt, Instant decidedAt) {}
+  public record Item(
+      UUID companyId, Status status, Instant requestedAt, Instant decidedAt, String name) {}
 
   public record Page(List<Item> items, int page, int size, long totalCount) {}
 

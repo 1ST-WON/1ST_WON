@@ -1,17 +1,5 @@
-import { Suspense } from "react";
-import {
-  RequestWorkspace,
-  RequestWorkspaceSkeleton,
-} from "@/features/issuance-requests/components/RequestWorkspace";
+import { LiveIssuanceRequests } from "@/features/issuance-requests/components/LiveIssuanceRequests";
 
-export default function IssuanceRequestsPage({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
-  return (
-    <Suspense fallback={<RequestWorkspaceSkeleton />}>
-      <RequestWorkspace searchParams={searchParams} />
-    </Suspense>
-  );
+export default function IssuanceRequestsPage() {
+  return <LiveIssuanceRequests />;
 }

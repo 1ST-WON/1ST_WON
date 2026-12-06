@@ -46,7 +46,8 @@ public class CompanyReviewService {
                     company.companyId(),
                     company.status(),
                     company.status() == Status.PENDING ? company.updatedAt() : null,
-                    company.status() == Status.PENDING ? null : company.updatedAt()))
+                    company.status() == Status.PENDING ? null : company.updatedAt(),
+                    company.name()))
             .toList(),
         result.page(),
         result.size(),

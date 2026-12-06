@@ -28,13 +28,13 @@ public class IssuanceController {
   }
 
   @GetMapping("/issuances/{id}")
-  public Status status(@PathVariable UUID id) {
-    return service.status(id);
+  public Status status(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+    return service.status(jwt.getSubject(), id);
   }
 
   @GetMapping("/issuances/{id}/manifest")
-  public Manifest manifest(@PathVariable UUID id) {
-    return service.manifest(id);
+  public Manifest manifest(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+    return service.manifest(jwt.getSubject(), id);
   }
 
   @PostMapping("/issuances/{id}/owner-approvals")

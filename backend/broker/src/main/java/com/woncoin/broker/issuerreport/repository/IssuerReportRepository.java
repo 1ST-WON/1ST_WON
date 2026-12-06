@@ -84,18 +84,19 @@ public class IssuerReportRepository {
         .single();
   }
 
-  // 사업의 현재 계약은 가장 최근 발행 신청의 가장 높은 버전이다. 버전은 신청마다 0부터라 사업 전체에서 비교하면
-  // 거절 뒤 재신청한 새 계약(0)보다 옛 신청의 계약이 앞선다.
+  // 사업의 현재 계약은 가장 최근 발행 신청의 가장 높은 버전이다.
+  private static final String CURRENT_CONTRACT =
+      """
+      FROM broker.investment_contracts c
+      WHERE c.application_id=(
+        SELECT a.id FROM broker.issuance_applications a
+        JOIN broker.project_reviews p ON p.id=a.review_id
+        WHERE p.external_project_id=? ORDER BY a.created_at DESC,a.id LIMIT 1)
+      ORDER BY c.version DESC,c.id LIMIT 1
+      """;
+
   public Optional<Contract> currentContract(UUID project) {
-    return jdbc.sql(
-            """
-            SELECT c.id,c.version,c.terms,c.status,c.accepted_at FROM broker.investment_contracts c
-            WHERE c.application_id=(
-              SELECT a.id FROM broker.issuance_applications a
-              JOIN broker.project_reviews p ON p.id=a.review_id
-              WHERE p.external_project_id=? ORDER BY a.created_at DESC,a.id LIMIT 1)
-            ORDER BY c.version DESC,c.id LIMIT 1
-            """)
+    return jdbc.sql("SELECT c.id,c.version,c.terms,c.status,c.accepted_at " + CURRENT_CONTRACT)
         .param(project)
         .query((r, i) ->
             new Contract(
@@ -104,6 +105,20 @@ public class IssuerReportRepository {
                 r.getString(3),
                 r.getString(4),
                 instant(r, 5)))
+        .optional();
+  }
+
+  public Optional<String> currentContractPdf(UUID projectId, UUID contractId, int version) {
+    return jdbc.sql(
+            "SELECT d.object_ref FROM (SELECT c.id,c.version,c.status,c.contract_document_id "
+                + CURRENT_CONTRACT
+                + """
+                ) selected
+                JOIN broker.investment_contract_documents d ON d.id=selected.contract_document_id
+                WHERE selected.id=? AND selected.version=? AND selected.status IN ('PROPOSED','ACCEPTED')
+                """)
+        .params(projectId, contractId, version)
+        .query(String.class)
         .optional();
   }
 

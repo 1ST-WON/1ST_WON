@@ -1,15 +1,6 @@
-import { Suspense } from "react";
-import { PublicationView } from "@/features/offerings/components/PublicationView";
-import { OfferingViewSkeleton } from "@/features/offerings/components/OfferingHeader";
+import { Navigate, useParams } from "react-router-dom";
 
-export default function PublicationPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
-  return (
-    <Suspense fallback={<OfferingViewSkeleton />}>
-      <PublicationView params={params} />
-    </Suspense>
-  );
+export default function PublicationPage() {
+  const { id = "" } = useParams();
+  return <Navigate to={`/offerings?id=${encodeURIComponent(id)}`} replace />;
 }

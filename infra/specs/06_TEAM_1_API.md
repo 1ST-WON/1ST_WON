@@ -41,7 +41,7 @@ BROKER_TRADING_SUPPORT_APPROVALS='{"95000000-0000-4000-8000-000000000023":"DEMO-
 
 - 모든 경로는 /api/v1 포함, 서비스별 호스트 구분. Blockchain은 broker 내부 Java 인터페이스이며 분리 배포 시에만 내부 HTTP로 노출. JSON camelCase, UUID/ID·좌수·원 화·주소·해시는 문자열(세 서비스의 사용자 ID는 bigint의 문자열 표현), 시각 ISO 8601 UTC, boolean/페이지 정수는 JSON 원시 타입. ?는 선택/미산출 nullable, []는 배열. 목록 GET은 page(0 이상), size(1~100)와 items,page,size,totalCount. 단건 GET은 path ID만 사용하며 원본의 status? 등은 목록 필터로 제한.
 - Broker 직원 인증은 [현재 인증 계약과 #174 전환 설계](02_API_SPEC.md#broker-토큰-갱신-전환-174)를 따른다. 보호 API는 Bearer Access Token을 사용한다. 서버 간 내부 호출은 서비스 인증과 호출자 권한을 사용한다.
-- 업무 상태 변경 POST는 Idempotency-Key 필요. 동일 주체·route·key·본문은 기존 결과 반환; 변경 본문 409. 업무 고유 제약 별도. 202는 작업 영속화 완료, Location으로 조회. 신규 리소스 201, GET/동기 명령 200, logout 204. 공통 실패 400/401/403/404/409/422/429/500/503(상세는 [오류 코드](04_ERROR_CODE.md)). 비동기 실패는 failureCode. 업무 상태는 03_STATUS_CODE.md.
+- 업무 상태 변경 POST는 Idempotency-Key 필요. 동일 주체·route·key·본문은 기존 결과 반환; 변경 본문 409. 업무 고유 제약 별도. 202는 요청이 접수되어 저장됐음을 나타낸다. 업무 완료 여부는 응답의 업무 상태로 확인한다. 개별 응답의 후속 조회와 헤더 예외는 [정식 API 명세](02_API_SPEC.md#broker-60개)를 따른다. 신규 리소스 201, GET/동기 명령 200, logout 204. 공통 실패 400/401/403/404/409/422/429/500/503(상세는 [오류 코드](04_ERROR_CODE.md)). 비동기 실패는 failureCode. 업무 상태는 03_STATUS_CODE.md.
 - 서버는 수량·가격·상태·계좌 소유권을 재검증; 본문에서 임의 주소/키/역할을 받지 않는다. 원화는 PostgreSQL, 좌수 권리는 Sepolia(11155111), Owner 수동 배포·승인, Operator 업무 실행. Owner 개인키 서버 전달 금지. 투자자 데모 키는 서버 보안 설정으로 제한하고 고객 지갑 UI 없음. OCR/실제 거래소 매칭 엔진 제외.
 - 개별 API 성공 코드는 제안이며 비동기 처리 여부가 실제 구현과 다르면 문서와 함께 변경. 공통 오류 외 업무 오류는 도메인 코드 적용. 목록 필드는 items 요소 기준. 배열 객체 세부 DTO 및 실제 ABI 검증은 착수 전 확인.
 
@@ -95,6 +95,7 @@ BROKER_TRADING_SUPPORT_APPROVALS='{"95000000-0000-4000-8000-000000000023":"DEMO-
 - 응답: offeringId, status, version
 - 성공 HTTP: 201
 - 처리/요구사항 근거: 공모 조건 확정, 시연 100% 증거금 · SEC-011
+- 시연 공모는 `targetQuantity="10000"`, `unitPrice="10000"`, `subscriptionLimit="3000"`으로 설정한다. 목표 모집금액은 목표 좌수 × 단가인 1억 원이다. 개인 청약한도 30%는 이 공모의 설정값이다. 청약 접수 시 저장된 한도를 기준으로 투자자별 유효 청약의 누적 합계를 검증한다.
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
 
 ### SEC-013 · POST /api/v1/offerings/{id}/publications
@@ -288,7 +289,7 @@ SEC-044·046의 `Location`은 활성 Broker 직원용 `GET /api/v1/securities/{i
 - 목적: 데모 주소 매핑
 - 요청: chainId(Sepolia 11155111), walletAddress. Idempotency-Key 헤더 필수.
 - 응답: bindingId, status
-- 성공 HTTP: 202
+- 성공 HTTP: 202. `Location` 헤더는 반환하지 않는다. 매핑 결과는 응답의 `bindingId`와 `status`로 확인한다. 이번 범위에서는 별도의 직원용 매핑 조회 API를 제공하지 않는다.
 - 처리/요구사항 근거: `BROKER_WALLET_BINDING_OPERATOR_IDS`에 콤마로 지정된 활성 Broker 직원만 호출할 수 있다. 기존 활성 증권계좌에 설정한 암호화 데모 키스토어에서 확인한 주소와 요청 주소가 일치하면, 공개 주소를 소문자로 정규화하여 Broker DB에 저장한다. 계좌별 키스토어 경로와 비밀번호는 `BLOCKCHAIN_DEMO_ACCOUNT_<계좌 UUID를 대문자와 밑줄로 표기>_KEYSTORE_PATH` 및 `_KEYSTORE_PASSWORD`로 주입하며, 키 소재는 DB에 저장하지 않는다.
 - 중복: 같은 체인에서 활성 계좌 매핑 또는 활성 주소 매핑이 이미 존재하면 409. 동일 멱등 요청은 최초 응답을 반환한다.
 - 오류: 공통 + 주소 불일치 422 IDENTITY-005, 키스토어 이용 불가 503 COMMON-009 (04 참조)

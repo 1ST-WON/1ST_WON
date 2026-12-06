@@ -3,6 +3,7 @@ package com.woncoin.broker.global.client;
 import com.woncoin.broker.company.dto.CompanyReviews.CompanyState;
 import com.woncoin.broker.company.dto.CompanyReviews.CompanyStates;
 import com.woncoin.broker.company.dto.CompanyReviews.Status;
+import com.woncoin.broker.global.web.StrictJsonString;
 import com.woncoin.common.exception.BusinessException;
 import com.woncoin.common.exception.CommonErrorCode;
 import com.woncoin.common.integration.DeliveryResult;
@@ -10,6 +11,9 @@ import com.woncoin.common.integration.EventSender;
 import com.woncoin.common.integration.IntegrationEvent;
 import com.woncoin.common.logging.RequestIdPropagator;
 import jakarta.validation.Validator;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.time.Duration;
@@ -27,11 +31,13 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.util.UriBuilder;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 @Slf4j
 @Component
 public class IssuerCompanyClient implements EventSender {
   private static final String COMPANIES = "/api/v1/internal/broker/company-registrations";
+  private static final String PROJECTS = "/api/v1/internal/broker/projects";
   private static final String EVENTS = "/api/v1/internal/broker/events";
   private final RestClient client;
   private final String token;
@@ -88,15 +94,36 @@ public class IssuerCompanyClient implements EventSender {
           if (status != null) builder.queryParam("status", status.name());
           return builder.build();
         },
-        CompanyStates.class);
+        CompanyStates.class,
+        COMPANIES);
   }
 
   public CompanyState get(UUID companyId) {
-    return query(uri -> uri.path(COMPANIES + "/{id}").build(companyId), CompanyState.class);
+    return query(
+        uri -> uri.path(COMPANIES + "/{id}").build(companyId), CompanyState.class, COMPANIES);
   }
 
-  private <T> T query(Function<UriBuilder, URI> uri, Class<T> type) {
-    if (!ready()) throw queryFailure(CommonErrorCode.INTERNAL_ERROR, "unusable-service-token");
+  public Project getProject(UUID projectId) {
+    Project project =
+        query(uri -> uri.path(PROJECTS + "/{id}").build(projectId), Project.class, PROJECTS);
+    if (!projectId.equals(project.projectId())) {
+      throw queryFailure(CommonErrorCode.INTERNAL_ERROR, PROJECTS, "project-id-mismatch");
+    }
+    return project;
+  }
+
+  public record Project(
+      @NotNull UUID projectId,
+      @NotNull UUID companyId,
+      @NotBlank String name,
+      @NotBlank String summary,
+      @NotBlank String fundingPurpose,
+      @NotNull @Pattern(regexp = "^[0-9]{1,19}$") @JsonDeserialize(using = StrictJsonString.class)
+          String businessCost) {}
+
+  private <T> T query(Function<UriBuilder, URI> uri, Class<T> type, String path) {
+    if (!ready())
+      throw queryFailure(CommonErrorCode.INTERNAL_ERROR, path, "unusable-service-token");
     try {
       return client
           .get()
@@ -110,27 +137,37 @@ public class IssuerCompanyClient implements EventSender {
                   status.is5xxServerError() || status.value() == 429
                       ? CommonErrorCode.SERVICE_UNAVAILABLE
                       : CommonErrorCode.INTERNAL_ERROR,
+                  path,
                   "HTTP_" + status.value());
             }
-            T body = mapper.readValue(response.getBody().readAllBytes(), type);
+            byte[] contents;
+            try {
+              contents = response.getBody().readAllBytes();
+            } catch (java.io.IOException e) {
+              throw queryFailure(
+                  CommonErrorCode.SERVICE_UNAVAILABLE, path, e.getClass().getSimpleName());
+            }
+            T body = mapper.readValue(contents, type);
             if (body == null || !validator.validate(body).isEmpty()) {
-              throw queryFailure(CommonErrorCode.INTERNAL_ERROR, "invalid-response");
+              throw queryFailure(CommonErrorCode.INTERNAL_ERROR, path, "invalid-response");
             }
             return body;
           });
     } catch (ResourceAccessException e) {
       throw queryFailure(
-          CommonErrorCode.SERVICE_UNAVAILABLE, e.getMostSpecificCause().getClass().getSimpleName());
+          CommonErrorCode.SERVICE_UNAVAILABLE,
+          path,
+          e.getMostSpecificCause().getClass().getSimpleName());
     } catch (RestClientException | tools.jackson.core.JacksonException e) {
-      throw queryFailure(CommonErrorCode.INTERNAL_ERROR, e.getClass().getSimpleName());
+      throw queryFailure(CommonErrorCode.INTERNAL_ERROR, path, e.getClass().getSimpleName());
     }
   }
 
-  private BusinessException queryFailure(CommonErrorCode code, String cause) {
+  private BusinessException queryFailure(CommonErrorCode code, String path, String cause) {
     if (code == CommonErrorCode.SERVICE_UNAVAILABLE) {
-      log.warn("Issuer company lookup unavailable: path={}, cause={}", COMPANIES, cause);
+      log.warn("Issuer lookup unavailable: path={}, cause={}", path, cause);
     } else {
-      log.error("Issuer company lookup failed: path={}, cause={}", COMPANIES, cause);
+      log.error("Issuer lookup failed: path={}, cause={}", path, cause);
     }
     return new BusinessException(code, new IllegalStateException(cause));
   }

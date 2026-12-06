@@ -2,7 +2,7 @@ package com.woncoin.broker.projectreview.controller;
 
 import com.woncoin.broker.projectreview.dto.ProjectReviews.DecisionRequest;
 import com.woncoin.broker.projectreview.dto.ProjectReviews.Page;
-import com.woncoin.broker.projectreview.dto.ProjectReviews.Review;
+import com.woncoin.broker.projectreview.dto.ProjectReviews.ReviewDetail;
 import com.woncoin.broker.projectreview.dto.ProjectReviews.ReviewUpdate;
 import com.woncoin.broker.projectreview.dto.ProjectReviews.Status;
 import com.woncoin.broker.projectreview.dto.ProjectReviews.SupplementRequest;
@@ -39,7 +39,7 @@ public class ProjectReviewController {
   }
 
   @GetMapping("/{id}")
-  public Review detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+  public ReviewDetail detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
     return reviews.detail(jwt.getSubject(), id);
   }
 

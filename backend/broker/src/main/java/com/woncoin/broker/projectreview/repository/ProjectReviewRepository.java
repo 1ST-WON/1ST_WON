@@ -168,13 +168,24 @@ public class ProjectReviewRepository {
         .single();
   }
 
-  public Optional<Review> find(UUID id) {
-    return jdbc.sql("SELECT id, external_project_id, status FROM broker.project_reviews WHERE id=?")
+  public Optional<ReviewState> find(UUID id) {
+    return jdbc.sql(
+            """
+            SELECT id, external_project_id, status, pending_status IS NOT NULL
+            FROM broker.project_reviews WHERE id=?
+            """)
         .param(id)
-        .query(this::header)
+        .query((row, index) -> new DetailHeader(header(row, index), row.getBoolean(4)))
         .optional()
-        .map(row -> row.review(documents(List.of(id)).getOrDefault(id, List.of())));
+        .map(row ->
+            new ReviewState(
+                row.header().review(documents(List.of(id)).getOrDefault(id, List.of())),
+                row.decisionPending()));
   }
+
+  public record ReviewState(Review review, boolean decisionPending) {}
+
+  private record DetailHeader(Header header, boolean decisionPending) {}
 
   private Header header(ResultSet row, int index) throws SQLException {
     return new Header(
