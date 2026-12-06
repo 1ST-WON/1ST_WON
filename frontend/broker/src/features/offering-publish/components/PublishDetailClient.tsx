@@ -2,25 +2,20 @@ import { useEffect, useState, useTransition, type ReactNode } from "react";
 import type { HistoryEntry } from "@/features/applications/types";
 import type { PublicationPhase } from "@/features/offerings/types";
 import { formatKstDateTime } from "@/shared/lib/datetime";
+import { AttachedFile } from "@/shared/ui/AttachedFile";
 import { CheckIcon, EditIcon, MonitorIcon } from "@/shared/ui/icons";
+import { publishAction, savePublicInfoAction } from "../actions";
 import {
-  cancelPublicationAction,
-  completeReviewAction,
-  publishAction,
-  savePublicInfoAction,
-} from "../actions";
-import {
-  FINDINGS_MAX,
   RISK_NOTICE_MAX,
   SUMMARY_MAX,
+  stageOf,
   type ActionResult,
-  type Requirement,
 } from "../types";
-import { PublishPill, SubscriptionPill } from "./PhasePill";
+import { PublishPill } from "./PhasePill";
 
 type TabKey =
   "basic" | "prospectus" | "risk" | "public" | "schedule" | "history";
-type Mode = "edit" | "preview" | "publish" | "review" | "cancel";
+type Mode = "edit" | "preview" | "publish";
 type Rows = Array<[string, string]>;
 
 export interface PublishView {
@@ -28,21 +23,21 @@ export interface PublishView {
   title: string;
   phase: PublicationPhase;
   basic: Rows;
-  requirements: Requirement[];
-  allMet: boolean;
+  /** 공개 요청에 실어 보내는 공모 version. 화면에는 보이지 않는다. */
+  version: number;
   summaryRows: Rows;
   prospectus: {
     summary: string;
     riskNotice: string;
     minimumConditions: string[];
     docName: string;
+    docUrl?: string;
     registeredBy: string;
     registeredAt: string;
   } | null;
   rightRows: Rows;
   publicRows: Rows;
   privateItems: string[];
-  review: { by: string; at: string; findings: string } | null;
   schedule: {
     openAt: string;
     closeAt: string;
@@ -111,7 +106,6 @@ export function PublishDetailClient({
   const [riskNotice, setRiskNotice] = useState(view.defaults.riskNotice);
   const [openAt, setOpenAt] = useState(view.defaults.openLocal);
   const [closeAt, setCloseAt] = useState(view.defaults.closeLocal);
-  const [findings, setFindings] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -132,7 +126,6 @@ export function PublishDetailClient({
     setRiskNotice(view.defaults.riskNotice);
     setOpenAt(view.defaults.openLocal);
     setCloseAt(view.defaults.closeLocal);
-    setFindings("");
     setError(null);
     setMessage(null);
     setMode(next);
@@ -151,15 +144,14 @@ export function PublishDetailClient({
           riskNotice,
         );
         success = "공개 정보를 저장했습니다.";
-      } else if (mode === "review") {
-        result = await completeReviewAction(view.productNo, findings);
-        success = "투자자 공개 정보 검토를 완료했습니다.";
-      } else if (mode === "publish") {
-        result = await publishAction(view.productNo, openAt, closeAt);
-        success = "상품을 공개했습니다. 청약 개시 일시에 청약이 시작됩니다.";
       } else {
-        result = await cancelPublicationAction(view.productNo);
-        success = "공개 예약을 취소했습니다.";
+        result = await publishAction(
+          view.productNo,
+          openAt,
+          closeAt,
+          view.version,
+        );
+        success = "상품을 공개했습니다. 청약 개시 일시에 청약이 시작됩니다.";
       }
       if (result.ok) {
         setMessage(success);
@@ -173,81 +165,22 @@ export function PublishDetailClient({
   const tabs: Array<{ key: TabKey; label: string }> = [
     { key: "basic", label: "기본 정보" },
     { key: "prospectus", label: "투자설명서" },
-    { key: "risk", label: "투자위험·권리" },
+    { key: "risk", label: "투자위험 및 관리" },
     { key: "public", label: "공개 정보" },
     { key: "schedule", label: "청약 일정" },
     { key: "history", label: "처리 이력" },
   ];
 
-  const publishDisabled = !notPublished || !view.allMet;
-  const publishReason = !notPublished
-    ? "이미 공개된 상품입니다."
-    : "모든 공개 요건을 충족해야 공개할 수 있습니다.";
+  const publishDisabled = !notPublished;
+  const publishReason = "이미 공개된 상품입니다.";
 
   const basicPanel = (
-    <div className="grid items-start gap-4 xl:grid-cols-[1fr_1fr_1fr]">
+    <div className="grid items-start gap-4 xl:grid-cols-[1fr_1fr]">
       <section aria-label="상품 기본정보" className={panel}>
         <h3 className="text-lead font-bold">상품 기본정보</h3>
         <div className="mt-3">
           <InfoRows rows={view.basic} labelWidth={110} />
         </div>
-      </section>
-
-      <section aria-label="공개 요건 확인" className={panel}>
-        <h3 className="text-lead font-bold">공개 요건 확인</h3>
-        <ul className="mt-3">
-          {view.requirements.map((item) => (
-            <li
-              key={item.id}
-              className="flex items-center gap-3 border-b border-line/70 py-2.5 text-small last:border-0"
-            >
-              <span
-                aria-hidden="true"
-                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
-                  item.done
-                    ? "bg-emerald-500 text-white"
-                    : "border-2 border-line bg-white"
-                }`}
-              >
-                {item.done ? "✓" : ""}
-              </span>
-              <span className="min-w-0 flex-1 font-medium">
-                {item.label}
-                {!item.done && (
-                  <span className="block text-caption font-normal text-muted">
-                    {item.detail}
-                  </span>
-                )}
-              </span>
-              <span
-                className={`shrink-0 rounded-full px-3 py-0.5 text-caption font-bold ${
-                  item.done
-                    ? "bg-emerald-50 text-emerald-700"
-                    : "bg-[#eef1f5] text-foreground/70"
-                }`}
-              >
-                {item.done ? "완료" : "대기"}
-              </span>
-            </li>
-          ))}
-        </ul>
-        <p className="mt-3 flex items-start gap-2 rounded-lg bg-[#e6f1f8] px-3 py-2.5 text-small text-accent">
-          <span aria-hidden="true">ⓘ</span>
-          {view.allMet
-            ? "모든 공개 요건을 충족했습니다. 상품을 공개할 수 있습니다."
-            : "모든 공개 요건 충족 시 상품 공개가 가능합니다."}
-        </p>
-        {notPublished &&
-          view.requirements.find((item) => item.id === "review") &&
-          !view.requirements.find((item) => item.id === "review")?.done && (
-            <button
-              type="button"
-              onClick={() => open("review")}
-              className="mt-3 h-10 w-full rounded-lg border border-accent text-small font-bold text-accent transition hover:bg-brand-soft"
-            >
-              투자자 공개 정보 검토 완료 처리
-            </button>
-          )}
       </section>
 
       <section aria-label="공개 정보 요약" className={panel}>
@@ -262,21 +195,23 @@ export function PublishDetailClient({
   const prospectusPanel = view.prospectus ? (
     <section aria-label="투자설명서" className={`${panel} max-w-[820px]`}>
       <h3 className="text-lead font-bold">투자설명서</h3>
-      <div className="mt-3">
-        <InfoRows
-          labelWidth={130}
-          rows={[
-            ["첨부 파일", view.prospectus.docName],
-            ["등록자", view.prospectus.registeredBy],
-            ["등록일시", view.prospectus.registeredAt],
-            ["요약", view.prospectus.summary],
-          ]}
-        />
+      <div
+        style={{ gridTemplateColumns: "130px 1fr" }}
+        className="mt-3 grid text-small"
+      >
+        <dt className="bg-[#f4f6fa] px-3 py-2.5 text-muted">첨부 파일</dt>
+        <dd className="flex flex-wrap items-center gap-3 px-3 py-2.5 font-medium">
+          <AttachedFile
+            name={view.prospectus.docName}
+            url={view.prospectus.docUrl}
+          />
+        </dd>
       </div>
     </section>
   ) : (
     <Empty>
-      등록된 투자설명서가 없습니다. 상단의 공개 정보 편집에서 등록해 주세요.
+      신고 때 첨부한 투자설명서가 없습니다. 증권신고 관리에서 증권 신고를 먼저
+      제출해 주세요.
     </Empty>
   );
 
@@ -328,23 +263,6 @@ export function PublishDetailClient({
             ))}
           </ul>
         </section>
-        <section aria-label="공개 정보 검토" className={panel}>
-          <h3 className="text-lead font-bold">공개 정보 검토</h3>
-          {view.review ? (
-            <div className="mt-3 text-small">
-              <p className="font-bold text-emerald-700">검토 완료</p>
-              <p className="mt-1 text-foreground/80">{view.review.findings}</p>
-              <p className="mt-1 text-caption text-muted">
-                {view.review.by} · {view.review.at}
-              </p>
-            </div>
-          ) : (
-            <p className="mt-3 text-small text-muted">
-              아직 검토하지 않았습니다. 공개 요건 확인에서 검토 완료 처리를 할
-              수 있습니다.
-            </p>
-          )}
-        </section>
       </div>
     </div>
   );
@@ -372,26 +290,12 @@ export function PublishDetailClient({
           }
         />
       </div>
-      {view.phase === "SCHEDULED" && (
-        <button
-          type="button"
-          onClick={() => open("cancel")}
-          className="mt-4 h-10 rounded-lg border border-line px-4 text-small font-bold text-foreground/80 transition hover:border-up hover:text-up"
-        >
-          공개 예약 취소
-        </button>
-      )}
-      {(view.phase === "OPEN" || view.phase === "CLOSED") && (
-        <p className="mt-3 text-small text-muted">
-          청약이 시작된 상품은 공개를 취소할 수 없습니다.
-        </p>
-      )}
     </section>
   );
 
   const historyPanel =
     view.history.length === 0 ? (
-      <Empty>처리 이력이 없습니다.</Empty>
+      <Empty>처리 이력 없음</Empty>
     ) : (
       <ol
         className={`${panel} relative flex max-w-[720px] flex-col gap-4 before:absolute before:bottom-6 before:left-[25px] before:top-6 before:w-px before:bg-line`}
@@ -432,9 +336,7 @@ export function PublishDetailClient({
 
   const dialogTitle: Record<Exclude<Mode, "preview">, string> = {
     edit: "공개 정보 편집",
-    review: "투자자 공개 정보 검토 완료",
     publish: "상품을 공개할까요?",
-    cancel: "공개 예약을 취소할까요?",
   };
 
   return (
@@ -448,8 +350,7 @@ export function PublishDetailClient({
           <span className="text-small tabular-nums text-muted">
             ({view.productNo})
           </span>
-          <PublishPill phase={view.phase} />
-          <SubscriptionPill phase={view.phase} />
+          <PublishPill stage={stageOf(view.phase)} />
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -621,28 +522,16 @@ export function PublishDetailClient({
                 </label>
                 <p className="text-small text-muted">
                   최소 성립 조건 고지문은 확정한 발행·공모 조건으로 자동
-                  생성됩니다. 투자설명서 파일은 시연용 정보로 기록됩니다.
+                  생성됩니다. 투자설명서 PDF는 증권신고 제출 때 첨부한 파일을
+                  씁니다.
                 </p>
               </div>
-            )}
-            {mode === "review" && (
-              <label className="mt-4 flex flex-col gap-1.5 text-small font-bold">
-                검토 의견 (필수)
-                <textarea
-                  value={findings}
-                  maxLength={FINDINGS_MAX}
-                  onChange={(event) => setFindings(event.target.value)}
-                  rows={4}
-                  placeholder="공개되는 정보가 승인된 내용과 같은지 확인한 결과를 적어 주세요."
-                  className={`${textareaClass} font-normal`}
-                />
-              </label>
             )}
             {mode === "publish" && (
               <div className="mt-4 flex flex-col gap-4">
                 <p className="rounded-xl bg-brand-soft px-4 py-3 text-small">
                   공개하면 MTS에 상품 정보가 게시되고, 청약 개시 일시에 청약이
-                  시작됩니다. 개시 전에는 공개 예약을 취소할 수 있습니다.
+                  시작됩니다. 공개한 뒤에는 취소할 수 없습니다.
                 </p>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <label className="flex flex-col gap-1.5 text-small font-bold">
@@ -666,12 +555,6 @@ export function PublishDetailClient({
                 </div>
               </div>
             )}
-            {mode === "cancel" && (
-              <p className="mt-4 rounded-xl bg-brand-soft px-4 py-3 text-small">
-                MTS 게시가 내려가고 공개 대기 상태로 돌아갑니다. 청약 개시 전의
-                공개 예약만 취소할 수 있습니다.
-              </p>
-            )}
 
             {error && (
               <p
@@ -693,19 +576,9 @@ export function PublishDetailClient({
                 type="button"
                 onClick={submit}
                 disabled={pending}
-                className={`h-11 flex-1 rounded-xl text-body font-bold text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-40 ${
-                  mode === "cancel" ? "bg-up" : "bg-accent"
-                }`}
+                className="h-11 flex-1 rounded-xl bg-accent text-body font-bold text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-40"
               >
-                {pending
-                  ? "처리 중…"
-                  : mode === "edit"
-                    ? "저장"
-                    : mode === "review"
-                      ? "검토 완료"
-                      : mode === "publish"
-                        ? "상품 공개"
-                        : "예약 취소"}
+                {pending ? "처리 중…" : mode === "edit" ? "저장" : "상품 공개"}
               </button>
             </div>
           </div>

@@ -1,8 +1,8 @@
 import Link from "@/shared/ui/Link";
-import { typeOf } from "@/features/contracts/store";
 import { formatKstDate } from "@/shared/lib/datetime";
 import { CompanyAvatar } from "@/shared/ui/CompanyAvatar";
 import { filingsHref } from "../query";
+import { FILING_TYPE_LABEL } from "../types";
 import type { FilingRow } from "../store";
 import type { FilingQuery } from "../types";
 import { FilingStatusText } from "./FilingStatusText";
@@ -60,7 +60,7 @@ export function FilingTable({
                   제출일
                 </th>
                 <th scope="col" className="px-4 py-3 text-center font-medium">
-                  심사 진행상태
+                  신고 제출 상태
                 </th>
                 <th scope="col" className="px-4 py-3 text-center font-medium">
                   효력 상태
@@ -101,7 +101,7 @@ export function FilingTable({
                       </span>
                     </td>
                     <td className="whitespace-nowrap px-2 py-3.5 font-medium">
-                      {typeOf(application)}
+                      {FILING_TYPE_LABEL}
                     </td>
                     <td className="whitespace-nowrap px-2 py-3.5 text-center tabular-nums">
                       {filing.submittedAt

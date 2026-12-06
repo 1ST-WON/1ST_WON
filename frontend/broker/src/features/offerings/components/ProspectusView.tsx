@@ -50,8 +50,7 @@ export const ProspectusView = asyncView(async function ProspectusView({
           )}
           {locked && (
             <p className="rounded-xl bg-[#fff8e6] px-4 py-3 text-small text-[#8a5a00]">
-              공개 예약된 상품은 투자설명서를 수정할 수 없습니다. 수정하려면
-              상품 공개 화면에서 예약을 취소해 주세요.
+              공개한 상품은 투자설명서를 수정할 수 없습니다.
             </p>
           )}
 

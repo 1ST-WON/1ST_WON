@@ -174,17 +174,11 @@ export function checksOf({
   contract,
   request,
 }: CheckInput): TermCheck[] {
-  const { ipValuation } = application;
   const approvedWon = approvedAmountOf(application);
   const derived = deriveOffer(draft, policy);
 
-  // 1. 사업 심사 및 평가 결과
-  const reviewOk =
-    application.status === "APPROVED" && ipValuation.status === "APPROVED";
-  const valuationLabel =
-    ipValuation.amountWon && ipValuation.evaluatedOn
-      ? `가치평가 ${formatWon(ipValuation.amountWon)} (${ipValuation.evaluator ?? "평가기관"} · ${ipValuation.evaluatedOn})`
-      : "가치평가 결과 없음";
+  // 1. 사업 심사 결과(승인된 발행 신청). 가치평가 승인은 확정 조건이 아니다.
+  const reviewOk = application.status === "APPROVED";
 
   // 2. 발행 신청 접수 및 투자계약 체결
   const requestOk =
@@ -264,11 +258,9 @@ export function checksOf({
   return [
     {
       id: "review",
-      label: "사업 심사 및 평가 결과 확인",
+      label: "사업 심사 결과 확인",
       ok: reviewOk,
-      detail: reviewOk
-        ? `사업 심사 승인 · ${valuationLabel}`
-        : "승인된 사업과 승인된 평가 결과가 필요합니다.",
+      detail: reviewOk ? "사업 심사 승인" : "승인된 사업이 필요합니다.",
     },
     {
       id: "contract",

@@ -2,7 +2,6 @@
 // 화면과 서버 액션은 이 파일의 함수 시그니처만 쓰도록 유지한다.
 import {
   appendHistory,
-  completeReviewForDemo,
   getApplication,
   listApprovedApplications,
 } from "@/features/applications/store";
@@ -89,10 +88,7 @@ const SEEDS: Seed[] = [
       paymentDate: "2026-12-11",
       memo: "승인 조달금액 기준으로 확정",
     },
-    events: [
-      ["2026-11-10T09:00:00Z", "임시 저장", "공모 조건 v2"],
-      ["2026-11-11T02:00:00Z", "검토 요청", "공모 조건 v2"],
-    ],
+    events: [],
     confirmed: {
       at: "2026-11-12T03:00:00Z",
       requestId: "IS-2611-0007",
@@ -112,10 +108,7 @@ const SEEDS: Seed[] = [
       allocationDate: "2026-12-12",
       paymentDate: "2026-12-13",
     },
-    events: [
-      ["2026-11-15T05:00:00Z", "임시 저장", "공모 조건 v2"],
-      ["2026-11-15T08:00:00Z", "검토 요청", "공모 조건 v2"],
-    ],
+    events: [],
     confirmed: {
       at: "2026-11-16T02:00:00Z",
       requestId: "IS-2611-0008",
@@ -125,7 +118,7 @@ const SEEDS: Seed[] = [
   },
   {
     appSeq: 14,
-    status: "PENDING",
+    status: "REVIEWING",
     assignee: "박재롬",
     registeredAt: "2026-11-26T05:00:00Z",
     termsVersion: 2,
@@ -136,10 +129,7 @@ const SEEDS: Seed[] = [
       paymentDate: "2026-12-19",
       memo: "계약 체결 후 청약 일정 확정",
     },
-    events: [
-      ["2026-11-27T01:00:00Z", "임시 저장", "공모 조건 v2"],
-      ["2026-11-27T05:00:00Z", "검토 요청", "공모 조건 v2"],
-    ],
+    events: [],
   },
   {
     appSeq: 15,
@@ -162,10 +152,7 @@ const SEEDS: Seed[] = [
       allocationDate: "2026-12-17",
       paymentDate: "2026-12-18",
     },
-    events: [
-      ["2026-11-16T08:00:00Z", "임시 저장", "공모 조건 v2"],
-      ["2026-11-17T05:00:00Z", "검토 요청", "공모 조건 v2"],
-    ],
+    events: [],
     confirmed: {
       at: "2026-11-18T02:00:00Z",
       requestId: "IS-2611-0010",
@@ -185,7 +172,7 @@ const SEEDS: Seed[] = [
       allocationDate: "2026-12-21",
       paymentDate: "2026-12-22",
     },
-    events: [["2026-11-25T03:00:00Z", "임시 저장", "공모 조건 v2"]],
+    events: [],
   },
   {
     appSeq: 18,
@@ -199,10 +186,7 @@ const SEEDS: Seed[] = [
       allocationDate: "2026-12-20",
       paymentDate: "2026-12-21",
     },
-    events: [
-      ["2026-11-18T04:00:00Z", "임시 저장", "공모 조건 v2"],
-      ["2026-11-18T06:00:00Z", "검토 요청", "공모 조건 v2"],
-    ],
+    events: [],
     confirmed: {
       at: "2026-11-18T08:00:00Z",
       requestId: "IS-2611-0014",
@@ -592,33 +576,6 @@ function validateDraft(draft: TermsDraft) {
   }
 }
 
-/** 임시 저장. 값이 바뀌면 공모 조건 버전이 1 오르고, 승인 대기였다면 조건 검토 중으로 돌아간다. 확정은 하지 않는다. */
-export function saveDraft(no: string, draft: TermsDraft, actor: string) {
-  const condition = mustGet(no);
-  assertStatus(condition, ["REVIEWING", "PENDING"], "조건을 저장");
-  validateDraft(draft);
-  const next: TermsDraft = { ...draft, memo: draft.memo.trim() };
-  if (JSON.stringify(next) === JSON.stringify(condition.draft)) return;
-  condition.draft = next;
-  condition.termsVersion += 1;
-  if (condition.status === "PENDING") {
-    condition.status = "REVIEWING";
-    record(
-      condition,
-      actor,
-      "조건 수정",
-      `공모 조건 v${condition.termsVersion} · 승인 대기에서 조건 검토 중으로 되돌림`,
-    );
-  } else {
-    record(
-      condition,
-      actor,
-      "임시 저장",
-      `공모 조건 v${condition.termsVersion}`,
-    );
-  }
-}
-
 function assertAllChecks(checks: TermCheck[]) {
   const unmet = checks.filter((check) => !check.ok);
   if (unmet.length > 0) {
@@ -626,31 +583,6 @@ function assertAllChecks(checks: TermCheck[]) {
       "TRM-422",
       `검토 항목을 모두 충족해야 합니다. ${unmet.map((check) => `${check.label}: ${check.detail}`).join(" / ")}`,
     );
-  }
-}
-
-// 시연 영상에서 기업 승인을 기다리지 않도록, 이 사업은 검토 요청 즉시 기업이 승인한 것으로 보고 조건을 확정한다.
-const DEMO_AUTO_CONFIRM_APPLICATIONS = ["APP-2611-0020"];
-
-/** 검토 요청: 필수 입력과 조건 유효성을 확인하고 승인 대기 상태로 바꾼다. 별도 전자결재는 없다. */
-export function requestReview(no: string, actor: string) {
-  const condition = mustGet(no);
-  assertStatus(condition, ["REVIEWING"], "검토를 요청");
-  const application = getApplication(condition.applicationId);
-  if (!application)
-    throw new TermsRuleError("TRM-404", "연결된 사업을 찾을 수 없습니다.");
-  const autoConfirm = DEMO_AUTO_CONFIRM_APPLICATIONS.includes(
-    condition.applicationId,
-  );
-  if (autoConfirm) completeReviewForDemo(application.id, REVIEWER);
-  assertAllChecks(
-    liveChecks(getApplication(application.id) ?? application, condition),
-  );
-  condition.status = "PENDING";
-  record(condition, actor, "검토 요청", `공모 조건 v${condition.termsVersion}`);
-  if (autoConfirm) {
-    record(condition, actor, "기업 승인", "시연: 기업이 승인한 것으로 처리");
-    confirmConditions(no, actor);
   }
 }
 
@@ -710,16 +642,26 @@ function applyToProduct(
   );
 }
 
-/** 조건 확정: 모든 검토 항목을 통과해야 하며, 확정 당시의 공모 조건 버전과 계약 버전을 함께 저장하고 잠근다. */
-export function confirmConditions(no: string, actor: string) {
+/**
+ * 조건 확정(SEC-011). 입력한 조건을 그대로 검증해 확정하며 별도의 저장·검토 요청 단계는 없다.
+ * 모든 검토 항목을 통과해야 하고, 확정 당시의 공모 조건 버전과 계약 버전을 함께 저장하고 잠근다.
+ */
+export function confirmConditions(
+  no: string,
+  draft: TermsDraft,
+  actor: string,
+) {
   const condition = mustGet(no);
-  assertStatus(condition, ["PENDING"], "조건을 확정");
+  assertStatus(condition, ["REVIEWING"], "조건을 확정");
+  validateDraft(draft);
+  const next: TermsDraft = { ...draft, memo: draft.memo.trim() };
+  const changed = JSON.stringify(next) !== JSON.stringify(condition.draft);
   const application = getApplication(condition.applicationId);
   if (!application)
     throw new TermsRuleError("TRM-404", "연결된 사업을 찾을 수 없습니다.");
 
   const context = contextOf(application);
-  const checks = liveChecks(application, condition);
+  const checks = liveChecks(application, { ...condition, draft: next });
   assertAllChecks(checks);
   if (!context.contract || !context.request) {
     throw new TermsRuleError(
@@ -729,7 +671,7 @@ export function confirmConditions(no: string, actor: string) {
   }
 
   try {
-    applyToProduct(application, condition.draft, actor);
+    applyToProduct(application, next, actor);
   } catch (error) {
     if (error instanceof TermsRuleError) throw error;
     const message =
@@ -739,6 +681,10 @@ export function confirmConditions(no: string, actor: string) {
     throw new TermsRuleError("TRM-423", message);
   }
 
+  if (changed) {
+    condition.draft = next;
+    condition.termsVersion += 1;
+  }
   const refs = refsOf(
     application,
     condition.productNo,

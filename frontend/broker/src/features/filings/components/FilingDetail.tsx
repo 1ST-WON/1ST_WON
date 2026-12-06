@@ -7,7 +7,8 @@ import { MOCK_REGULATOR } from "@/features/offerings/store";
 import { formatBp } from "@/shared/lib/percent";
 import { formatKstDate, formatKstDateTime } from "@/shared/lib/datetime";
 import { formatFileSize } from "@/shared/lib/money";
-import { nextStepOf, type FilingRow } from "../store";
+import { canSubmit, type FilingRow } from "../store";
+import { FILING_TYPE_LABEL } from "../types";
 import { FilingDetailClient, type FilingView } from "./FilingDetailClient";
 
 const dash = (
@@ -24,34 +25,18 @@ async function buildView(row: FilingRow): Promise<FilingView> {
     "features/filings/store/eventsOf",
     offering,
   );
-  const started = events.find((event) => event.action === "심사 착수");
   const structure = settings.structure;
 
-  // 완료한 단계 수. 진행 중인 단계는 그 다음이다.
-  const doneCount =
-    stage === "WRITING"
-      ? 0
-      : filing.status === "SUBMITTED"
-        ? 1
-        : filing.status === "ACCEPTED"
-          ? 3
-          : 4;
+  // 제출하면 신고 승인과 효력 발생까지 한 번에 기록되므로 제출 전이 아니면 모두 완료다.
+  const doneCount = stage === "WRITING" ? 0 : 3;
   const dates = [
     dash(filing.submittedAt, formatKstDate),
-    dash(started?.at, formatKstDate),
     dash(filing.acceptedAt, formatKstDate),
     dash(filing.effectiveAt, formatKstDate),
   ];
-  const currentNotes = [
-    "작성 중",
-    started ? "(현재)" : "착수 대기",
-    "(현재)",
-    "효력 대기",
-  ];
   const steps: FilingView["steps"] = [
     "제출 완료",
-    "심사 중",
-    "심사 완료",
+    "신고 승인 완료",
     "효력 발생",
   ].map((label, index) => {
     const state =
@@ -62,26 +47,24 @@ async function buildView(row: FilingRow): Promise<FilingView> {
           ? "(완료)"
           : `(${dates[index]})`
         : state === "current"
-          ? currentNotes[index]
+          ? "제출 전"
           : "";
     return { label, state, note };
   });
-  // 심사 완료 단계는 수리 이후에 완료로 표시되므로 효력 대기 중에는 효력 발생 단계가 진행 중이다.
 
-  const docs = [
-    filing.document && {
-      name: filing.document.name,
-      size: formatFileSize(filing.document.sizeBytes),
-    },
-    prospectus?.document && {
-      name: prospectus.document.name,
-      size: formatFileSize(prospectus.document.sizeBytes),
-    },
-    application.ipValuation.evidence && {
-      name: application.ipValuation.evidence.name,
-      size: formatFileSize(application.ipValuation.evidence.sizeBytes),
-    },
-  ].filter((doc): doc is { name: string; size: string } => Boolean(doc));
+  // 표시명은 문서 유형별 고정 이름을 쓴다.
+  const toDoc = (
+    name: string,
+    doc: { sizeBytes: string; url?: string } | undefined,
+  ) => doc && { name, size: formatFileSize(doc.sizeBytes), url: doc.url };
+  const docs: FilingView["docs"] = [
+    toDoc("증권신고서.pdf", filing.document),
+    toDoc("투자설명서.pdf", prospectus?.document),
+    toDoc(
+      "IP 가치평가서.pdf",
+      filing.ipValuationDocument ?? application.ipValuation.evidence,
+    ),
+  ].filter((doc) => doc !== undefined);
 
   const lastEvent = events.at(-1);
 
@@ -90,8 +73,7 @@ async function buildView(row: FilingRow): Promise<FilingView> {
     title: application.project.title,
     progress,
     effect,
-    next: nextStepOf(row),
-    canCorrect: filing.status === "SUBMITTED",
+    canSubmit: canSubmit(row),
     basic: [
       ["상품명", application.project.title],
       ["기업명", application.company.name],
@@ -112,21 +94,20 @@ async function buildView(row: FilingRow): Promise<FilingView> {
     ],
     steps,
     progressRows: [
-      ["진행 상태", progress],
+      ["신고 제출 상태", progress],
       ["담당 기관", MOCK_REGULATOR],
       ["마지막 업데이트", lastEvent ? formatKstDateTime(lastEvent.at) : "-"],
     ],
     docs,
     filingRows: [
+      ["신고서 유형", FILING_TYPE_LABEL],
       ["접수번호", filing.receiptNo ?? "-"],
       ["제출일시", dash(filing.submittedAt)],
       ["신고서 파일", filing.document?.name ?? "-"],
-      ["제출 메모", filing.memo || "-"],
-      ["정정(보완) 요구 사유", filing.correctionReason ?? "-"],
     ],
     effectRows: [
       ["효력 상태", effect],
-      ["수리일시", dash(filing.acceptedAt)],
+      ["신고 승인일시", dash(filing.acceptedAt)],
       ["효력 발생일시", dash(filing.effectiveAt)],
       [
         "효력 종료(공모 마감)",

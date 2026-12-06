@@ -12,6 +12,10 @@ const SECTION_IDS = [
   "start",
 ];
 const SNAP_CLASS = "lp-snap";
+/** landing.css의 헤더 높이(scroll-padding-top)와 같아야 한다. */
+const HEADER_PX = 86;
+/** 섹션 이동 애니메이션 동안 추가 휠 입력을 무시하는 시간 */
+const MOVE_MS = 700;
 const TOAST_MS = 2200;
 const asset = (path: string) => `${import.meta.env.BASE_URL}${path}`;
 
@@ -32,9 +36,68 @@ export default function LandingPage() {
       { threshold: 0.55 },
     );
     targets.forEach((target) => target && observer.observe(target));
+
+    // CSS 스냅만으로는 섹션 중간에 멈추는 브라우저가 있어(이전 섹션이 헤더 아래로 비침),
+    // 데스크톱에서는 휠 한 번에 한 섹션씩 이동하고, 어긋난 채 멈추면 가장 가까운 섹션에 맞춘다.
+    const sections = targets.filter((t): t is HTMLElement => t !== null);
+    const desktop = window.matchMedia("(min-width: 961px)");
+    const behavior: ScrollBehavior = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches
+      ? "auto"
+      : "smooth";
+    let lockUntil = 0;
+    let settleTimer: number | undefined;
+    const nearest = () => {
+      let best = 0;
+      sections.forEach((section, index) => {
+        const gap = Math.abs(section.getBoundingClientRect().top - HEADER_PX);
+        if (
+          gap < Math.abs(sections[best].getBoundingClientRect().top - HEADER_PX)
+        )
+          best = index;
+      });
+      return best;
+    };
+    const go = (index: number) => {
+      sections[index]?.scrollIntoView({ behavior });
+      lockUntil = Date.now() + MOVE_MS;
+    };
+    const onWheel = (event: WheelEvent) => {
+      if (!desktop.matches || event.ctrlKey || Math.abs(event.deltaY) < 4)
+        return;
+      event.preventDefault();
+      const now = Date.now();
+      if (now < lockUntil) {
+        // 관성 스크롤이 이어지는 동안에는 다음 섹션으로 넘어가지 않는다.
+        lockUntil = Math.max(lockUntil, now + 120);
+        return;
+      }
+      const next = Math.min(
+        sections.length - 1,
+        Math.max(0, nearest() + Math.sign(event.deltaY)),
+      );
+      go(next);
+    };
+    const onScroll = () => {
+      window.clearTimeout(settleTimer);
+      settleTimer = window.setTimeout(() => {
+        if (!desktop.matches || Date.now() < lockUntil) return;
+        const index = nearest();
+        const gap = Math.abs(
+          sections[index].getBoundingClientRect().top - HEADER_PX,
+        );
+        if (gap > 2) go(index);
+      }, 160);
+    };
+    window.addEventListener("wheel", onWheel, { passive: false });
+    window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       document.documentElement.classList.remove(SNAP_CLASS);
       observer.disconnect();
+      window.removeEventListener("wheel", onWheel);
+      window.removeEventListener("scroll", onScroll);
+      window.clearTimeout(settleTimer);
     };
   }, []);
 

@@ -1,53 +1,27 @@
 import type { HistoryEntry } from "@/features/applications/types";
-import { typeOf } from "@/features/contracts/store";
 import { confirmedProductNos } from "@/features/offering-terms/store";
 import {
   OfferingRuleError,
+  DEFAULT_RISK_NOTICE,
   applyMockFilingResponse,
   listOfferings,
   publicationPhase,
+  registerProspectus,
   saveFilingDraft,
   submitFiling,
-  MOCK_REGULATOR,
   type Offering,
 } from "@/features/offerings/store";
-import { FILING_STATUS_LABELS } from "@/features/offerings/types";
 import { kstDateKey } from "@/shared/lib/datetime";
-import {
-  STAGES,
-  type FilingQuery,
-  type FilingStage,
-  type NextStep,
-} from "./types";
+import type { UploadedFileInfo } from "@/shared/lib/upload";
+import { STAGES, type FilingQuery, type FilingStage } from "./types";
 
 export { OfferingRuleError };
-
-/** 심사 착수는 증권신고서 상태에 없는 단계라 이 화면에서 따로 기록한다. */
-interface Extras {
-  started: Set<string>;
-  events: Map<string, HistoryEntry[]>;
-}
-
-const globalStore = globalThis as typeof globalThis & {
-  __filingExtras?: Extras;
-};
-
-function extras(): Extras {
-  if (!globalStore.__filingExtras) {
-    // 예시 데이터: APP-2611-0016은 제출 후 심사가 이미 시작된 상태다.
-    globalStore.__filingExtras = {
-      started: new Set(["APP-2611-0016"]),
-      events: new Map(),
-    };
-  }
-  return globalStore.__filingExtras;
-}
 
 export interface FilingRow {
   productNo: string;
   offering: Offering;
   stage: FilingStage;
-  /** 심사 진행상태 글자 */
+  /** 신고 제출 상태 글자 */
   progress: string;
   /** 효력 상태 글자 */
   effect: string;
@@ -59,32 +33,21 @@ function rowOf(
   nowIso: string,
 ): FilingRow {
   const { filing } = offering.record;
-  const started = extras().started.has(offering.product.application.id);
   const phase = publicationPhase(offering.record, nowIso);
 
-  let stage: FilingStage;
-  let progress: string;
-  if (filing.status === "DRAFT" || filing.status === "CORRECTION_REQUESTED") {
-    stage = "WRITING";
-    progress = filing.status === "DRAFT" ? "작성 중" : "보완 필요";
-  } else if (filing.status === "SUBMITTED") {
-    stage = started ? "REVIEWING" : "SUBMITTED";
-    progress = started ? "심사 중" : "제출 완료";
-  } else if (filing.status === "ACCEPTED") {
-    stage = "REVIEWING";
-    progress = "심사 완료";
-  } else {
-    stage = phase === "CLOSED" ? "EXPIRED" : "EFFECTIVE";
-    progress = "심사 완료";
-  }
-  const effect =
-    stage === "WRITING"
-      ? "-"
-      : stage === "EFFECTIVE"
-        ? "효력 발생"
-        : stage === "EXPIRED"
-          ? "효력 종료"
-          : "효력 대기";
+  // 제출하면 신고 승인과 효력 발생까지 한 번에 기록하므로 제출 전과 제출 완료 두 가지뿐이다.
+  const submitted = filing.status !== "DRAFT";
+  const stage: FilingStage = !submitted
+    ? "WRITING"
+    : phase === "CLOSED"
+      ? "EXPIRED"
+      : "EFFECTIVE";
+  const progress = submitted ? "제출 완료" : "제출 전";
+  const effect = !submitted
+    ? "-"
+    : stage === "EXPIRED"
+      ? "효력 종료"
+      : "효력 발생";
   return { productNo, offering, stage, progress, effect };
 }
 
@@ -111,7 +74,6 @@ function matches(row: FilingRow, filter: FilingFilter) {
   if (!includes(row.productNo, filter.productNo)) return false;
   if (!includes(application.project.title, filter.title)) return false;
   if (!includes(application.company.name, filter.company)) return false;
-  if (filter.type && typeOf(application) !== filter.type) return false;
   if (filter.from || filter.to) {
     const submittedAt = row.offering.record.filing.submittedAt;
     if (!submittedAt) return false;
@@ -158,30 +120,24 @@ export function getFilingRow(
   return allRows(nowIso).find((row) => row.productNo === productNo) ?? null;
 }
 
-/** 지금 눌러야 할 다음 단계. 효력 발생 이후에는 없다. */
-export function nextStepOf(row: FilingRow): NextStep | null {
-  const { filing } = row.offering.record;
-  if (row.stage === "WRITING") return "submit";
-  if (filing.status === "SUBMITTED")
-    return row.stage === "SUBMITTED" ? "start" : "accept";
-  if (filing.status === "ACCEPTED") return "effect";
-  return null;
+/** 제출 전인 신고서만 제출할 수 있다. */
+export function canSubmit(row: FilingRow): boolean {
+  return row.stage === "WRITING";
 }
 
-/** 이 화면에서 따로 남긴 처리(심사 착수 등)와 증권신고서 처리 이력을 시간순으로 합친다. */
+/** 제출하면 승인·효력 발생까지 한 번에 처리되므로 처리 이력은 한 줄이다. */
 export function eventsOf(offering: Offering): HistoryEntry[] {
-  const id = offering.product.application.id;
-  const filingEvents: HistoryEntry[] = offering.record.filing.events.map(
-    (event) => ({
-      at: event.at,
-      actor: event.actor,
-      action: FILING_STATUS_LABELS[event.status],
-      note: event.note,
-    }),
-  );
-  return [...filingEvents, ...(extras().events.get(id) ?? [])].sort((a, b) =>
-    a.at.localeCompare(b.at),
-  );
+  const { filing } = offering.record;
+  const submitted = filing.events.find((event) => event.status === "SUBMITTED");
+  if (!submitted) return [];
+  return [
+    {
+      at: submitted.at,
+      actor: submitted.actor,
+      action: "증권신고 제출 · 효력 발생",
+      note: filing.receiptNo,
+    },
+  ];
 }
 
 function mustGetRow(productNo: string, nowIso: string): FilingRow {
@@ -191,81 +147,57 @@ function mustGetRow(productNo: string, nowIso: string): FilingRow {
   return row;
 }
 
-function addExtra(appId: string, entry: HistoryEntry) {
-  const map = extras().events;
-  map.set(appId, [...(map.get(appId) ?? []), entry]);
+export interface FilingDocuments {
+  /** 증권신고서(필수) */
+  filing?: UploadedFileInfo;
+  /** 투자설명서(필수). 공모상품 상세와 MTS 공개에 쓴다. */
+  disclosure?: UploadedFileInfo;
+  /** IP 가치평가서(선택). 증권사 직원만 본다. */
+  ipValuation?: UploadedFileInfo;
 }
 
-/** 신고서 제출. 파일 저장소 연동 전이라 신고서 파일은 시연용 정보로 기록한다. */
+/**
+ * 증권 신고 제출. 문서 3종과 함께 제출 상태, 승인, 효력 발생을 같은 시각으로 한 번에 기록한다.
+ * 파일 저장소 연동 전이라 파일 본문은 저장하지 않고 파일 정보만 남긴다.
+ */
 export function submit(
   productNo: string,
-  memo: string,
+  documents: FilingDocuments,
   actor: string,
   nowIso: string,
 ) {
   const { offering } = mustGetRow(productNo, nowIso);
   const { application } = offering.product;
-  const { filing } = offering.record;
-  saveFilingDraft(
+  if (!documents.filing)
+    throw new OfferingRuleError(
+      "OFR-002",
+      "증권신고서 파일(PDF)을 첨부해 주세요.",
+    );
+  if (!documents.disclosure)
+    throw new OfferingRuleError(
+      "OFR-011",
+      "투자설명서 파일(PDF)을 첨부해 주세요.",
+    );
+  const { prospectus } = offering.record;
+  registerProspectus(
     application.id,
     {
-      memo: memo.trim(),
-      document: filing.document ?? {
-        name: `증권신고서_${application.company.name}.pdf`,
-        sizeBytes: "3482113",
-        uploadedAt: nowIso,
-      },
+      summary: prospectus?.summary ?? application.project.summary,
+      riskNotice: prospectus?.riskNotice ?? DEFAULT_RISK_NOTICE,
+      document: documents.disclosure,
     },
     actor,
   );
-  submitFiling(application.id, actor);
-  extras().started.delete(application.id);
-}
-
-export function startReview(productNo: string, actor: string, nowIso: string) {
-  const { offering } = mustGetRow(productNo, nowIso);
-  const id = offering.product.application.id;
-  if (
-    offering.record.filing.status !== "SUBMITTED" ||
-    extras().started.has(id)
-  ) {
-    throw new OfferingRuleError(
-      "OFR-409",
-      "심사를 시작할 수 있는 상태가 아닙니다. 화면을 새로고침해 주세요.",
-    );
-  }
-  extras().started.add(id);
-  addExtra(id, {
-    at: nowIso,
-    actor: MOCK_REGULATOR,
-    action: "심사 착수",
-    note: `접수 확인 · 처리자 ${actor}`,
-  });
-}
-
-export function acceptFiling(productNo: string, nowIso: string) {
-  const { offering } = mustGetRow(productNo, nowIso);
-  const id = offering.product.application.id;
-  if (!extras().started.has(id))
-    throw new OfferingRuleError(
-      "OFR-409",
-      "심사가 시작된 신고서만 심사 완료 처리할 수 있습니다.",
-    );
-  applyMockFilingResponse(id, "ACCEPT");
-}
-
-export function requestCorrection(
-  productNo: string,
-  reason: string,
-  nowIso: string,
-) {
-  const { offering } = mustGetRow(productNo, nowIso);
-  const id = offering.product.application.id;
-  applyMockFilingResponse(id, "REQUEST_CORRECTION", reason);
-  extras().started.delete(id);
-}
-
-export function registerEffect(productNo: string, nowIso: string) {
-  const { offering } = mustGetRow(productNo, nowIso);
-  applyMockFilingResponse(offering.product.application.id, "MAKE_EFFECTIVE");
+  saveFilingDraft(
+    application.id,
+    {
+      memo: "",
+      document: documents.filing,
+      ipValuationDocument: documents.ipValuation,
+    },
+    actor,
+  );
+  submitFiling(application.id, actor, nowIso);
+  applyMockFilingResponse(application.id, "ACCEPT", undefined, nowIso);
+  applyMockFilingResponse(application.id, "MAKE_EFFECTIVE", undefined, nowIso);
 }

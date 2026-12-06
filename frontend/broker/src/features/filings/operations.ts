@@ -1,14 +1,8 @@
 import { currentUser } from "@/features/portal/data";
 import { SESSION_EXPIRED_MESSAGE, hasValidSession } from "@/shared/lib/auth";
-import {
-  OfferingRuleError,
-  acceptFiling,
-  registerEffect,
-  requestCorrection,
-  startReview,
-  submit,
-} from "./store";
-import { MEMO_MAX, REASON_MAX, type ActionResult } from "./types";
+import { readPdfUpload } from "@/shared/lib/upload";
+import { OfferingRuleError, submit } from "./store";
+import { ATTACHMENT_TOTAL_MAX_BYTES, type ActionResult } from "./types";
 
 async function run(mutate: (nowIso: string) => void): Promise<ActionResult> {
   if (!(await hasValidSession()))
@@ -27,45 +21,27 @@ async function run(mutate: (nowIso: string) => void): Promise<ActionResult> {
 
 export async function submitFilingAction(
   productNo: string,
-  memo: string,
+  formData: FormData,
 ): Promise<ActionResult> {
-  if (memo.trim().length > MEMO_MAX)
+  const filing = readPdfUpload(formData, "filing", "증권신고서");
+  const disclosure = readPdfUpload(formData, "disclosure", "투자설명서");
+  const ipValuation = readPdfUpload(formData, "ipValuation", "IP 가치평가서");
+  for (const file of [filing, disclosure, ipValuation]) {
+    if (file && "error" in file) return { ok: false, message: file.error };
+  }
+  const documents = {
+    filing: filing && !("error" in filing) ? filing : undefined,
+    disclosure: disclosure && !("error" in disclosure) ? disclosure : undefined,
+    ipValuation:
+      ipValuation && !("error" in ipValuation) ? ipValuation : undefined,
+  };
+  const total = [documents.filing, documents.disclosure, documents.ipValuation]
+    .filter((file) => file !== undefined)
+    .reduce((sum, file) => sum + Number(file.sizeBytes), 0);
+  if (total > ATTACHMENT_TOTAL_MAX_BYTES)
     return {
       ok: false,
-      message: `제출 메모는 ${MEMO_MAX}자 이내로 입력해 주세요.`,
+      message: "첨부 파일 합계는 10MB 이하로 올려 주세요.",
     };
-  return run((now) => submit(productNo, memo, currentUser.name, now));
-}
-
-export async function startReviewAction(
-  productNo: string,
-): Promise<ActionResult> {
-  return run((now) => startReview(productNo, currentUser.name, now));
-}
-
-export async function acceptFilingAction(
-  productNo: string,
-): Promise<ActionResult> {
-  return run((now) => acceptFiling(productNo, now));
-}
-
-export async function requestCorrectionAction(
-  productNo: string,
-  reason: string,
-): Promise<ActionResult> {
-  const trimmed = reason.trim();
-  if (trimmed === "")
-    return { ok: false, message: "보완 요청 사유를 입력해 주세요." };
-  if (trimmed.length > REASON_MAX)
-    return {
-      ok: false,
-      message: `사유는 ${REASON_MAX}자 이내로 입력해 주세요.`,
-    };
-  return run((now) => requestCorrection(productNo, trimmed, now));
-}
-
-export async function registerEffectAction(
-  productNo: string,
-): Promise<ActionResult> {
-  return run((now) => registerEffect(productNo, now));
+  return run((now) => submit(productNo, documents, currentUser.name, now));
 }

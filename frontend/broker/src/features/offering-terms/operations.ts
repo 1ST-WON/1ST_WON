@@ -1,11 +1,6 @@
 import { currentUser } from "@/features/portal/data";
 import { SESSION_EXPIRED_MESSAGE, hasValidSession } from "@/shared/lib/auth";
-import {
-  TermsRuleError,
-  confirmConditions,
-  requestReview,
-  saveDraft,
-} from "./store";
+import { TermsRuleError, confirmConditions } from "./store";
 import type { ActionResult, TermsDraft } from "./types";
 
 async function run(mutate: () => void): Promise<ActionResult> {
@@ -23,21 +18,9 @@ async function run(mutate: () => void): Promise<ActionResult> {
   return { ok: true };
 }
 
-export async function saveDraftAction(
+export async function confirmConditionsAction(
   productNo: string,
   draft: TermsDraft,
 ): Promise<ActionResult> {
-  return run(() => saveDraft(productNo, draft, currentUser.name));
-}
-
-export async function requestReviewAction(
-  productNo: string,
-): Promise<ActionResult> {
-  return run(() => requestReview(productNo, currentUser.name));
-}
-
-export async function confirmConditionsAction(
-  productNo: string,
-): Promise<ActionResult> {
-  return run(() => confirmConditions(productNo, currentUser.name));
+  return run(() => confirmConditions(productNo, draft, currentUser.name));
 }

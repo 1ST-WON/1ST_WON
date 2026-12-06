@@ -5,7 +5,6 @@ import { currentUser } from "@/features/portal/data";
 import {
   OfferingRuleError,
   applyMockFilingResponse,
-  cancelPublication,
   recordDueDiligence,
   registerProspectus,
   saveFilingDraft,
@@ -166,10 +165,4 @@ export async function schedulePublicationAction(
   return run(id, () =>
     schedulePublication(id, { openAt, closeAt }, currentUser.name),
   );
-}
-
-export async function cancelPublicationAction(
-  id: string,
-): Promise<ActionResult> {
-  return run(id, () => cancelPublication(id, currentUser.name));
 }

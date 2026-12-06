@@ -2,6 +2,8 @@ export interface UploadedFileInfo {
   name: string;
   sizeBytes: string;
   uploadedAt: string;
+  /** 열기 링크. 파일 저장소 연동 전이라 이 브라우저 탭에서만 유효한 임시 주소다. */
+  url?: string;
 }
 
 export const PDF_MAX_BYTES = 20 * 1024 * 1024;
@@ -27,5 +29,9 @@ export function readPdfUpload(
     name: file.name,
     sizeBytes: String(file.size),
     uploadedAt: new Date().toISOString(),
+    url:
+      typeof URL.createObjectURL === "function"
+        ? URL.createObjectURL(file)
+        : undefined,
   };
 }

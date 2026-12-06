@@ -1,4 +1,3 @@
-import { isContractType } from "@/features/contracts/types";
 import { isStage, type FilingQuery } from "./types";
 
 export const FILING_PAGE_SIZE = 5;
@@ -18,7 +17,6 @@ export function parseFilingQuery(raw: RawSearchParams): {
   selectedNo?: string;
 } {
   const stage = single(raw.stage);
-  const type = single(raw.type);
   const from = single(raw.from);
   const to = single(raw.to);
   const page = Number.parseInt(single(raw.page) ?? "1", 10);
@@ -28,7 +26,6 @@ export function parseFilingQuery(raw: RawSearchParams): {
       title: single(raw.title),
       company: single(raw.company),
       stage: isStage(stage) ? stage : undefined,
-      type: isContractType(type) ? type : undefined,
       from: from && DATE_PATTERN.test(from) ? from : undefined,
       to: to && DATE_PATTERN.test(to) ? to : undefined,
       page: Number.isInteger(page) && page > 0 ? page : 1,
@@ -48,7 +45,6 @@ export function filingsHref(
   if (next.title) params.set("title", next.title);
   if (next.company) params.set("company", next.company);
   if (next.stage) params.set("stage", next.stage);
-  if (next.type) params.set("type", next.type);
   if (next.from) params.set("from", next.from);
   if (next.to) params.set("to", next.to);
   if (next.page > 1) params.set("page", String(next.page));

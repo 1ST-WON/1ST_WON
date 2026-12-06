@@ -21,14 +21,8 @@ function conditionHref(
   switch (key) {
     case "filing":
       return `/offerings/${id}`;
-    case "ip-valuation":
-      return `/applications/${id}/ip-valuation`;
-    case "product":
-      return `/products/${id}`;
     case "prospectus":
       return `/offerings/${id}/prospectus`;
-    case "due-diligence":
-      return null;
   }
 }
 
@@ -141,10 +135,10 @@ export const PublicationView = asyncView(async function PublicationView({
           <Card title="공개 기준">
             <RuleList
               items={[
-                "효력 발생, 평가 승인, 상품 설정 확정, 투자설명서 등록, 실사 기록 완료를 모두 충족해야 공개할 수 있습니다.",
+                "증권신고 효력 발생과 투자설명서 등록을 모두 충족해야 공개할 수 있습니다.",
                 "하나라도 미충족이면 서버가 공개를 거부합니다.",
                 "공개 예약 후 지정한 개시 일시가 되면 MTS에서 청약할 수 있습니다.",
-                "개시 전에만 예약을 취소할 수 있고, 예약 중에는 투자설명서와 실사 기록을 수정할 수 없습니다.",
+                "공개한 뒤에는 취소할 수 없고, 투자설명서와 실사 기록을 수정할 수 없습니다.",
               ]}
               assumption="실사 기록의 항목과 '이상 없음'이어야 공개 가능한 기준은 가정입니다(내부 실사 규정 확인 필요)."
             />

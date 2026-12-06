@@ -1,16 +1,20 @@
 import Link from "@/shared/ui/Link";
-import type { PublicationPhase } from "@/features/offerings/types";
 import { publishHref } from "../query";
-import { STAGES, STAGE_TAB_LABELS, type PublishQuery } from "../types";
+import {
+  STAGES,
+  STAGE_TAB_LABELS,
+  type PublishQuery,
+  type PublishStage,
+} from "../types";
 
 export function PublishStageTabs({
   counts,
   query,
 }: {
-  counts: Record<PublicationPhase | "ALL", number>;
+  counts: Record<PublishStage | "ALL", number>;
   query: PublishQuery;
 }) {
-  const tabs: Array<{ key: PublicationPhase | "ALL"; label: string }> = [
+  const tabs: Array<{ key: PublishStage | "ALL"; label: string }> = [
     { key: "ALL", label: "전체" },
     ...STAGES.map((stage) => ({ key: stage, label: STAGE_TAB_LABELS[stage] })),
   ];

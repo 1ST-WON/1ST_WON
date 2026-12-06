@@ -3,7 +3,6 @@ import { TERM_STATUS_LABELS, type TermStatus } from "../types";
 
 const tones: Record<TermStatus, StatusTone> = {
   REVIEWING: "progress",
-  PENDING: "neutral",
   CONFIRMED: "done",
 };
 

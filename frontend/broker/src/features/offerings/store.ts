@@ -40,7 +40,11 @@ const globalStore = globalThis as typeof globalThis & {
 };
 
 function emptyRecord(applicationId: string): OfferingRecord {
-  return { applicationId, filing: { status: "DRAFT", memo: "", events: [] } };
+  return {
+    applicationId,
+    version: 1,
+    filing: { status: "DRAFT", memo: "", events: [] },
+  };
 }
 
 const DAY_MS = 86_400_000;
@@ -65,7 +69,7 @@ interface SeedOffering {
   stage?: "ready";
 }
 
-const SEED_RISK_NOTICE = `이 상품은 예금자보호법에 따라 보호되지 않으며, 투자원금의 전부 또는 일부를 잃을 수 있습니다.
+export const DEFAULT_RISK_NOTICE = `이 상품은 예금자보호법에 따라 보호되지 않으며, 투자원금의 전부 또는 일부를 잃을 수 있습니다.
 수익은 사업 성과에 따라 달라지며 확정된 수익을 보장하지 않습니다.
 투자계약증권은 유통 시장이 제한되어 원하는 시점에 처분하기 어려울 수 있습니다.`;
 
@@ -82,7 +86,7 @@ const SEED_OFFERINGS: SeedOffering[] = [
       open: -7,
       close: -1,
     },
-    riskNotice: SEED_RISK_NOTICE,
+    riskNotice: DEFAULT_RISK_NOTICE,
   },
   {
     applicationId: "APP-2611-0003",
@@ -93,7 +97,7 @@ const SEED_OFFERINGS: SeedOffering[] = [
       open: -2,
       close: 5,
     },
-    riskNotice: SEED_RISK_NOTICE,
+    riskNotice: DEFAULT_RISK_NOTICE,
   },
   {
     applicationId: "APP-2611-0018",
@@ -104,7 +108,7 @@ const SEED_OFFERINGS: SeedOffering[] = [
       open: 2,
       close: 9,
     },
-    riskNotice: SEED_RISK_NOTICE,
+    riskNotice: DEFAULT_RISK_NOTICE,
   },
   {
     applicationId: "APP-2611-0016",
@@ -115,7 +119,7 @@ const SEED_OFFERINGS: SeedOffering[] = [
       open: 4,
       close: 11,
     },
-    riskNotice: SEED_RISK_NOTICE,
+    riskNotice: DEFAULT_RISK_NOTICE,
     stage: "ready",
   },
   {
@@ -127,7 +131,7 @@ const SEED_OFFERINGS: SeedOffering[] = [
       open: -6,
       close: -1,
     },
-    riskNotice: SEED_RISK_NOTICE,
+    riskNotice: DEFAULT_RISK_NOTICE,
   },
 ];
 
@@ -140,44 +144,51 @@ function seedRecords(): Map<string, OfferingRecord> {
     const product = getProduct(seed.applicationId);
     if (!product || !isProductReady(product.settings)) continue;
     const { application } = product;
+    // "ready" 상품은 증권신고서를 아직 제출하지 않은 상태다. 직원이 제출하면 승인·효력 발생까지 한 번에 기록한다.
+    const drafting = seed.stage === "ready";
     // 증권신고서가 제출된 상품은 상품 설정을 잠근다.
-    if (!product.settings.lockedReason)
+    if (!drafting && !product.settings.lockedReason)
       setProductLock(application.id, FILING_LOCK_REASON);
     const at = (days: number) => daysFromNow(days, base);
     const { schedule } = seed;
-    // "ready" 상품은 증권신고서가 아직 심사 중(제출 후 효력 발생 전)이다.
-    const reviewing = seed.stage === "ready";
     const record: OfferingRecord = {
       applicationId: application.id,
+      version: 1,
       filing: {
-        status: reviewing ? "SUBMITTED" : "EFFECTIVE",
-        memo: "투자계약증권 증권신고서 최초 제출",
-        document: {
-          name: `증권신고서_${application.company.name}.pdf`,
-          sizeBytes: "3482113",
-          uploadedAt: at(schedule.submitted),
-        },
-        receiptNo: `FSC-${at(schedule.submitted).slice(0, 10).replaceAll("-", "")}-${application.id.slice(-4)}`,
-        submittedAt: at(schedule.submitted),
-        acceptedAt: reviewing ? undefined : at(schedule.accepted),
-        effectiveAt: reviewing ? undefined : at(schedule.effective),
-        events: [
-          { at: at(schedule.submitted), status: "SUBMITTED", actor: "박심사" },
-          ...(reviewing
-            ? []
-            : [
-                {
-                  at: at(schedule.accepted),
-                  status: "ACCEPTED" as const,
-                  actor: MOCK_REGULATOR,
-                },
-                {
-                  at: at(schedule.effective),
-                  status: "EFFECTIVE" as const,
-                  actor: MOCK_REGULATOR,
-                },
-              ]),
-        ],
+        status: drafting ? "DRAFT" : "EFFECTIVE",
+        memo: drafting ? "" : "투자계약증권 증권신고서 최초 제출",
+        document: drafting
+          ? undefined
+          : {
+              name: `증권신고서_${application.company.name}.pdf`,
+              sizeBytes: "3482113",
+              uploadedAt: at(schedule.submitted),
+            },
+        receiptNo: drafting
+          ? undefined
+          : `FSC-${at(schedule.submitted).slice(0, 10).replaceAll("-", "")}-${application.id.slice(-4)}`,
+        submittedAt: drafting ? undefined : at(schedule.submitted),
+        acceptedAt: drafting ? undefined : at(schedule.accepted),
+        effectiveAt: drafting ? undefined : at(schedule.effective),
+        events: drafting
+          ? []
+          : [
+              {
+                at: at(schedule.submitted),
+                status: "SUBMITTED",
+                actor: "박심사",
+              },
+              {
+                at: at(schedule.accepted),
+                status: "ACCEPTED",
+                actor: MOCK_REGULATOR,
+              },
+              {
+                at: at(schedule.effective),
+                status: "EFFECTIVE",
+                actor: MOCK_REGULATOR,
+              },
+            ],
       },
       dueDiligence:
         seed.stage === "ready"
@@ -277,7 +288,7 @@ function assertNotPublished(record: OfferingRecord, what: string) {
   if (record.publication) {
     throw new OfferingRuleError(
       "OFR-423",
-      `공개 예약된 상품은 ${what}할 수 없습니다. 공개 예약을 먼저 취소해 주세요.`,
+      `공개한 상품은 ${what}할 수 없습니다.`,
     );
   }
 }
@@ -313,13 +324,7 @@ export function isProspectusCurrent(offering: Offering): boolean {
 export function publicationConditions(
   offering: Offering,
 ): PublicationCondition[] {
-  const { product, record } = offering;
-  const { filing, prospectus, dueDiligence } = record;
-  const ipStatus = product.application.ipValuation.status;
-  const { terms, structure, subscriptionLimit } = product.settings;
-  const productDone = [terms, structure, subscriptionLimit].filter(
-    Boolean,
-  ).length;
+  const { filing, prospectus } = offering.record;
   const prospectusCurrent = isProspectusCurrent(offering);
 
   return [
@@ -330,18 +335,6 @@ export function publicationConditions(
       detail: FILING_STATUS_LABELS[filing.status],
     },
     {
-      key: "ip-valuation",
-      label: "IP 가치평가 승인",
-      met: ipStatus === "APPROVED",
-      detail: ipStatus === "APPROVED" ? "승인 완료" : "미승인",
-    },
-    {
-      key: "product",
-      label: "상품 설정 확정",
-      met: productDone === 3,
-      detail: `${productDone} / 3단계 완료`,
-    },
-    {
       key: "prospectus",
       label: "투자설명서 등록",
       met: prospectusCurrent,
@@ -350,14 +343,6 @@ export function publicationConditions(
         : prospectusCurrent
           ? "등록 완료"
           : "발행 조건 변경 · 재등록 필요",
-    },
-    {
-      key: "due-diligence",
-      label: "실사 기록 완료",
-      met: dueDiligence?.result === "NO_ISSUE",
-      detail: dueDiligence
-        ? DUE_DILIGENCE_RESULT_LABELS[dueDiligence.result]
-        : "미기록",
     },
   ];
 }
@@ -371,10 +356,11 @@ function filingEvent(
   status: FilingStatus,
   actor: string,
   note?: string,
+  at = new Date().toISOString(),
 ) {
   const { filing } = offering.record;
-  const at = new Date().toISOString();
   filing.status = status;
+  offering.record.version += 1;
   filing.events.push({ at, status, actor, note });
   appendHistory(
     offering.product.application.id,
@@ -387,7 +373,11 @@ function filingEvent(
 
 export function saveFilingDraft(
   applicationId: string,
-  input: { memo: string; document?: UploadedFileInfo },
+  input: {
+    memo: string;
+    document?: UploadedFileInfo;
+    ipValuationDocument?: UploadedFileInfo;
+  },
   actor: string,
 ) {
   const { record } = mustGet(applicationId);
@@ -399,6 +389,8 @@ export function saveFilingDraft(
   }
   record.filing.memo = input.memo;
   if (input.document) record.filing.document = input.document;
+  if (input.ipValuationDocument)
+    record.filing.ipValuationDocument = input.ipValuationDocument;
   appendHistory(
     applicationId,
     actor,
@@ -407,7 +399,11 @@ export function saveFilingDraft(
   );
 }
 
-export function submitFiling(applicationId: string, actor: string) {
+export function submitFiling(
+  applicationId: string,
+  actor: string,
+  nowIso = new Date().toISOString(),
+) {
   const offering = mustGet(applicationId);
   const { filing } = offering.record;
   if (!DRAFT_EDITABLE.includes(filing.status)) {
@@ -438,6 +434,7 @@ export function submitFiling(applicationId: string, actor: string) {
     "SUBMITTED",
     actor,
     resubmission ? "정정 신고서 제출" : filing.receiptNo,
+    nowIso,
   );
   setProductLock(applicationId, FILING_LOCK_REASON);
 }
@@ -450,6 +447,7 @@ export function applyMockFilingResponse(
   applicationId: string,
   response: MockFilingResponse,
   reason?: string,
+  nowIso = new Date().toISOString(),
 ) {
   const offering = mustGet(applicationId);
   const { filing } = offering.record;
@@ -462,7 +460,13 @@ export function applyMockFilingResponse(
       );
     }
     if (response === "ACCEPT") {
-      filing.acceptedAt = filingEvent(offering, "ACCEPTED", MOCK_REGULATOR);
+      filing.acceptedAt = filingEvent(
+        offering,
+        "ACCEPTED",
+        MOCK_REGULATOR,
+        undefined,
+        nowIso,
+      );
       return;
     }
     if (!reason?.trim())
@@ -484,7 +488,13 @@ export function applyMockFilingResponse(
       "수리된 증권신고서만 효력이 발생할 수 있습니다.",
     );
   }
-  filing.effectiveAt = filingEvent(offering, "EFFECTIVE", MOCK_REGULATOR);
+  filing.effectiveAt = filingEvent(
+    offering,
+    "EFFECTIVE",
+    MOCK_REGULATOR,
+    undefined,
+    nowIso,
+  );
 }
 
 // ── 투자설명서 (SEC-016) ────────────────────────────────────
@@ -511,6 +521,7 @@ export function registerProspectus(
       "투자설명서 파일(PDF)을 첨부해 주세요.",
     );
 
+  record.version += 1;
   record.prospectus = {
     version: (record.prospectus?.version ?? 0) + 1,
     summary: input.summary,
@@ -563,9 +574,15 @@ export function schedulePublication(
   input: { openAt: string; closeAt: string },
   actor: string,
   nowIso = new Date().toISOString(),
+  expectedVersion?: number,
 ) {
   const offering = mustGet(applicationId);
   const { record } = offering;
+  if (expectedVersion !== undefined && expectedVersion !== record.version)
+    throw new OfferingRuleError(
+      "OFR-409",
+      "공모 정보가 변경되었습니다. 최신 내용을 확인한 뒤 다시 공개해 주세요.",
+    );
   if (record.publication)
     throw new OfferingRuleError("OFR-409", "이미 공개 예약된 상품입니다.");
 
@@ -604,22 +621,6 @@ export function schedulePublication(
     "상품 공개 예약",
     `청약 ${formatKstDateTime(input.openAt)} ~ ${formatKstDateTime(input.closeAt)}`,
   );
-}
-
-export function cancelPublication(
-  applicationId: string,
-  actor: string,
-  nowIso = new Date().toISOString(),
-) {
-  const { record } = mustGet(applicationId);
-  if (publicationPhase(record, nowIso) !== "SCHEDULED") {
-    throw new OfferingRuleError(
-      "OFR-409",
-      "청약 개시 전 공개 예약만 취소할 수 있습니다.",
-    );
-  }
-  record.publication = undefined;
-  appendHistory(applicationId, actor, "상품 공개 예약 취소");
 }
 
 // ── MTS 노출 (GET /api/v1/products/{id}) ─────────────────────
