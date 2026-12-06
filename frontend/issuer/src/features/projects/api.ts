@@ -11,6 +11,7 @@ import {
   isSameIssuerSession,
   rememberIssuerSession,
 } from "@/shared/api/sessionGuard";
+import type { paths } from "@/shared/api/schema";
 import type { DocType } from "./labels";
 
 const PAGE_SIZE = 20;
@@ -146,6 +147,19 @@ export function useOffering(offeringId: string | null | undefined) {
   );
 }
 
+// 투자자가 5명 이상 모인 날부터 공개되므로 빈 목록은 "아직 공개할 추이 없음"이다.
+export function useSubscriptionTrends(offeringId: string | null | undefined) {
+  return useQuery(
+    enabledQuery(["subscription-trends"], offeringId, (id) =>
+      unwrap(
+        issuerApi.GET("/api/v1/offerings/{id}/subscription-trends", {
+          params: { path: { id } },
+        }),
+      ),
+    ),
+  );
+}
+
 export function useAllocation(offeringId: string | null | undefined) {
   return useQuery(
     enabledQuery(["allocation"], offeringId, (id) =>
@@ -182,16 +196,19 @@ export function useFundingSettlement(securityId: string | null | undefined) {
   );
 }
 
-export function useSecurityOverview(securityId: string | null | undefined) {
-  return useQuery(
-    enabledQuery(["overview"], securityId, (id) =>
-      unwrapOrNull(
-        issuerApi.GET("/api/v1/securities/{id}/overview", {
-          params: { path: { id } },
-        }),
-      ),
-    ),
+const fetchSecurityOverview = (id: string) =>
+  unwrapOrNull(
+    issuerApi.GET("/api/v1/securities/{id}/overview", {
+      params: { path: { id } },
+    }),
   );
+
+// 홈·사이드바·사업 목록의 분류와 증권 탭이 같은 캐시를 쓰도록 키를 한 곳에서 만든다.
+export const securityOverviewQuery = (securityId: string | null | undefined) =>
+  enabledQuery(["overview"], securityId, fetchSecurityOverview);
+
+export function useSecurityOverview(securityId: string | null | undefined) {
+  return useQuery(securityOverviewQuery(securityId));
 }
 
 export function useTradingSummary(securityId: string | null | undefined) {
@@ -273,10 +290,28 @@ export function useUploadedDocs(projectId: string) {
   return { docs, add: (doc: UploadedDoc) => setDocs((prev) => [...prev, doc]) };
 }
 
+export type ProjectDocument =
+  paths["/api/v1/projects/{id}/documents"]["get"]["responses"][200]["content"]["application/json"]["items"][number];
+
+export function useProjectDocuments(projectId: string) {
+  return useQuery({
+    queryKey: ["project-documents", projectId],
+    queryFn: async () =>
+      (
+        await unwrap(
+          issuerApi.GET("/api/v1/projects/{id}/documents", {
+            params: { path: { id: projectId } },
+          }),
+        )
+      ).items,
+  });
+}
+
 export function useUploadDocument(
   projectId: string,
   onDone: (doc: UploadedDoc) => void,
 ) {
+  const client = useQueryClient();
   const key = useIdempotencyKey();
   return useMutation({
     mutationFn: async (input: { file: File; documentType: DocType }) => {
@@ -299,6 +334,9 @@ export function useUploadDocument(
     onSuccess: ({ res, input }, _variables, started) => {
       key.renew();
       if (!isSameIssuerSession(started)) return;
+      void client.invalidateQueries({
+        queryKey: ["project-documents", projectId],
+      });
       onDone({
         documentId: res.documentId,
         documentType: res.documentType,

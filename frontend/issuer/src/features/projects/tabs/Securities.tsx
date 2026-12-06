@@ -1,12 +1,23 @@
 import { formatQuantity } from "@/shared/lib/money";
+import { Link } from "react-router-dom";
 import {
   useCloseout,
+  useDistributions,
   useIssuance,
+  usePerformanceReports,
   useRightsEvents,
   useSecurityOverview,
   useTradingSummary,
 } from "../api";
-import { Badge, Callout, Card, Empty, Kv, Loaded } from "../components/ui";
+import {
+  Badge,
+  Callout,
+  Card,
+  Empty,
+  Kv,
+  Loaded,
+  Stepper,
+} from "../components/ui";
 import {
   CLOSEOUT_STATUS,
   dateTime,
@@ -157,8 +168,53 @@ export function CustodyTab({ project }: TabProps) {
   );
 }
 
-export function ClosureTab({ project }: TabProps) {
+const CLOSURE_STEPS = [
+  "실적 확정",
+  "분배 지급",
+  "권리 소멸",
+  "최종 대사",
+] as const;
+const BURNED = ["RECONCILING", "COMPLETED"];
+
+// 받은 데이터로 확인된 단계만 완료로 표시한다. 조회 전이거나 실패한 단계는 완료로 보지 않는다.
+export function closureDone({
+  reports,
+  rounds,
+  closeout,
+  lifecycle,
+}: {
+  reports: { reviewStatus: string }[] | undefined;
+  rounds: { status: string }[] | undefined;
+  closeout: { status: string; reconciledAt: string | null } | null | undefined;
+  lifecycle: string | undefined;
+}) {
+  const confirmed =
+    Boolean(rounds?.length) ||
+    Boolean(reports?.some((report) => report.reviewStatus === "APPROVED"));
+  const paid =
+    rounds !== undefined &&
+    rounds.length > 0 &&
+    rounds.every((round) => round.status === "COMPLETED");
+  const extinguished =
+    lifecycle === "EXTINGUISHED" || BURNED.includes(closeout?.status ?? "");
+  const reconciled =
+    closeout?.status === "COMPLETED" && closeout.reconciledAt !== null;
+  return [confirmed, paid, extinguished, reconciled];
+}
+
+function closureTitle(status: string | undefined) {
+  if (status === "COMPLETED") return "사업이 종료되었어요";
+  if (status === "BLOCKED") return "사업 종료가 보류되었어요";
+  if (status === "FAILED") return "사업 종료 처리에 실패했어요";
+  if (status && status !== "PENDING") return "사업 종료 절차를 진행하고 있어요";
+  return "사업을 운영하고 있어요";
+}
+
+export function ClosureTab({ projectId, project }: TabProps) {
   const closeout = useCloseout(project.securityId);
+  const overview = useSecurityOverview(project.securityId);
+  const rounds = useDistributions(project.securityId);
+  const reports = usePerformanceReports(projectId);
   if (!project.securityId) {
     return (
       <Card>
@@ -168,40 +224,58 @@ export function ClosureTab({ project }: TabProps) {
       </Card>
     );
   }
+  const done = closureDone({
+    reports: reports.data?.items,
+    rounds: rounds.data?.items,
+    closeout: closeout.data,
+    lifecycle: overview.data?.lifecycleStatus,
+  });
   return (
-    <Loaded query={closeout}>
-      {(data) =>
-        // Broker는 종료 절차가 없는 종목도 PENDING으로 돌려준다. 404와 같이 "시작 전"으로 본다.
-        data && data.status !== "PENDING" ? (
-          <Card
-            title="사업 종료"
-            badge={
-              <Badge tone={statusLabel(CLOSEOUT_STATUS, data.status).tone}>
-                {statusLabel(CLOSEOUT_STATUS, data.status).label}
-              </Badge>
-            }
-          >
-            <CloseoutNote status={data.status} />
-            <Kv
-              rows={[
-                ["남은 좌수", formatQuantity(data.outstandingQuantity)],
-                ["소멸 좌수", formatQuantity(data.extinguishedQuantity)],
-                ["최종 대사", dateTime(data.reconciledAt)],
-              ]}
-            />
-          </Card>
-        ) : (
-          <Card
-            title="사업 종료"
-            badge={<Badge>{CLOSEOUT_STATUS.PENDING.label}</Badge>}
-          >
-            <Empty title="종료 절차가 시작되지 않았어요">
-              분배와 최종 정산이 끝나면 증권사가 종료 절차를 시작해요.
-            </Empty>
-          </Card>
-        )
-      }
-    </Loaded>
+    <>
+      <Card title={closureTitle(closeout.data?.status)}>
+        <Stepper names={CLOSURE_STEPS} done={done} />
+        {closeout.data?.status === "COMPLETED" && (
+          <div className="pg-right">
+            <Link className="pg-btn primary" to="/projects/new">
+              새로운 사업 준비하기
+            </Link>
+          </div>
+        )}
+      </Card>
+      <Loaded query={closeout}>
+        {(data) =>
+          // Broker는 종료 절차가 없는 종목도 PENDING으로 돌려준다. 404와 같이 "시작 전"으로 본다.
+          data && data.status !== "PENDING" ? (
+            <Card
+              title="사업 종료"
+              badge={
+                <Badge tone={statusLabel(CLOSEOUT_STATUS, data.status).tone}>
+                  {statusLabel(CLOSEOUT_STATUS, data.status).label}
+                </Badge>
+              }
+            >
+              <CloseoutNote status={data.status} />
+              <Kv
+                rows={[
+                  ["남은 좌수", formatQuantity(data.outstandingQuantity)],
+                  ["소멸 좌수", formatQuantity(data.extinguishedQuantity)],
+                  ["최종 대사", dateTime(data.reconciledAt)],
+                ]}
+              />
+            </Card>
+          ) : (
+            <Card
+              title="사업 종료"
+              badge={<Badge>{CLOSEOUT_STATUS.PENDING.label}</Badge>}
+            >
+              <Empty title="종료 절차가 시작되지 않았어요">
+                분배와 최종 정산이 끝나면 증권사가 종료 절차를 시작해요.
+              </Empty>
+            </Card>
+          )
+        }
+      </Loaded>
+    </>
   );
 }
 

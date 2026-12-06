@@ -128,9 +128,9 @@ test("먼저 보낸 로그인 응답이 늦게 와도 나중에 로그인한 계
   const first = signInIssuer("usera", "test-password1");
 
   // when
-  await signInIssuer("userb", "test-password1");
+  const second = signInIssuer("userb", "test-password1");
   lateA.resolve();
-  await first;
+  await Promise.all([first, second]);
   await companies();
 
   // then

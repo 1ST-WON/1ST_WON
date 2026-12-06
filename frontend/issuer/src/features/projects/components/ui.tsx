@@ -83,6 +83,34 @@ export function Callout({
   return <div className={`pg-callout ${tone ?? ""}`}>{children}</div>;
 }
 
+export function Stepper({
+  names,
+  done,
+}: {
+  names: readonly string[];
+  done: boolean[];
+}) {
+  const now = done.indexOf(false);
+  return (
+    <ol
+      className="pg-stepper"
+      style={{ gridTemplateColumns: `repeat(${names.length}, 1fr)` }}
+    >
+      {names.map((name, index) => (
+        <li
+          key={name}
+          className={`pg-step ${done[index] ? "done" : index === now ? "now" : ""}`}
+          aria-current={index === now ? "step" : undefined}
+        >
+          <i>{done[index] ? "✓" : index + 1}</i>
+          {name}
+          {done[index] && <span className="sr-only"> 완료</span>}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 export function ErrorNote({ error }: { error: unknown }) {
   return (
     <p role="alert" className="pg-err">

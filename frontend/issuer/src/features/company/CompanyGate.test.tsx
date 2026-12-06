@@ -108,7 +108,7 @@ test("승인 상태 조회가 선택 기업 404를 받으면 같은 복구를 �
 
   // when
   leaveMockCompany(companyId);
-  fireEvent.click(screen.getByText("상태 다시 확인"));
+  fireEvent.click(screen.getByText("승인 상태 확인"));
 
   // then
   await waitFor(() => screen.getByText(STALE_NOTICE), WAIT);
