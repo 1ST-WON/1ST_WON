@@ -90,6 +90,7 @@ export function DocTable({
   if (!docs.length) return null;
   return (
     <table className="pg-table">
+      <caption>이번에 올린 파일</caption>
       <thead>
         <tr>
           <th>유형</th>
@@ -108,7 +109,8 @@ export function DocTable({
             <td className="num">{(doc.size / 1024).toFixed(1)} KB</td>
             {freshAfter !== undefined && (
               <td>
-                {freshAfter === null || doc.uploadedAt > freshAfter ? (
+                {freshAfter === null ||
+                Date.parse(doc.uploadedAt) > Date.parse(freshAfter) ? (
                   <span className="pg-badge blue">새로 첨부</span>
                 ) : (
                   <span className="pg-badge">기존</span>

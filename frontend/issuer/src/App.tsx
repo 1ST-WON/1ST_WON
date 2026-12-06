@@ -11,6 +11,8 @@ import PilotPayoutPage from "./pages/demo/PilotPayoutPage";
 import PilotProfitPage from "./pages/demo/PilotProfitPage";
 import PilotRecordPage from "./pages/demo/PilotRecordPage";
 import PilotReportPage from "./pages/demo/PilotReportPage";
+import CompaniesPage from "./pages/CompaniesPage";
+import { CompanyGate } from "./features/company/CompanyGate";
 import AppLayout from "./pages/AppLayout";
 import Home from "./pages/Home";
 import NoticesPage from "./pages/NoticesPage";
@@ -37,14 +39,8 @@ export default function App() {
         <Route path="/signup" element={<RegisterPage />} />
       </Route>
       <Route element={<RequireAuth />}>
+        {/* 시연 화면은 기업 선택과 무관하다. 기업이 없거나 기업 목록 조회가 실패해도 로그인한 mock 계정이면 연다. */}
         <Route element={<AppLayout />}>
-          <Route index element={<Home />} />
-          <Route path="projects" element={<ProjectsPage />} />
-          <Route path="projects/new" element={<NewProjectPage />} />
-          <Route path="projects/:pid/:tab?" element={<ProjectDetailPage />} />
-          <Route path="prep/:pid" element={<PrepRedirect />} />
-          <Route path="notices/:id?" element={<NoticesPage />} />
-          <Route path="support" element={<SupportPage />} />
           <Route element={<DemoOnly />}>
             <Route path="live/home" element={<LiveDashboardPage />} />
             <Route path="live/charge" element={<LiveMarketPage />} />
@@ -76,6 +72,22 @@ export default function App() {
             <Route path="history/pilot/profit" element={<PilotProfitPage />} />
             <Route path="history/pilot/payout" element={<PilotPayoutPage />} />
           </Route>
+        </Route>
+        <Route
+          element={
+            <CompanyGate>
+              <AppLayout />
+            </CompanyGate>
+          }
+        >
+          <Route path="companies" element={<CompaniesPage />} />
+          <Route index element={<Home />} />
+          <Route path="projects" element={<ProjectsPage />} />
+          <Route path="projects/new" element={<NewProjectPage />} />
+          <Route path="projects/:pid/:tab?" element={<ProjectDetailPage />} />
+          <Route path="prep/:pid" element={<PrepRedirect />} />
+          <Route path="notices/:id?" element={<NoticesPage />} />
+          <Route path="support" element={<SupportPage />} />
           <Route path="*" element={<PendingPage />} />
         </Route>
       </Route>

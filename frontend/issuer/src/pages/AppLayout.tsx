@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useCompany } from "@/features/company/hooks/useCompany";
 import { Outlet } from "react-router-dom";
 import { PortalHeader } from "@/features/portal/components/PortalHeader";
 import { PortalSidebar } from "@/features/portal/components/PortalSidebar";
@@ -10,6 +11,7 @@ const SIDE_CLOSED = "closed";
 const SIDE_OPEN = "open";
 
 export default function AppLayout() {
+  const company = useCompany();
   const [sideOpen, setSideOpen] = useState(
     () => localStorage.getItem(SIDE_STORAGE_KEY) !== SIDE_CLOSED,
   );
@@ -26,7 +28,7 @@ export default function AppLayout() {
         <PortalSidebar />
         <div className="ap-col">
           <main id="main">
-            <Outlet />
+            <Outlet key={company?.companyId} />
           </main>
           <footer className="ap-foot">
             <span>© 1ST WON · 우리투자증권</span>

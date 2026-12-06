@@ -1,12 +1,18 @@
-import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { useForm } from "react-hook-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { z } from "zod";
 import { issuerApi } from "@/shared/api/browser-auth";
-import { isMockMode, MOCK_COMPANY_ID } from "@/shared/config/env";
+import {
+  isSameIssuerSession,
+  rememberIssuerSession,
+} from "@/shared/api/sessionGuard";
+import { useCompany } from "@/features/company/hooks/useCompany";
+import { isMockMode } from "@/shared/config/env";
+import { zodResolver } from "@/shared/lib/zodResolver";
 import { unwrap, useIdempotencyKey } from "@/features/projects/api";
 import { Card, ErrorNote } from "@/features/projects/components/ui";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const WON = /^[1-9]\d{0,18}$/;
 const SAMPLE = {
   name: "WattON Biz 1.0",
@@ -16,61 +22,64 @@ const SAMPLE = {
   businessCost: "400000000",
 };
 
-type Values = typeof SAMPLE & { companyId: string };
-type Errors = Partial<Record<keyof Values, string>>;
+const notBlank = (message: string) =>
+  z.string().refine((value) => value.trim().length > 0, message);
 
-function validate(values: Values): Errors {
-  const errors: Errors = {};
-  if (!UUID.test(values.companyId))
-    errors.companyId = "기업 ID 형식을 확인해 주세요.";
-  if (!values.name.trim()) errors.name = "사업명을 입력해 주세요.";
-  if (!values.summary.trim()) errors.summary = "사업 내용을 입력해 주세요.";
-  if (!values.fundingPurpose.trim())
-    errors.fundingPurpose = "자금 사용 목적을 입력해 주세요.";
-  if (!WON.test(values.businessCost))
-    errors.businessCost = "총사업비는 0보다 큰 숫자로 입력해 주세요.";
-  return errors;
-}
+// 금액은 문자열 그대로 보낸다. 숫자로 바꾸지 않는다.
+const projectSchema = z.object({
+  name: z.string().trim().min(1, "사업명을 입력해 주세요."),
+  summary: notBlank("사업 내용을 입력해 주세요."),
+  fundingPurpose: notBlank("자금 사용 목적을 입력해 주세요."),
+  businessCost: z
+    .string()
+    .regex(WON, "총사업비는 0보다 큰 숫자로 입력해 주세요."),
+});
+type ProjectValues = z.infer<typeof projectSchema>;
+type FieldName = keyof ProjectValues;
 
 export default function NewProjectPage() {
+  const company = useCompany();
   const navigate = useNavigate();
   const client = useQueryClient();
   const key = useIdempotencyKey();
-  const [values, setValues] = useState<Values>({
-    companyId: isMockMode ? MOCK_COMPANY_ID : "",
-    name: "",
-    summary: "",
-    fundingPurpose: "",
-    businessCost: "",
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors },
+  } = useForm<ProjectValues>({
+    resolver: zodResolver(projectSchema),
+    defaultValues: {
+      name: "",
+      summary: "",
+      fundingPurpose: "",
+      businessCost: "",
+    },
   });
-  const [errors, setErrors] = useState<Errors>({});
 
   const create = useMutation({
-    mutationFn: () =>
+    mutationFn: (values: ProjectValues) =>
       unwrap(
         issuerApi.POST("/api/v1/projects", {
           params: { header: { "Idempotency-Key": key.current() } },
-          body: { ...values, name: values.name.trim() },
+          body: { ...values, companyId: company!.companyId },
         }),
       ),
-    onSuccess: async (data) => {
+    onMutate: rememberIssuerSession,
+    onSuccess: async (data, _values, started) => {
       key.renew();
+      if (!isSameIssuerSession(started)) return;
       await client.invalidateQueries({ queryKey: ["projects"] });
+      if (!isSameIssuerSession(started)) return;
       navigate(`/projects/${data.projectId}/overview`);
     },
   });
 
-  const set = (name: keyof Values, value: string) =>
-    setValues((prev) => ({ ...prev, [name]: value }));
-  const submit = () => {
-    const found = validate(values);
-    setErrors(found);
-    if (Object.keys(found).length === 0) create.mutate();
-  };
+  const cost = register("businessCost");
   const field = (
-    name: keyof Values,
+    name: FieldName,
     label: string,
-    extra?: { area?: boolean; suffix?: string; hint?: string; full?: boolean },
+    extra?: { area?: boolean; suffix?: string; full?: boolean },
   ) => (
     <div className={`pg-field ${extra?.full ? "full" : ""}`}>
       <label htmlFor={name}>{label}</label>
@@ -79,39 +88,43 @@ export default function NewProjectPage() {
           <textarea
             id={name}
             className="pg-input"
-            value={values[name]}
             aria-invalid={errors[name] ? true : undefined}
-            onChange={(e) => set(name, e.target.value)}
+            {...register(name)}
+          />
+        ) : name === "businessCost" ? (
+          <input
+            id={name}
+            className="pg-input"
+            autoComplete="off"
+            inputMode="numeric"
+            aria-invalid={errors[name] ? true : undefined}
+            {...cost}
+            onChange={(e) => {
+              e.target.value = e.target.value.replace(/\D/g, "");
+              void cost.onChange(e);
+            }}
           />
         ) : (
           <input
             id={name}
             className="pg-input"
             autoComplete="off"
-            inputMode={extra?.suffix ? "numeric" : undefined}
-            value={values[name]}
             aria-invalid={errors[name] ? true : undefined}
-            onChange={(e) =>
-              set(
-                name,
-                extra?.suffix
-                  ? e.target.value.replace(/\D/g, "")
-                  : e.target.value,
-              )
-            }
+            {...register(name)}
           />
         )}
         {extra?.suffix && <span>{extra.suffix}</span>}
       </div>
-      {extra?.hint && <div className="pg-hint">{extra.hint}</div>}
       {errors[name] && (
         <div role="alert" className="pg-err">
-          {errors[name]}
+          {errors[name].message}
         </div>
       )}
     </div>
   );
 
+  if (company?.status !== "APPROVED")
+    return <Link to="/companies">기업 승인 상태를 확인해 주세요.</Link>;
   return (
     <>
       <div className="pg-title">
@@ -126,7 +139,7 @@ export default function NewProjectPage() {
           <button
             className="pg-btn"
             type="button"
-            onClick={() => setValues((prev) => ({ ...prev, ...SAMPLE }))}
+            onClick={() => reset(SAMPLE)}
           >
             WattON 예시 채우기
           </button>
@@ -135,18 +148,10 @@ export default function NewProjectPage() {
       <Card>
         <form
           noValidate
-          onSubmit={(e) => {
-            e.preventDefault();
-            submit();
-          }}
+          onSubmit={handleSubmit((values) => create.mutate(values))}
         >
           <div className="pg-form-grid">
-            {field("companyId", "기업 ID", {
-              full: true,
-              hint: isMockMode
-                ? undefined
-                : "기업 등록 승인 뒤 받은 기업 ID를 입력해 주세요.",
-            })}
+            <p>등록 기업 · {company?.name}</p>
             {field("name", "사업명", { full: true })}
             {field("summary", "사업 내용", { area: true, full: true })}
             {field("fundingPurpose", "자금 사용 목적", {

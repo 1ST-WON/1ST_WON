@@ -1,3 +1,8 @@
+import {
+  useCompany,
+  useCompanyNotFound,
+} from "@/features/company/hooks/useCompany";
+import { allPages } from "@/shared/api/allPages";
 import { useQuery } from "@tanstack/react-query";
 import { issuerApi } from "@/shared/api/browser-auth";
 import { toApiError } from "@/shared/api/errors";
@@ -10,17 +15,22 @@ const LIVE_STATUSES: ProjectSummary["status"][] = ["IN_PROGRESS"];
 const DONE_STATUSES: ProjectSummary["status"][] = ["COMPLETED"];
 
 export function useProjects() {
-  return useQuery({
-    queryKey: ["projects", PAGE_SIZE],
-    queryFn: async () => {
-      const { data, error, response } = await issuerApi.GET(
-        "/api/v1/projects",
-        { params: { query: { page: 0, size: PAGE_SIZE } } },
-      );
-      if (!data) throw toApiError(response, error);
-      return data.items;
-    },
+  const companyId = useCompany()?.companyId;
+  const query = useQuery({
+    enabled: Boolean(companyId),
+    queryKey: ["projects", companyId, PAGE_SIZE],
+    queryFn: () =>
+      allPages(async (page) => {
+        const { data, error, response } = await issuerApi.GET(
+          "/api/v1/projects",
+          { params: { query: { page, size: PAGE_SIZE, companyId } } },
+        );
+        if (!data) throw toApiError(response, error);
+        return data;
+      }),
   });
+  useCompanyNotFound(companyId, query.error);
+  return query;
 }
 
 export function groupProjects(projects: ProjectSummary[]) {

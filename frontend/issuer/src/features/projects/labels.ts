@@ -33,6 +33,7 @@ export const OFFERING_STATUS: Record<string, { label: string; tone: Tone }> = {
 };
 
 export const REVIEW_STATUS: Record<string, { label: string; tone: Tone }> = {
+  RECEIVED: { label: "심사 접수", tone: "blue" },
   SUBMITTED: { label: "심사 접수", tone: "blue" },
   UNDER_REVIEW: { label: "심사 중", tone: "blue" },
   SUPPLEMENT_REQUIRED: { label: "보완 요청", tone: "warn" },
@@ -83,9 +84,18 @@ export const dateTime = (value: string | null | undefined) => {
   if (!value) return "-";
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return "-";
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  return new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Asia/Seoul",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(d);
 };
 
 export const dateOnly = (value: string | null | undefined) =>
-  dateTime(value).slice(0, 10);
+  value && /^\d{4}-\d{2}-\d{2}$/.test(value)
+    ? value
+    : dateTime(value).slice(0, 10);
