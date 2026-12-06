@@ -10,11 +10,13 @@ import com.woncoin.issuer.auth.repository.UserRepository.LockedUser;
 import com.woncoin.issuer.company.service.CompanyAccessService;
 import com.woncoin.issuer.project.dto.CreateProjectRequest;
 import com.woncoin.issuer.project.dto.ProjectDetailResponse;
+import com.woncoin.issuer.project.dto.ProjectDocumentListResponse;
 import com.woncoin.issuer.project.dto.ProjectListResponse;
 import com.woncoin.issuer.project.dto.ProjectRegistrationResponse;
 import com.woncoin.issuer.project.dto.ProjectSearchCondition;
 import com.woncoin.issuer.project.dto.ProjectSummaryResponse;
 import com.woncoin.issuer.project.entity.Project;
+import com.woncoin.issuer.project.repository.ProjectDocumentRepository;
 import com.woncoin.issuer.project.repository.ProjectRepository;
 import java.math.BigDecimal;
 import java.util.UUID;
@@ -37,6 +39,7 @@ public class ProjectService {
 
   private final UserRepository userRepository;
   private final ProjectRepository projectRepository;
+  private final ProjectDocumentRepository projectDocumentRepository;
   private final CompanyAccessService companyAccessService;
   private final IdempotencyService idempotencyService;
 
@@ -84,12 +87,7 @@ public class ProjectService {
 
   @Transactional(readOnly = true)
   public ProjectDetailResponse detail(long userId, UUID projectId) {
-    requireActiveUser(userId);
-    Project project =
-        projectRepository
-            .findById(projectId)
-            .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
-    companyAccessService.requireMember(userId, project.getCompanyId());
+    Project project = memberProject(userId, projectId);
     return new ProjectDetailResponse(
         project.getId().toString(),
         project.getCompanyId().toString(),
@@ -101,6 +99,30 @@ public class ProjectService {
         idOrNull(project.getOfferingId()),
         idOrNull(project.getSecurityId()),
         idOrNull(project.getIssuanceApplicationId()));
+  }
+
+  @Transactional(readOnly = true)
+  public ProjectDocumentListResponse documents(long userId, UUID projectId) {
+    memberProject(userId, projectId);
+    return new ProjectDocumentListResponse(
+        projectDocumentRepository.findAllByProjectIdOrderByUploadedAtDescIdAsc(projectId).stream()
+            .map(document ->
+                new ProjectDocumentListResponse.Item(
+                    document.getId().toString(),
+                    document.getDocumentType(),
+                    document.getVersion(),
+                    document.getUploadedAt()))
+            .toList());
+  }
+
+  private Project memberProject(long userId, UUID projectId) {
+    requireActiveUser(userId);
+    Project project =
+        projectRepository
+            .findById(projectId)
+            .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
+    companyAccessService.requireMember(userId, project.getCompanyId());
+    return project;
   }
 
   private void requireActiveUser(long userId) {

@@ -26,6 +26,7 @@ import com.woncoin.issuer.auth.dto.RegisterResponse;
 import com.woncoin.issuer.auth.entity.UserRole;
 import com.woncoin.issuer.auth.entity.UserStatus;
 import com.woncoin.issuer.auth.service.AuthService;
+import com.woncoin.issuer.auth.service.RefreshTokenService;
 import com.woncoin.issuer.global.security.SecurityTestConfig;
 import com.woncoin.issuer.global.security.TestTokens;
 import java.time.Duration;
@@ -59,6 +60,7 @@ class AuthControllerTest {
   @Autowired private MockMvc mockMvc;
 
   @MockitoBean private AuthService authService;
+  @MockitoBean private RefreshTokenService refreshTokens;
 
   @Test
   void 로그인에_성공하면_200과_토큰_만료시각을_ISO_8601_UTC로_돌려준다() throws Exception {

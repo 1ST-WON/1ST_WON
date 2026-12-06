@@ -2,6 +2,7 @@ package com.woncoin.issuer.project.controller;
 
 import com.woncoin.issuer.project.dto.CreateProjectRequest;
 import com.woncoin.issuer.project.dto.ProjectDetailResponse;
+import com.woncoin.issuer.project.dto.ProjectDocumentListResponse;
 import com.woncoin.issuer.project.dto.ProjectListResponse;
 import com.woncoin.issuer.project.dto.ProjectRegistrationResponse;
 import com.woncoin.issuer.project.dto.ProjectSearchCondition;
@@ -56,5 +57,11 @@ public class ProjectController {
   @GetMapping("/{id}")
   public ProjectDetailResponse detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
     return projectService.detail(Long.parseLong(jwt.getSubject()), id);
+  }
+
+  @GetMapping("/{id}/documents")
+  public ProjectDocumentListResponse documents(
+      @AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+    return projectService.documents(Long.parseLong(jwt.getSubject()), id);
   }
 }
