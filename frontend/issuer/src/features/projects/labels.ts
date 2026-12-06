@@ -40,15 +40,38 @@ export const REVIEW_STATUS: Record<string, { label: string; tone: Tone }> = {
   REJECTED: { label: "반려", tone: "red" },
 };
 
-export const DISTRIBUTION_STATUS: Record<
-  string,
-  { label: string; tone: Tone }
-> = {
-  CONFIRMED: { label: "분배 확정", tone: "blue" },
-  PAYING: { label: "지급 처리 중", tone: "blue" },
-  ON_HOLD: { label: "지급 보류", tone: "warn" },
-  COMPLETED: { label: "지급 완료", tone: "ok" },
+export const REPORT_STATUS: Record<string, { label: string; tone: Tone }> = {
+  SUBMITTED: { label: "검토 대기", tone: "gray" },
+  UNDER_REVIEW: { label: "검토 중", tone: "blue" },
+  APPROVED: { label: "승인", tone: "ok" },
+  REJECTED: { label: "반려", tone: "red" },
 };
+
+interface RoundView {
+  status: string;
+  payoutRequestId: string | null;
+  totalPayableAmount: string;
+}
+
+/** 확정 이후는 지급 요청 ID가 있느냐로, 완료는 지급액이 0원이냐로 나눠 보여 준다. */
+export function roundDisplay(round: RoundView): { label: string; tone: Tone } {
+  switch (round.status) {
+    case "CALCULATED":
+      return { label: "산정 완료", tone: "gray" };
+    case "CONFIRMED":
+      return round.payoutRequestId
+        ? { label: "지급 요청 접수", tone: "blue" }
+        : { label: "지급 요청 전", tone: "blue" };
+    case "COMPLETED":
+      return round.totalPayableAmount === "0"
+        ? { label: "지급 대상 없음", tone: "ok" }
+        : { label: "지급 완료", tone: "ok" };
+    case "ON_HOLD":
+      return { label: "보류", tone: "warn" };
+    default:
+      return { label: round.status, tone: "gray" };
+  }
+}
 
 export const EVENT_TYPE: Record<string, string> = {
   ISSUE: "발행",
