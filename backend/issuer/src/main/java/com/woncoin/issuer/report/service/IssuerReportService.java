@@ -3,8 +3,9 @@ package com.woncoin.issuer.report.service;
 import com.woncoin.common.exception.BusinessException;
 import com.woncoin.common.exception.CommonErrorCode;
 import com.woncoin.issuer.global.client.BrokerIssuerReportClient;
+import com.woncoin.issuer.global.paging.PageCondition;
+import com.woncoin.issuer.report.dto.BrokerPageQuery;
 import com.woncoin.issuer.report.dto.IssuerReports.*;
-import com.woncoin.issuer.report.dto.ReportPageCondition;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -69,20 +70,22 @@ public class IssuerReportService {
     return scoped(actor, "securities", id, "closeout", Map.of(), Closeout.class);
   }
 
-  public Reviews reviews(long actor, UUID projectId, ReportPageCondition page) {
-    return projectScoped(actor, projectId, "reviews", page.query(), Reviews.class);
+  public Reviews reviews(long actor, UUID projectId, PageCondition page) {
+    return projectScoped(actor, projectId, "reviews", BrokerPageQuery.of(page), Reviews.class);
   }
 
-  public Valuations valuations(long actor, UUID projectId, ReportPageCondition page) {
-    return projectScoped(actor, projectId, "valuations", page.query(), Valuations.class);
+  public Valuations valuations(long actor, UUID projectId, PageCondition page) {
+    return projectScoped(
+        actor, projectId, "valuations", BrokerPageQuery.of(page), Valuations.class);
   }
 
   public Offering offering(long actor, UUID id) {
     return scoped(actor, "offerings", id, "subscription-summary", Map.of(), Offering.class);
   }
 
-  public Distributions distributions(long actor, UUID id, ReportPageCondition page) {
-    return scoped(actor, "securities", id, "distributions", page.query(), Distributions.class);
+  public Distributions distributions(long actor, UUID id, PageCondition page) {
+    return scoped(
+        actor, "securities", id, "distributions", BrokerPageQuery.of(page), Distributions.class);
   }
 
   // 경로가 사업 ID라 Broker로 사업을 확인할 필요가 없다. Issuer DB에서 멤버를 확인한 뒤에만 Broker를 부른다.

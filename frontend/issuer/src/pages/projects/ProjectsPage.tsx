@@ -1,9 +1,11 @@
 import { Link } from "react-router-dom";
+import { useCompany } from "@/features/company/hooks/useCompany";
 import { useProjects } from "@/features/portal/hooks/useProjects";
 import { Badge, Card, Empty, Loaded } from "@/features/projects/components/ui";
 import { PROJECT_STATUS } from "@/features/projects/labels";
 
 export default function ProjectsPage() {
+  const company = useCompany();
   const projects = useProjects();
   return (
     <>
@@ -12,12 +14,14 @@ export default function ProjectsPage() {
           <h1>사업 관리</h1>
           <p>등록한 사업과 진행 상태를 확인해요.</p>
         </div>
-        <Link className="pg-btn primary" to="/projects/new">
-          사업 등록
-        </Link>
+        {company?.status === "APPROVED" && (
+          <Link className="pg-btn primary" to="/projects/new">
+            사업 등록
+          </Link>
+        )}
       </div>
       <Loaded query={projects}>
-        {(items) => (
+        {({ items }) => (
           <Card>
             {items.length ? (
               <table className="pg-table">

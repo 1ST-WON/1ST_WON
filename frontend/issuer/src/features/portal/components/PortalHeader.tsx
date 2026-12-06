@@ -37,6 +37,7 @@ export function PortalHeader({ sideOpen, onToggleSide }: PortalHeaderProps) {
             <i>{initial}</i>
             {name} 대표님 <em>✦</em>
           </span>
+          <Link to="/companies">기업 관리·선택</Link>
           <LogoutButton />
         </nav>
       </div>

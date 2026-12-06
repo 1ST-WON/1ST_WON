@@ -57,7 +57,7 @@ export default function OverviewTab({ projectId, project }: TabProps) {
     funding.data?.status === "PAID",
   ];
   const draft = project.status === "DRAFT";
-  const ready = docs.some((doc) => doc.documentType === "BUSINESS_PLAN");
+  const ready = docs.length > 0;
   const latestReview = reviews.data?.items[0];
 
   return (
@@ -92,7 +92,7 @@ export default function OverviewTab({ projectId, project }: TabProps) {
           </p>
         </Card>
         <Card
-          title="증빙서류"
+          title="이번에 올린 파일"
           badge={
             draft ? (
               <Badge tone="warn">제출 전</Badge>
@@ -105,7 +105,7 @@ export default function OverviewTab({ projectId, project }: TabProps) {
             <DocTable docs={docs} />
           ) : (
             <Empty title="이 화면에서 첨부한 서류가 없어요">
-              사업계획서는 필수예요.
+              증빙을 하나 이상 첨부해 주세요.
             </Empty>
           )}
           {draft ? (
@@ -117,7 +117,7 @@ export default function OverviewTab({ projectId, project }: TabProps) {
                   <div className="pg-muted" style={{ fontSize: "0.88rem" }}>
                     {ready
                       ? "필수 서류가 모두 첨부되었어요."
-                      : "사업계획서를 첨부하면 신청할 수 있어요."}
+                      : "증빙을 첨부하면 신청할 수 있어요."}
                   </div>
                 </div>
                 <button

@@ -11,4 +11,5 @@ public record ProjectDetailResponse(
     String businessCost,
     ProjectStatus status,
     String offeringId,
-    String securityId) {}
+    String securityId,
+    String issuanceApplicationId) {}

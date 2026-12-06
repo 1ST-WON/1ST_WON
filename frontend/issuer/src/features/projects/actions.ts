@@ -1,33 +1,42 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { issuerApi } from "@/shared/api/browser-auth";
 import { ApiError } from "@/shared/api/errors";
-import { isMockMode } from "@/shared/config/env";
+import {
+  isSameIssuerSession,
+  rememberIssuerSession,
+} from "@/shared/api/sessionGuard";
 import { unwrap, useIdempotencyKey } from "./api";
 
-// 아래 동작들은 명세에서 경로 ID가 정수(int64)로 정의된 /issuer/* 경로다.
-// 프로젝트·증권 ID는 UUID라서 실서버에는 연결할 수 없고, 연결 가능해질 때까지 mock 모드에서만 쓴다.
-export const ISSUER_ACTIONS_ENABLED = isMockMode;
-const MOCK_ID = 1;
+export const VERSION_CONFLICT = "COMMON-005";
+export const KEY_REUSED = "COMMON-006";
+export const BUSINESS_RULE = "COMMON-007";
 
+// 최신 상태를 다시 받아 사용자가 다시 누르는 요청은 새 의도라서 키를 바꾼다.
+// 네트워크 오류·일시 장애는 같은 요청을 다시 보내는 것이라 키를 유지한다.
+const RENEW_KEY_ON = new Set([VERSION_CONFLICT, KEY_REUSED, BUSINESS_RULE]);
+
+export function errorCode(error: unknown) {
+  return error instanceof ApiError ? error.code : null;
+}
+
+// refreshAfter: false는 성공 뒤 조회를 한꺼번에 다시 받지 않는다. 202 뒤 반영을 재조회로 따로 확인하는 동작에 쓴다.
 function useAction<TInput, TOutput>(
   run: (input: TInput, key: string) => Promise<TOutput>,
+  { refreshAfter = true }: { refreshAfter?: boolean } = {},
 ) {
   const key = useIdempotencyKey();
   const client = useQueryClient();
   return useMutation({
     mutationFn: (input: TInput) => run(input, key.current()),
-    onSuccess: async () => {
+    onMutate: rememberIssuerSession,
+    onSuccess: async (_data, _input, started) => {
       key.renew();
-      await client.invalidateQueries();
+      if (!isSameIssuerSession(started) || !refreshAfter) return;
+      // 기다리지 않는다. 화면의 성공 콜백(재조회 시작)이 202 수신 직후에 돌게 한다.
+      void client.invalidateQueries();
     },
-    // 상태·버전 충돌로 거절되면 최신 값으로 다시 요청하므로, 같은 키에 다른 본문이 가지 않게 키를 바꾼다.
     onError: (error) => {
-      if (
-        error instanceof ApiError &&
-        error.status >= 409 &&
-        error.status <= 422
-      )
-        key.renew();
+      if (RENEW_KEY_ON.has(errorCode(error) ?? "")) key.renew();
     },
   });
 }
@@ -54,34 +63,52 @@ export function useSubmitSupplement(projectId: string) {
   );
 }
 
-export function useApplyIssuance() {
-  return useAction((_: void, key) =>
+export type IssuanceApplicationInput = {
+  reviewId: string;
+  desiredQuantity: string;
+  desiredUnitPrice: string;
+};
+
+export function useApplyIssuance(projectId: string) {
+  return useAction((input: IssuanceApplicationInput, key) =>
     unwrap(
-      issuerApi.POST(
-        "/api/v1/issuer/projects/{projectId}/issuance-applications",
-        {
-          params: {
-            path: { projectId: MOCK_ID },
-            header: { "Idempotency-Key": key },
-          },
-          body: { reviewId: MOCK_ID },
-        },
-      ),
+      issuerApi.POST("/api/v1/projects/{id}/issuance-applications", {
+        params: { path: { id: projectId }, header: { "Idempotency-Key": key } },
+        body: input,
+      }),
     ),
   );
 }
 
-export function useConsentContract() {
-  return useAction((_: void, key) =>
-    unwrap(
-      issuerApi.POST("/api/v1/issuer/contracts/{contractVersionId}/consents", {
-        params: {
-          path: { contractVersionId: MOCK_ID },
-          header: { "Idempotency-Key": key },
-        },
-        body: { accepted: true },
-      }),
-    ),
+export function useAcceptContract() {
+  return useAction(
+    (input: { contractId: string; version: number }, key) =>
+      unwrap(
+        issuerApi.POST("/api/v1/contracts/{id}/acceptances", {
+          params: {
+            path: { id: input.contractId },
+            header: { "Idempotency-Key": key },
+          },
+          body: { version: input.version },
+        }),
+      ),
+    { refreshAfter: false },
+  );
+}
+
+export function useRejectContract() {
+  return useAction(
+    (input: { contractId: string; version: number; reason?: string }, key) =>
+      unwrap(
+        issuerApi.POST("/api/v1/contracts/{id}/rejections", {
+          params: {
+            path: { id: input.contractId },
+            header: { "Idempotency-Key": key },
+          },
+          body: { version: input.version, reason: input.reason },
+        }),
+      ),
+    { refreshAfter: false },
   );
 }
 

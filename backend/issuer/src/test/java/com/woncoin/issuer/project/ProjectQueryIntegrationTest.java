@@ -40,6 +40,167 @@ class ProjectQueryIntegrationTest extends IntegrationTestSupport {
   private int createdCount;
 
   @Test
+  void 기업_필터는_소속_조건과_함께_항목과_건수를_그_기업으로_제한한다() throws Exception {
+    // given
+    long me = createUser("ceo01", "ACTIVE");
+    UUID mine = createCompany("1111111111", me);
+    createProject(mine, "A", "DRAFT");
+    createProject(mine, "B", "SUBMITTED");
+    createProject(createCompany("3333333333", me), "C", "DRAFT");
+    createProject(createCompany("2222222222", createUser("ceo02", "ACTIVE")), "D", "DRAFT");
+
+    // when
+    String selected = body(perform(me, get(URL).param("companyId", mine.toString())));
+
+    // then
+    assertThat(JsonPath.<List<String>>read(selected, "$.items[*].name"))
+        .containsExactlyInAnyOrder("A", "B");
+    assertThat(JsonPath.<Integer>read(selected, "$.totalCount")).isEqualTo(2);
+  }
+
+  @Test
+  void 비소속_기업과_없는_기업으로_거르면_같은_404_COMMON_004다() throws Exception {
+    // given
+    long me = createUser("ceo01", "ACTIVE");
+    createProject(createCompany("1111111111", me), "A", "DRAFT");
+    UUID foreign = createCompany("2222222222", createUser("ceo02", "ACTIVE"));
+    createProject(foreign, "B", "DRAFT");
+
+    // when
+    ResultActions notMember = perform(me, get(URL).param("companyId", foreign.toString()));
+    ResultActions missing = perform(me, get(URL).param("companyId", UUID.randomUUID().toString()));
+
+    // then
+    expectProblem(notMember, 404, "COMMON-004");
+    expectProblem(missing, 404, "COMMON-004");
+    assertThat(body(missing)).isEqualTo(body(notMember));
+  }
+
+  @Test
+  void 빈_companyId는_지정하지_않은_것과_같다() throws Exception {
+    // given
+    long me = createUser("ceo01", "ACTIVE");
+    createProject(createCompany("1111111111", me), "A", "DRAFT");
+    createProject(createCompany("3333333333", me), "B", "DRAFT");
+
+    // when
+    String result = body(perform(me, get(URL).param("companyId", "")));
+
+    // then
+    assertThat(JsonPath.<Integer>read(result, "$.totalCount")).isEqualTo(2);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"not-a-uuid", " 00000000-0000-0000-0000-000000000001"})
+  void companyId_형식이_틀리면_400_COMMON_001이다(String companyId) throws Exception {
+    // given
+    long me = createUser("ceo01", "ACTIVE");
+
+    // when
+    ResultActions result = perform(me, get(URL).param("companyId", companyId));
+
+    // then
+    expectProblem(result, 400, "COMMON-001");
+  }
+
+  @Test
+  void companyId가_두_번_오면_400_COMMON_001이다() throws Exception {
+    // given
+    long me = createUser("ceo01", "ACTIVE");
+    UUID mine = createCompany("1111111111", me);
+
+    // when
+    ResultActions result =
+        perform(me, get(URL).param("companyId", mine.toString(), mine.toString()));
+
+    // then
+    expectProblem(result, 400, "COMMON-001");
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {0, 1, 2})
+  void 내_소속_기업만_건수와_목록에_포함한다(int count) throws Exception {
+    // given
+    long me = createUser("ceo01", "ACTIVE");
+    var expected = new java.util.ArrayList<String>();
+    for (int i = 0; i < count; i++) {
+      expected.add(createCompany("111111111" + i, me).toString());
+    }
+    createCompany("2222222222", createUser("ceo02", "ACTIVE"));
+
+    // when
+    String result = body(perform(me, get("/api/v1/companies")));
+
+    // then
+    assertThat(JsonPath.<List<String>>read(result, "$.items[*].companyId"))
+        .containsExactlyInAnyOrderElementsOf(expected);
+    assertThat(JsonPath.<Integer>read(result, "$.totalCount")).isEqualTo(count);
+  }
+
+  @Test
+  void 기업_목록은_page와_size_쿼리만_반영한다() throws Exception {
+    // given
+    long me = createUser("ceo01", "ACTIVE");
+    createCompany("1111111111", me);
+    createCompany("1111111112", me);
+
+    // when
+    String exact =
+        body(perform(me, get("/api/v1/companies").param("page", "1").param("size", "1")));
+
+    // then
+    assertThat(JsonPath.<Integer>read(exact, "$.page")).isOne();
+    assertThat(JsonPath.<Integer>read(exact, "$.size")).isOne();
+    assertThat(JsonPath.<List<?>>read(exact, "$.items")).hasSize(1);
+    assertThat(JsonPath.<Integer>read(exact, "$.totalCount")).isEqualTo(2);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"!page=1&!size=1", "_page=1&_size=1", "!page=1&_page=x"})
+  void 기업_목록은_접두사가_붙은_파라미터로_페이지가_바뀌지_않는다(String query) throws Exception {
+    // given
+    long me = createUser("ceo01", "ACTIVE");
+    createCompany("1111111111", me);
+    createCompany("1111111112", me);
+
+    // when
+    String result = body(perform(me, get("/api/v1/companies?" + query)));
+
+    // then
+    assertThat(JsonPath.<Integer>read(result, "$.page")).isZero();
+    assertThat(JsonPath.<Integer>read(result, "$.size")).isEqualTo(20);
+    assertThat(JsonPath.<List<?>>read(result, "$.items")).hasSize(2);
+  }
+
+  @Test
+  void 기업_목록은_같은_이름의_헤더로_페이지가_바뀌지_않는다() throws Exception {
+    // given
+    long me = createUser("ceo01", "ACTIVE");
+    createCompany("1111111111", me);
+    createCompany("1111111112", me);
+
+    // when
+    String result =
+        body(perform(me, get("/api/v1/companies").header("page", "1").header("size", "1")));
+
+    // then
+    assertThat(JsonPath.<Integer>read(result, "$.page")).isZero();
+    assertThat(JsonPath.<List<?>>read(result, "$.items")).hasSize(2);
+  }
+
+  @Test
+  void 토큰_없이_기업_목록을_조회하면_401이다() throws Exception {
+    // given
+    var request = get("/api/v1/companies");
+
+    // when
+    var result = mockMvc.perform(request);
+
+    // then
+    result.andExpect(status().isUnauthorized());
+  }
+
+  @Test
   void 소속_기업들의_사업만_페이지와_totalCount에_들어가고_타사_사업은_빠진다() throws Exception {
     // given
     long me = createUser("ceo01", "ACTIVE");
@@ -207,8 +368,48 @@ class ProjectQueryIntegrationTest extends IntegrationTestSupport {
                         + company
                         + "\",\"name\":\"A\",\"summary\":\"요약\",\"fundingPurpose\":\"외주 생산\""
                         + ",\"businessCost\":\"9999999999999999999\",\"status\":\"APPROVED\""
-                        + ",\"offeringId\":null,\"securityId\":null}",
+                        + ",\"offeringId\":null,\"securityId\":null,\"issuanceApplicationId\":null}",
                     JsonCompareMode.STRICT));
+  }
+
+  @Test
+  void 발행_신청한_내_사업_상세는_issuanceApplicationId를_돌려준다() throws Exception {
+    // given
+    long me = createUser("ceo01", "ACTIVE");
+    String projectId = createProject(createCompany("1111111111", me), "A", "APPROVED");
+    UUID application = UUID.randomUUID();
+    ADMIN_JDBC.update(
+        "UPDATE issuer.projects SET issuance_application_id = ? WHERE id = ?",
+        application,
+        UUID.fromString(projectId));
+
+    // when
+    String detail = body(perform(me, get(URL + "/" + projectId)));
+
+    // then
+    assertThat(JsonPath.<String>read(detail, "$.issuanceApplicationId"))
+        .isEqualTo(application.toString());
+  }
+
+  @Test
+  void 남의_사업은_발행_신청이_있어도_404_COMMON_004이고_issuanceApplicationId를_노출하지_않는다() throws Exception {
+    // given
+    long me = createUser("ceo01", "ACTIVE");
+    long other = createUser("ceo02", "ACTIVE");
+    createCompany("1111111111", me);
+    String foreign = createProject(createCompany("2222222222", other), "A", "APPROVED");
+    UUID application = UUID.randomUUID();
+    ADMIN_JDBC.update(
+        "UPDATE issuer.projects SET issuance_application_id = ? WHERE id = ?",
+        application,
+        UUID.fromString(foreign));
+
+    // when
+    ResultActions result = perform(me, get(URL + "/" + foreign));
+
+    // then
+    expectProblem(result, 404, "COMMON-004");
+    assertThat(body(result)).doesNotContain(application.toString());
   }
 
   @Test

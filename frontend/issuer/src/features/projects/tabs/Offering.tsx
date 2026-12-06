@@ -1,7 +1,12 @@
 import { formatQuantity, formatWon } from "@/shared/lib/money";
 import { useAllocation, useOffering } from "../api";
 import { Badge, Card, Empty, Kv, Loaded } from "../components/ui";
-import { dateTime, OFFERING_STATUS } from "../labels";
+import {
+  dateTime,
+  failureReasonLabel,
+  OFFERING_STATUS,
+  statusLabel,
+} from "../labels";
 import type { TabProps } from "./types";
 
 export default function OfferingTab({ project }: TabProps) {
@@ -25,8 +30,8 @@ export default function OfferingTab({ project }: TabProps) {
             <Card
               title="공모·청약"
               badge={
-                <Badge tone={OFFERING_STATUS[data.status]?.tone}>
-                  {OFFERING_STATUS[data.status]?.label ?? data.status}
+                <Badge tone={statusLabel(OFFERING_STATUS, data.status).tone}>
+                  {statusLabel(OFFERING_STATUS, data.status).label}
                 </Badge>
               }
             >
@@ -49,13 +54,19 @@ export default function OfferingTab({ project }: TabProps) {
                   <Card title="배정 결과">
                     <Kv
                       rows={[
-                        ["결과", result.status],
+                        [
+                          "결과",
+                          statusLabel(OFFERING_STATUS, result.status).label,
+                        ],
                         ["배정 좌수", formatQuantity(result.allocatedTotal)],
                         [
                           "납입 확인 좌수",
                           formatQuantity(result.validPaidQuantity),
                         ],
-                        ["미성립 사유", result.failureReason ?? "-"],
+                        [
+                          "미성립 사유",
+                          failureReasonLabel(result.failureReason),
+                        ],
                       ]}
                     />
                   </Card>

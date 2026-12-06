@@ -9,6 +9,7 @@ import com.woncoin.issuer.auth.entity.User;
 import com.woncoin.issuer.auth.repository.UserRepository;
 import com.woncoin.issuer.auth.repository.UserRepository.LockedUser;
 import com.woncoin.issuer.company.CompanyErrorCode;
+import com.woncoin.issuer.company.dto.CompanyListResponse;
 import com.woncoin.issuer.company.dto.CompanyRegistrationRequestedEvent;
 import com.woncoin.issuer.company.dto.CompanyRegistrationResponse;
 import com.woncoin.issuer.company.dto.CompanyRegistrationStatusResponse;
@@ -20,6 +21,7 @@ import com.woncoin.issuer.company.entity.CompanyStatus;
 import com.woncoin.issuer.company.repository.CompanyMemberRepository;
 import com.woncoin.issuer.company.repository.CompanyRepository;
 import com.woncoin.issuer.global.outbox.IssuerEventTypes;
+import com.woncoin.issuer.global.paging.PageCondition;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -29,6 +31,7 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -82,8 +85,7 @@ public class CompanyService {
         () -> requestAgain(companyId));
   }
 
-  @Transactional(readOnly = true)
-  public CompanyRegistrationStatusResponse registration(long userId, UUID companyId) {
+  private void requireActive(long userId) {
     User user =
         userRepository
             .findById(userId)
@@ -91,6 +93,25 @@ public class CompanyService {
     if (!user.isActive()) {
       throw new BusinessException(AuthErrorCode.INACTIVE_ACCOUNT);
     }
+  }
+
+  @Transactional(readOnly = true)
+  public CompanyListResponse list(long userId, PageCondition condition) {
+    requireActive(userId);
+    var page =
+        companyRepository.findOfMember(
+            userId, PageRequest.of(condition.pageNumber(), condition.pageSize()));
+    return new CompanyListResponse(
+        page.map(c -> new CompanyListResponse.Item(c.getId(), c.getName(), c.getStatus()))
+            .getContent(),
+        page.getNumber(),
+        page.getSize(),
+        page.getTotalElements());
+  }
+
+  @Transactional(readOnly = true)
+  public CompanyRegistrationStatusResponse registration(long userId, UUID companyId) {
+    requireActive(userId);
     companyAccessService.requireMember(userId, companyId);
     Company company =
         companyRepository

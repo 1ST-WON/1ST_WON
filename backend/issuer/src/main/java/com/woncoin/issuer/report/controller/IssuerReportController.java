@@ -1,7 +1,7 @@
 package com.woncoin.issuer.report.controller;
 
+import com.woncoin.issuer.global.paging.PageCondition;
 import com.woncoin.issuer.report.dto.IssuerReports.*;
-import com.woncoin.issuer.report.dto.ReportPageCondition;
 import com.woncoin.issuer.report.service.IssuerReportService;
 import jakarta.validation.Valid;
 import java.time.Instant;
@@ -25,7 +25,7 @@ public class IssuerReportController {
   }
 
   // @ModelAttribute는 같은 이름의 헤더와 !·_ 접두사 파라미터도 바인딩한다. 페이지 조건은 그 이름의 쿼리 파라미터에서만 받는다.
-  @InitBinder("reportPageCondition")
+  @InitBinder("pageCondition")
   void queryParametersOnly(WebDataBinder binder) {
     ((ExtendedServletRequestDataBinder) binder).setHeaderPredicate(name -> false);
     binder.setFieldDefaultPrefix(null);
@@ -36,7 +36,7 @@ public class IssuerReportController {
   public Reviews reviews(
       @AuthenticationPrincipal Jwt jwt,
       @PathVariable UUID id,
-      @Valid @ModelAttribute ReportPageCondition page) {
+      @Valid @ModelAttribute PageCondition page) {
     return reports.reviews(Long.parseLong(jwt.getSubject()), id, page);
   }
 
@@ -44,7 +44,7 @@ public class IssuerReportController {
   public Valuations valuations(
       @AuthenticationPrincipal Jwt jwt,
       @PathVariable UUID id,
-      @Valid @ModelAttribute ReportPageCondition page) {
+      @Valid @ModelAttribute PageCondition page) {
     return reports.valuations(Long.parseLong(jwt.getSubject()), id, page);
   }
 
@@ -57,7 +57,7 @@ public class IssuerReportController {
   public Distributions distributions(
       @AuthenticationPrincipal Jwt jwt,
       @PathVariable UUID id,
-      @Valid @ModelAttribute ReportPageCondition page) {
+      @Valid @ModelAttribute PageCondition page) {
     return reports.distributions(Long.parseLong(jwt.getSubject()), id, page);
   }
 
