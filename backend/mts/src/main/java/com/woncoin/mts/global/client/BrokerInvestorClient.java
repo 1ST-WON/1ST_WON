@@ -4,6 +4,7 @@ import com.woncoin.common.exception.BusinessException;
 import com.woncoin.common.exception.CommonErrorCode;
 import com.woncoin.common.exception.ErrorCode;
 import com.woncoin.common.logging.RequestIdPropagator;
+import com.woncoin.common.mts.AccountPin;
 import com.woncoin.common.mts.InvestorReadiness.*;
 import com.woncoin.common.mts.PublicOfferings;
 import com.woncoin.common.mts.PublicOfferings.Filter;
@@ -85,6 +86,17 @@ public class BrokerInvestorClient {
                     code = mapper.readTree(response.getBody()).path("code").stringValue("");
                   } catch (IOException | tools.jackson.core.JacksonException e) {
                     throw unavailable();
+                  }
+                  String pinDetail =
+                      switch (code) {
+                        case "PIN-001" -> "계좌 비밀번호를 먼저 등록해 주세요.";
+                        case "PIN-002" -> "계좌 비밀번호가 이미 등록되어 있습니다.";
+                        case "PIN-003" -> "계좌 비밀번호가 올바르지 않습니다.";
+                        case "PIN-004" -> "실패 횟수를 초과했습니다. 잠시 후 다시 시도해 주세요.";
+                        default -> null;
+                      };
+                  if (pinDetail != null) {
+                    throw new BusinessException(new RemoteError(status, code, pinDetail));
                   }
                   if (!code.matches("(COMMON|OFFER|TRADE)-[0-9]{3}")) throw unavailable();
                   throw new BusinessException(
@@ -216,12 +228,30 @@ public class BrokerInvestorClient {
         authorize(broker.get().uri(PREFIX + "/accounts"), actor).retrieve().body(Account.class));
   }
 
-  public Account open(String actor, String key) {
+  public Account open(String actor, String key, AccountPin request) {
     return read(() ->
         authorize(broker.post().uri(PREFIX + "/accounts"), actor)
             .header("Idempotency-Key", key)
+            .body(request)
             .retrieve()
             .body(Account.class));
+  }
+
+  public void registerPin(String actor, UUID id, String key, AccountPin request) {
+    read(() ->
+        authorize(broker.post().uri(PREFIX + "/accounts/{id}/pin-registrations", id), actor)
+            .header("Idempotency-Key", key)
+            .body(request)
+            .retrieve()
+            .toBodilessEntity());
+  }
+
+  public void verifyPin(String actor, UUID id, AccountPin request) {
+    read(() ->
+        authorize(broker.post().uri(PREFIX + "/accounts/{id}/pin-verifications", id), actor)
+            .body(request)
+            .retrieve()
+            .toBodilessEntity());
   }
 
   public DisclosureAcknowledged acknowledge(

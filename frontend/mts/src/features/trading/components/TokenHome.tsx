@@ -6,6 +6,7 @@ import type { TokenListProps } from "../hooks/useTokenList";
 import { QuoteChange, sectorMarks } from "./QuoteValue";
 
 import "./token-home.css";
+import { TradableSecurityList } from "./TradableSecurities";
 import SortSelect from "@/shared/components/SortSelect";
 
 const img = (name: string) => `${import.meta.env.BASE_URL}images/${name}`;
@@ -111,6 +112,13 @@ export function TokenList({
           </button>
         ))}
       </div>
+
+      <section className="token-rank" aria-labelledby="tradable-heading">
+        <div className="token-rank-head">
+          <h2 id="tradable-heading">거래 가능 종목</h2>
+        </div>
+        <TradableSecurityList />
+      </section>
 
       <section className="token-rank" aria-labelledby="token-rank-title">
         <div className="token-rank-head">

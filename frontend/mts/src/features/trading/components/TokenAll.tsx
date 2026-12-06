@@ -6,6 +6,7 @@ import { compareAmount, compareProportion } from "@/shared/lib/money";
 import SortSelect from "@/shared/components/SortSelect";
 import { useTokenList } from "../hooks/useTokenList";
 import { useCatalogOfferings } from "@/features/offering/hooks/offeringContext";
+import { TradableSecurityList } from "./TradableSecurities";
 import CatalogRow from "./CatalogRow";
 import type { CatalogItem } from "./CatalogRow";
 
@@ -135,6 +136,14 @@ export default function TokenAll() {
       <div className="tall-sortbar">
         <SortSelect value={sort} options={SORTS} onChange={setSort} />
       </div>
+      {(tag === "전체" || tag === "시세 거래") && (
+        <section className="token-rank" aria-label="거래 가능 종목">
+          <div className="token-rank-head">
+            <h2>거래 가능 종목</h2>
+          </div>
+          <TradableSecurityList search={query} />
+        </section>
+      )}
       <ul className="tall-list">
         {rows.map((item) => (
           <CatalogRow

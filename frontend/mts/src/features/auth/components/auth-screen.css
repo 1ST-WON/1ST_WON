@@ -58,14 +58,17 @@
   box-shadow: 0 1px 4px #26395b20;
 }
 .auth-fields,
+.account-opening-form label,
 .auth-body label {
   display: grid;
   gap: 3.5cqw;
 }
+.account-opening-form label,
 .auth-body label {
   gap: 1.4cqw;
   font-weight: 600;
 }
+.account-opening-form input,
 .auth-body input,
 .auth-body select {
   width: 100%;

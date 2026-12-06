@@ -123,6 +123,7 @@ Issuer의 Refresh Token 기록은 위 `issuer.sessions`와 사용자 관계를 �
 | `broker.investor_verifications` | `(investor_id) → broker.investors(id)`<br>`(verified_by) → broker.users(id)` |
 | `broker.investors` | 독립 테이블 또는 외부 논리 참조 |
 | `broker.securities_accounts` | `(institution_id) → broker.institutions(id)`<br>`(investor_id) → broker.investors(id)` |
+| `broker.account_pins` | `(account_id) → broker.securities_accounts(id)` |
 | `broker.wallet_bindings` | `(account_id) → broker.securities_accounts(id)` |
 
 ### create_broker_chain_operations

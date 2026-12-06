@@ -8,6 +8,7 @@ import com.woncoin.broker.trading.service.TradeAmounts;
 import com.woncoin.common.exception.BusinessException;
 import com.woncoin.common.exception.CommonErrorCode;
 import com.woncoin.common.exception.ErrorCode;
+import com.woncoin.common.mts.AccountPin;
 import com.woncoin.common.mts.InvestorReadiness.Account;
 import com.woncoin.common.mts.InvestorReadiness.DisclosureAcknowledged;
 import com.woncoin.common.mts.InvestorReadiness.DisclosureRequest;
@@ -18,6 +19,7 @@ import java.math.BigInteger;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
@@ -36,6 +38,8 @@ public class InvestorReadinessService {
   private final InvestorSubscriptionRepository subscriptions;
   private final BrokerIdempotencyService idempotency;
   private final Clock clock;
+  private final AccountPinService pins;
+  private final Optional<DemoAccountActivation> demoActivation;
 
   @Transactional(readOnly = true)
   public Account account(long actor) {
@@ -43,12 +47,13 @@ public class InvestorReadinessService {
   }
 
   @Transactional
-  public Account open(long actor, String key) {
+  public Account open(long actor, String key, AccountPin request) {
+    var requestedAt = clock.instant();
     return idempotency.execute(
         "mts:" + actor,
         "/accounts",
         key,
-        null,
+        pins.fingerprint(actor, "/accounts", key, request),
         HttpStatus.ACCEPTED,
         Account.class,
         () -> {
@@ -56,7 +61,15 @@ public class InvestorReadinessService {
           if ("SUSPENDED".equals(investor.status())) {
             throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
           }
-          return repository.account(actor).orElseGet(() -> repository.open(investor.id()));
+          return repository
+              .account(actor)
+              .orElseGet(() -> {
+                var account = repository.open(investor.id());
+                pins.recordForNewAccount(account.accountId(), request);
+                demoActivation.ifPresent(
+                    activation -> activation.schedule(account.accountId(), requestedAt));
+                return account(actor);
+              });
         });
   }
 

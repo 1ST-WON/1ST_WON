@@ -105,7 +105,9 @@ class InvestorActivityIntegrationTest extends IntegrationTestSupport {
             post("/api/v1/accounts")
                 .with(investor)
                 .header("X-Mts-User-Id", "999")
-                .header("Idempotency-Key", "open-1"));
+                .header("Idempotency-Key", "open-1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"accountPin\":\"0123\"}"));
     var openRequest = CAPTURED.get();
     var retrieved = mvc.perform(get("/api/v1/accounts").with(investor));
     // then
@@ -114,9 +116,69 @@ class InvestorActivityIntegrationTest extends IntegrationTestSupport {
         .andExpect(header().string("Location", "/api/v1/accounts"));
     retrieved
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.accountId").value(ACCOUNT.toString()));
+        .andExpect(jsonPath("$.accountId").value(ACCOUNT.toString()))
+        .andExpect(jsonPath("$.pinRegistered").value(true));
     assertThat(openRequest)
         .isEqualTo(new Seen("Bearer " + TOKEN, "117", "open-1", "/api/v1/internal/mts/accounts"));
+  }
+
+  @Test
+  void 모의_계좌_개설은_네_자리_문자열_비밀번호를_필수로_받는다() throws Exception {
+    // given
+    var investor = jwt().jwt(token -> token.subject("117"));
+    // when
+    for (String body :
+        new String[] {"", "{}", "{\"accountPin\":1234}", "{\"accountPin\":\"12a4\"}"}) {
+      // then
+      mvc.perform(
+              post("/api/v1/accounts")
+                  .with(investor)
+                  .header("Idempotency-Key", "invalid-pin")
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content(body))
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.code").value("COMMON-001"));
+    }
+  }
+
+  @Test
+  void 최초_등록과_검증을_위임하고_잠금_오류를_유지한다() throws Exception {
+    // given
+    var investor = jwt().jwt(token -> token.subject("117"));
+    String base = "/api/v1/accounts/" + ACCOUNT;
+    String pin = "{\"accountPin\":\"0123\"}";
+    // when
+    var registered =
+        mvc.perform(
+            post(base + "/pin-registrations")
+                .with(investor)
+                .header("Idempotency-Key", "register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(pin));
+    var registration = CAPTURED.get();
+    var verified =
+        mvc.perform(
+            post(base + "/pin-verifications")
+                .with(investor)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(pin));
+    var locked =
+        mvc.perform(
+            post(base + "/pin-verifications")
+                .with(investor)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"accountPin\":\"4321\"}"));
+    // then
+    registered.andExpect(status().isNoContent());
+    assertThat(registration)
+        .isEqualTo(
+            new Seen(
+                "Bearer " + TOKEN,
+                "117",
+                "register",
+                "/api/v1/internal/mts/accounts/" + ACCOUNT + "/pin-registrations"));
+    verified.andExpect(status().isNoContent());
+    locked.andExpect(status().isTooManyRequests()).andExpect(jsonPath("$.code").value("PIN-004"));
   }
 
   @Test
@@ -203,11 +265,19 @@ class InvestorActivityIntegrationTest extends IntegrationTestSupport {
             String method = exchange.getRequestMethod();
             int statusCode = 201;
             String response;
-            if (path.endsWith("/accounts")) {
+            if (path.endsWith("/pin-registrations")
+                || (path.endsWith("/pin-verifications") && input.contains("\"0123\""))) {
+              exchange.sendResponseHeaders(204, -1);
+              exchange.close();
+              return;
+            } else if (path.endsWith("/pin-verifications")) {
+              statusCode = 429;
+              response = "{\"code\":\"PIN-004\"}";
+            } else if (path.endsWith("/accounts")) {
               statusCode = "POST".equals(method) ? 202 : 200;
               response =
                   """
-                  {"accountId":"%s","status":"PENDING","subscriptionEnabled":false,"tradingEnabled":false}
+                  {"accountId":"%s","status":"PENDING","subscriptionEnabled":false,"tradingEnabled":false,"pinRegistered":true}
                   """
                       .formatted(ACCOUNT);
             } else if (path.endsWith("/disclosure-acknowledgments")) {

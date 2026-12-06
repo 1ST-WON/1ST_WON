@@ -17,7 +17,11 @@ public final class InvestorReadiness {
   private InvestorReadiness() {}
 
   public record Account(
-      UUID accountId, String status, boolean subscriptionEnabled, boolean tradingEnabled) {}
+      UUID accountId,
+      String status,
+      boolean subscriptionEnabled,
+      boolean tradingEnabled,
+      boolean pinRegistered) {}
 
   public record DisclosureRequest(
       @NotNull UUID accountId, @NotNull @PositiveOrZero Integer disclosureVersion) {}

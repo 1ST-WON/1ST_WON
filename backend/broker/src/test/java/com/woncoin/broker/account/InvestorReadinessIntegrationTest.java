@@ -6,9 +6,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.woncoin.broker.account.service.AccountPinService;
 import com.woncoin.broker.account.service.InvestorReadinessService;
 import com.woncoin.broker.global.support.IntegrationTestSupport;
 import com.woncoin.common.exception.BusinessException;
+import com.woncoin.common.mts.AccountPin;
 import com.woncoin.common.mts.InvestorReadiness.DisclosureRequest;
 import com.woncoin.common.mts.InvestorReadiness.OrderValidationRequest;
 import java.nio.file.Files;
@@ -18,6 +20,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -37,6 +40,7 @@ class InvestorReadinessIntegrationTest extends IntegrationTestSupport {
   private static final UUID SECURITY = UUID.fromString("92000000-0000-4000-8000-000000000010");
 
   @Autowired private InvestorReadinessService readiness;
+  @Autowired private AccountPinService pins;
   @Autowired private JdbcTemplate jdbc;
   @Autowired private MockMvc mvc;
 
@@ -45,13 +49,23 @@ class InvestorReadinessIntegrationTest extends IntegrationTestSupport {
     // given
     long actor = 110_027L;
     // when
-    var initial = readiness.open(actor, "open-account");
-    var replay = readiness.open(actor, "open-account");
-    var anotherKey = readiness.open(actor, "open-account-again");
+    var initial = readiness.open(actor, "open-account", new AccountPin("0123"));
+    var replay = readiness.open(actor, "open-account", new AccountPin("0123"));
+    var anotherKey = readiness.open(actor, "open-account-again", new AccountPin("0123"));
     // then
     assertThat(initial.status()).isEqualTo("PENDING");
     assertThat(initial.subscriptionEnabled()).isFalse();
     assertThat(initial.tradingEnabled()).isFalse();
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT demo_activation_due_at IS NULL FROM broker.securities_accounts WHERE id = ?",
+                Boolean.class,
+                initial.accountId()))
+        .isTrue();
+    assertThat(initial.pinRegistered()).isTrue();
+    assertThatThrownBy(() -> readiness.open(actor, "open-account", new AccountPin("4321")))
+        .isInstanceOf(BusinessException.class)
+        .hasMessage("COMMON-006");
     assertThat(replay).isEqualTo(initial);
     assertThat(anotherKey).isEqualTo(initial);
     assertThat(readiness.account(actor)).isEqualTo(initial);
@@ -64,6 +78,75 @@ class InvestorReadinessIntegrationTest extends IntegrationTestSupport {
                 String.class,
                 initial.accountId()))
         .isEqualTo("0");
+  }
+
+  @Test
+  void 기존_계좌는_한_번만_PIN을_설정하고_다른_투자자에게_노출하지_않는다() throws Exception {
+    // given
+    seed();
+    var pin = new AccountPin("0123");
+    // when
+    assertThat(readiness.account(ACTOR).pinRegistered()).isFalse();
+    pins.register(ACTOR, ACCOUNT, "first-pin", pin);
+    pins.register(ACTOR, ACCOUNT, "first-pin", pin);
+    // then
+    assertThat(readiness.account(ACTOR).pinRegistered()).isTrue();
+    assertThatThrownBy(() -> pins.register(ACTOR, ACCOUNT, "second-pin", new AccountPin("4321")))
+        .isInstanceOf(BusinessException.class)
+        .hasMessage("PIN-002");
+    assertThatThrownBy(() -> pins.register(ACTOR + 1, ACCOUNT, "foreign-pin", pin))
+        .isInstanceOf(BusinessException.class)
+        .hasMessage("COMMON-004");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT pin_hash FROM broker.account_pins WHERE account_id = ?",
+                String.class,
+                ACCOUNT))
+        .isNotEqualTo(pin.accountPin());
+  }
+
+  @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  void 비밀번호_연속_실패는_유지되고_잠금_만료_후_올바른_입력으로_초기화된다() {
+    // given
+    long actor = 130_027L;
+    var pin = new AccountPin("0123");
+    var wrong = new AccountPin("4321");
+    var account = readiness.open(actor, "lock-open", pin).accountId();
+    try {
+      // when
+      for (int count = 1; count < 5; count++) {
+        assertThatThrownBy(() -> pins.verify(actor, account, wrong))
+            .isInstanceOf(BusinessException.class)
+            .hasMessage("PIN-003");
+      }
+      assertThatThrownBy(() -> pins.verify(actor, account, wrong))
+          .isInstanceOf(BusinessException.class)
+          .hasMessage("PIN-004");
+      // then
+      assertThatThrownBy(() -> pins.verify(actor, account, pin))
+          .isInstanceOf(BusinessException.class)
+          .hasMessage("PIN-004");
+      assertThatThrownBy(() -> pins.verify(actor + 1, account, pin))
+          .isInstanceOf(BusinessException.class)
+          .hasMessage("COMMON-004");
+      ADMIN_JDBC.update(
+          "UPDATE broker.account_pins SET locked_until = now() - interval '1 second' WHERE account_id = ?",
+          account);
+      pins.verify(actor, account, pin);
+      assertThat(
+              jdbc.queryForObject(
+                  "SELECT failed_attempts FROM broker.account_pins WHERE account_id = ?",
+                  Integer.class,
+                  account))
+          .isZero();
+    } finally {
+      ADMIN_JDBC.update("DELETE FROM broker.cash_balances WHERE account_id = ?", account);
+      ADMIN_JDBC.update("DELETE FROM broker.securities_accounts WHERE id = ?", account);
+      ADMIN_JDBC.update("DELETE FROM broker.investors WHERE mts_user_id = ?", actor);
+      ADMIN_JDBC.update(
+          "DELETE FROM broker.idempotency_records WHERE actor_id = ?", "mts:" + actor);
+    }
   }
 
   @Test
@@ -82,12 +165,12 @@ class InvestorReadinessIntegrationTest extends IntegrationTestSupport {
       var first =
           executor.submit(() -> {
             barrier.await(5, TimeUnit.SECONDS);
-            return readiness.open(actor, "concurrent-first");
+            return readiness.open(actor, "concurrent-first", new AccountPin("0123"));
           });
       var second =
           executor.submit(() -> {
             barrier.await(5, TimeUnit.SECONDS);
-            return readiness.open(actor, "concurrent-second");
+            return readiness.open(actor, "concurrent-second", new AccountPin("0123"));
           });
       // then
       assertThat(second.get(10, TimeUnit.SECONDS).accountId())
@@ -199,7 +282,9 @@ class InvestorReadinessIntegrationTest extends IntegrationTestSupport {
             post(path)
                 .header("X-Mts-User-Id", ACTOR)
                 .header("Idempotency-Key", "open")
-                .header("Authorization", "Bearer mts-test-service-token-for-local-http-only"));
+                .header("Authorization", "Bearer mts-test-service-token-for-local-http-only")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"accountPin\":\"0123\"}"));
     // then
     missing.andExpect(status().isUnauthorized());
     valid.andExpect(status().isAccepted()).andExpect(jsonPath("$.tradingEnabled").value(false));
