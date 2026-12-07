@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { DOC_TYPES, dateTime, type DocType } from "../labels";
 import {
   useUploadDocument,
@@ -6,12 +5,9 @@ import {
   type ProjectDocument,
   type UploadedDoc,
 } from "../api";
-import { ErrorNote } from "./ui";
+import { AttachmentForm } from "@/shared/components/AttachmentForm";
 
-const MAX_BYTES = 10 * 1024 * 1024;
-
-const DEFAULT_HINT =
-  "PDF·JPG·PNG · 10MB 이하 · 심사 신청 후에는 변경할 수 없어요.";
+const DEFAULT_HINT = "심사 신청 후에는 변경할 수 없어요.";
 
 export function DocUpload({
   projectId,
@@ -24,63 +20,15 @@ export function DocUpload({
   defaultType?: DocType;
   hint?: string;
 }) {
-  const [documentType, setDocumentType] = useState<DocType>(defaultType);
-  const [file, setFile] = useState<File | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
-  const upload = useUploadDocument(projectId, (doc) => {
-    onUploaded?.(doc);
-    setFile(null);
-  });
-
-  const submit = () => {
-    setProblem(null);
-    if (!file) return setProblem("첨부할 파일을 선택해 주세요.");
-    if (file.size > MAX_BYTES)
-      return setProblem("파일은 10MB 이하만 올릴 수 있어요.");
-    upload.mutate({ file, documentType });
-  };
-
+  const upload = useUploadDocument(projectId, (doc) => onUploaded?.(doc));
   return (
     <div style={{ marginTop: 14 }}>
-      <div className="pg-row" style={{ alignItems: "flex-start" }}>
-        <select
-          className="pg-input"
-          style={{ width: 160 }}
-          value={documentType}
-          onChange={(e) => setDocumentType(e.target.value as DocType)}
-          aria-label="서류 유형"
-        >
-          {Object.entries(DOC_TYPES).map(([key, label]) => (
-            <option key={key} value={key}>
-              {label}
-            </option>
-          ))}
-        </select>
-        <input
-          key={file?.name ?? "empty"}
-          className="pg-input"
-          style={{ flex: 1, minWidth: 200 }}
-          type="file"
-          accept=".pdf,.png,.jpg,.jpeg"
-          aria-label="첨부 파일"
-          onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-        />
-        <button
-          className="pg-btn"
-          type="button"
-          disabled={upload.isPending}
-          onClick={submit}
-        >
-          {upload.isPending ? "첨부 중…" : "첨부"}
-        </button>
-      </div>
-      {problem && (
-        <p role="alert" className="pg-err">
-          {problem}
-        </p>
-      )}
-      {upload.isError && <ErrorNote error={upload.error} />}
-      <p className="pg-hint">{hint}</p>
+      <AttachmentForm
+        types={DOC_TYPES}
+        defaultType={defaultType}
+        upload={upload}
+        hint={hint}
+      />
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { BrandLogo } from "@/shared/components/BrandLogo";
 import { LogoutButton } from "@/features/auth/components/LogoutButton";
 import { useCompany } from "@/features/company/hooks/useCompany";
 
@@ -25,11 +26,8 @@ export function PortalHeader({ sideOpen, onToggleSide }: PortalHeaderProps) {
             <span></span>
             <span></span>
           </button>
-          <Link className="lp-logo" to="/" aria-label="우리투자증권">
-            <img
-              src={`${import.meta.env.BASE_URL}img/logo-woori.png`}
-              alt="우리투자증권"
-            />
+          <Link to="/" aria-label="1ST WON 기업용 홈">
+            <BrandLogo />
           </Link>
         </div>
         <nav className="ap-nav" aria-label="메인 메뉴">

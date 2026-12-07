@@ -233,7 +233,8 @@ class CompanyRegistrationRequestIntegrationTest extends IntegrationTestSupport {
                     post("/api/v1/companies")
                         .header("Idempotency-Key", "key-register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"businessNumber\":\"1234567890\",\"name\":\"원코인\"}"))
+                        .content(
+                            "{\"businessNumber\":\"1234567890\",\"name\":\"원코인\",\"representativeName\":\"홍길동\",\"managerName\":\"김담당\",\"managerPhone\":\"010-1234-5678\"}"))
                 .andExpect(status().isCreated()));
     UUID company = UUID.fromString(JsonPath.read(registered, "$.companyId"));
     Instant firstRequestedAt = requestedAt(0);

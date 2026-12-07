@@ -44,7 +44,13 @@ async function signInWithCompany(
   await signInIssuer(loginId, "testpass1a");
   const { data } = await issuerApi.POST("/api/v1/companies", {
     params: { header: { "Idempotency-Key": crypto.randomUUID() } },
-    body: { name: `${loginId} 기업`, businessNumber: "1234567890" },
+    body: {
+      name: `${loginId} 기업`,
+      businessNumber: "1234567890",
+      representativeName: "홍길동",
+      managerName: "김담당",
+      managerPhone: "010-1234-5678",
+    },
   });
   decideMockCompany(data!.companyId, status, reason);
   return data!.companyId;
@@ -122,7 +128,7 @@ test("증빙 업로드가 선택 기업 404를 받으면 같은 복구를 한다
   // given
   const companyId = await signInWithCompany(t, "testrecovc", "APPROVED");
   renderPortal("/companies");
-  const input = await screen.findByLabelText("기업 증빙 파일", {}, WAIT);
+  const input = await screen.findByLabelText("첨부 파일", {}, WAIT);
   fireEvent.change(input, {
     target: {
       files: [new File(["%PDF-1.4"], "a.pdf", { type: "application/pdf" })],
@@ -131,7 +137,7 @@ test("증빙 업로드가 선택 기업 404를 받으면 같은 복구를 한다
 
   // when
   leaveMockCompany(companyId);
-  fireEvent.click(screen.getByText("증빙 업로드"));
+  fireEvent.click(screen.getByText("첨부하기"));
 
   // then
   await waitFor(() => screen.getByText(STALE_NOTICE), WAIT);
@@ -146,7 +152,7 @@ test("반려 사유와 재신청 버튼을 보여 주고 재신청 202는 접수
     "사업자등록증이 흐립니다.",
   );
   renderPortal("/companies");
-  const retry = await screen.findByText("승인 재신청", {}, WAIT);
+  const retry = await screen.findByText("정보 수정 후 다시 신청", {}, WAIT);
   const reason = screen.getByText(/사업자등록증이 흐립니다/).textContent;
 
   // when
@@ -167,7 +173,7 @@ test("승인 재신청이 선택 기업 404를 받으면 같은 복구를 한다
     "흐림",
   );
   renderPortal("/companies");
-  const retry = await screen.findByText("승인 재신청", {}, WAIT);
+  const retry = await screen.findByText("정보 수정 후 다시 신청", {}, WAIT);
 
   // when
   leaveMockCompany(companyId);

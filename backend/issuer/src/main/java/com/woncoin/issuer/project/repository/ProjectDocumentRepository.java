@@ -3,6 +3,7 @@ package com.woncoin.issuer.project.repository;
 import com.woncoin.issuer.project.entity.ProjectDocument;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -17,6 +18,8 @@ public interface ProjectDocumentRepository extends JpaRepository<ProjectDocument
               + " WHERE project_id = :projectId AND document_type = :documentType",
       nativeQuery = true)
   int nextVersion(@Param("projectId") UUID projectId, @Param("documentType") String documentType);
+
+  Optional<ProjectDocument> findByIdAndProjectId(UUID id, UUID projectId);
 
   boolean existsByObjectRef(String objectRef);
 

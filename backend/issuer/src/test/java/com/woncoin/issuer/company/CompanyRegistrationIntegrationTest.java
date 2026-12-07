@@ -539,7 +539,11 @@ class CompanyRegistrationIntegrationTest extends IntegrationTestSupport {
   }
 
   private static String body(String businessNumber, String name) {
-    return "{\"businessNumber\":\"" + businessNumber + "\",\"name\":\"" + name + "\"}";
+    return "{\"businessNumber\":\""
+        + businessNumber
+        + "\",\"name\":\""
+        + name
+        + "\",\"representativeName\":\"홍길동\",\"managerName\":\"김담당\",\"managerPhone\":\"010-1234-5678\"}";
   }
 
   private static String companyId(ResultActions result) throws Exception {

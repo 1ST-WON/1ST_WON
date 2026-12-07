@@ -1,5 +1,5 @@
-import { useContext, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useContext } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -15,23 +15,36 @@ import {
   rememberIssuerSession,
 } from "@/shared/api/sessionGuard";
 import { unwrap, useIdempotencyKey } from "@/features/projects/api";
+import { CompanyDocuments } from "./CompanyDocuments";
+import {
+  useRegistrationStatus,
+  useRetryRegistration,
+} from "./hooks/useRegistration";
 import { Card, ErrorNote } from "@/features/projects/components/ui";
-import type { paths } from "@/shared/api/schema";
 
+const PERSON_NAME_MAX = 50;
 const registration = z.object({
   name: z.string().trim().min(1, "기업명을 입력해 주세요.").max(100),
   businessNumber: z
     .string()
     .regex(/^\d{10}$/, "사업자등록번호 10자리를 입력해 주세요."),
+  representativeName: z
+    .string()
+    .trim()
+    .min(1, "대표자 이름을 입력해 주세요.")
+    .max(PERSON_NAME_MAX, "대표자 이름은 50자까지 입력할 수 있어요."),
+  managerName: z
+    .string()
+    .trim()
+    .min(1, "담당자 이름을 입력해 주세요.")
+    .max(PERSON_NAME_MAX, "담당자 이름은 50자까지 입력할 수 있어요."),
+  managerPhone: z
+    .string()
+    .regex(
+      /^[0-9-]{9,13}$/,
+      "연락처는 숫자와 하이픈으로 9~13자 입력해 주세요.",
+    ),
 });
-type DocumentType =
-  paths["/api/v1/companies/{companyId}/documents"]["post"]["requestBody"]["content"]["multipart/form-data"]["documentType"];
-const documentTypes: Record<DocumentType, string> = {
-  BUSINESS_REGISTRATION: "사업자등록증",
-  CORPORATE_REGISTRY: "법인등기부",
-  FINANCIAL_STATEMENT: "재무제표",
-  OTHER: "기타",
-};
 
 export function CompanyWorkspace() {
   const { companies, selected, select, staleNotice } =
@@ -124,6 +137,36 @@ export function CompanyRegisterForm({
             {...form.register("businessNumber")}
           />
         </label>
+        <label className="pg-field">
+          대표자 이름
+          <input
+            className="pg-input"
+            required
+            maxLength={PERSON_NAME_MAX}
+            {...form.register("representativeName")}
+          />
+        </label>
+        <label className="pg-field">
+          담당자 이름
+          <input
+            className="pg-input"
+            required
+            maxLength={PERSON_NAME_MAX}
+            {...form.register("managerName")}
+          />
+        </label>
+        <label className="pg-field">
+          담당자 연락처
+          <input
+            className="pg-input"
+            required
+            inputMode="tel"
+            autoComplete="off"
+            pattern="[0-9\-]{9,13}"
+            placeholder="숫자와 하이픈"
+            {...form.register("managerPhone")}
+          />
+        </label>
       </div>
       {Object.entries(form.formState.errors).map(([field, error]) => (
         <p key={field} role="alert">
@@ -131,76 +174,21 @@ export function CompanyRegisterForm({
         </p>
       ))}
       <button className="pg-btn primary" disabled={register.isPending}>
-        기업 등록
+        기업 등록하기
       </button>
       {register.error && <ErrorNote error={register.error} />}
     </form>
   );
 }
 
-// 승인 대기 게이트는 상태를 위쪽 표에 이미 보여 주므로 statusLine을 끄고 반려 사유만 남긴다.
-export function CompanyStatus({
-  company,
-  statusLine = true,
-}: {
-  company: Company;
-  statusLine?: boolean;
-}) {
-  const client = useQueryClient();
-  const path = { companyId: company.companyId };
-  const query = useQuery({
-    queryKey: ["registration", company.companyId],
-    queryFn: () =>
-      unwrap(
-        issuerApi.GET("/api/v1/companies/{companyId}/registration", {
-          params: { path },
-        }),
-      ),
-  });
-  const [type, setType] = useState<DocumentType>("BUSINESS_REGISTRATION");
-  const [file, setFile] = useState<File>();
-  const uploadKey = useIdempotencyKey();
-  const retryKey = useIdempotencyKey();
-  const upload = useMutation({
-    mutationFn: (document: File) => {
-      const form = new FormData();
-      form.append("file", document);
-      form.append("documentType", type);
-      return unwrap(
-        issuerApi.POST("/api/v1/companies/{companyId}/documents", {
-          params: { path, header: { "Idempotency-Key": uploadKey.current() } },
-          body: { file: "", documentType: type },
-          bodySerializer: () => form,
-        }),
-      );
-    },
-    onMutate: rememberIssuerSession,
-    onSuccess: (_data, _document, started) => {
-      uploadKey.renew();
-      if (isSameIssuerSession(started)) setFile(undefined);
-    },
-  });
-  const retry = useMutation({
-    mutationFn: () =>
-      unwrap(
-        issuerApi.POST("/api/v1/companies/{companyId}/registration-requests", {
-          params: { path, header: { "Idempotency-Key": retryKey.current() } },
-        }),
-      ),
-    onMutate: rememberIssuerSession,
-    onSuccess: async (_data, _input, started) => {
-      retryKey.renew();
-      if (!isSameIssuerSession(started)) return;
-      await Promise.all([
-        query.refetch(),
-        client.invalidateQueries({ queryKey: ["companies"] }),
-      ]);
-    },
-  });
-  useCompanyNotFound(company.companyId, query.error, upload.error, retry.error);
+// 기업 목록 화면에서 고른 기업의 승인 상태·증빙·재신청이다. 승인 대기 게이트와 같은 훅·부품을 쓴다.
+export function CompanyStatus({ company }: { company: Company }) {
+  const { query, refresh } = useRegistrationStatus(company);
+  const retry = useRetryRegistration(company.companyId, () => undefined);
+  useCompanyNotFound(company.companyId, query.error, retry.error);
   return (
     <>
-      {query.data && statusLine && (
+      {query.data && (
         <p>
           {
             { APPROVED: "승인", PENDING: "승인 대기", REJECTED: "반려" }[
@@ -210,60 +198,21 @@ export function CompanyStatus({
           {query.data.reason}
         </p>
       )}
-      {query.data?.reason && !statusLine && (
-        <p role="note">반려 사유: {query.data.reason}</p>
-      )}
-      <button
-        className="pg-btn"
-        onClick={() =>
-          void Promise.all([
-            query.refetch(),
-            client.invalidateQueries({ queryKey: ["companies"] }),
-          ])
-        }
-      >
+      <button className="pg-btn" onClick={() => void refresh()}>
         승인 상태 확인
       </button>
-      <h3>기업 증빙</h3>
-      <label>
-        서류 종류
-        <select
-          value={type}
-          onChange={(e) => setType(e.target.value as DocumentType)}
-        >
-          {Object.entries(documentTypes).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <input
-        aria-label="기업 증빙 파일"
-        key={upload.data?.documentId}
-        type="file"
-        accept=".pdf,.png,.jpg,.jpeg"
-        onChange={(e) => setFile(e.target.files?.[0])}
-      />
-      <button
-        className="pg-btn primary"
-        disabled={!file || upload.isPending}
-        onClick={() => file && upload.mutate(file)}
-      >
-        증빙 업로드
-      </button>
-      {upload.data && <p>이번에 올린 파일 · 버전 {upload.data.version}</p>}
+      <CompanyDocuments companyId={company.companyId} />
       {query.data?.status === "REJECTED" && (
         <button
           className="pg-btn"
           disabled={retry.isPending}
           onClick={() => retry.mutate()}
         >
-          승인 재신청
+          정보 수정 후 다시 신청
         </button>
       )}
       {retry.data && <p>재신청을 접수했어요.</p>}
-      {[query.error, upload.error, retry.error].map(
+      {[query.error, retry.error].map(
         (error, i) => error && <ErrorNote key={i} error={error} />,
       )}
     </>

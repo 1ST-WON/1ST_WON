@@ -9,6 +9,8 @@ import com.woncoin.issuer.auth.entity.User;
 import com.woncoin.issuer.auth.repository.UserRepository;
 import com.woncoin.issuer.auth.repository.UserRepository.LockedUser;
 import com.woncoin.issuer.company.CompanyErrorCode;
+import com.woncoin.issuer.company.dto.CompanyDocumentListResponse;
+import com.woncoin.issuer.company.dto.CompanyDocumentResponse;
 import com.woncoin.issuer.company.dto.CompanyListResponse;
 import com.woncoin.issuer.company.dto.CompanyRegistrationRequestedEvent;
 import com.woncoin.issuer.company.dto.CompanyRegistrationResponse;
@@ -18,6 +20,7 @@ import com.woncoin.issuer.company.dto.RegistrationRequestResponse;
 import com.woncoin.issuer.company.entity.Company;
 import com.woncoin.issuer.company.entity.CompanyMember;
 import com.woncoin.issuer.company.entity.CompanyStatus;
+import com.woncoin.issuer.company.repository.CompanyDocumentRepository;
 import com.woncoin.issuer.company.repository.CompanyMemberRepository;
 import com.woncoin.issuer.company.repository.CompanyRepository;
 import com.woncoin.issuer.global.outbox.IssuerEventTypes;
@@ -50,6 +53,7 @@ public class CompanyService {
 
   private final UserRepository userRepository;
   private final CompanyRepository companyRepository;
+  private final CompanyDocumentRepository companyDocumentRepository;
   private final CompanyMemberRepository companyMemberRepository;
   private final IdempotencyService idempotencyService;
   private final CompanyAccessService companyAccessService;
@@ -124,6 +128,21 @@ public class CompanyService {
         company.getStatusChangedAt());
   }
 
+  @Transactional(readOnly = true)
+  public CompanyDocumentListResponse documents(long userId, UUID companyId) {
+    requireActive(userId);
+    companyAccessService.requireMember(userId, companyId);
+    return new CompanyDocumentListResponse(
+        companyDocumentRepository.findByCompanyIdOrderByUploadedAtDescIdAsc(companyId).stream()
+            .map(document ->
+                new CompanyDocumentResponse(
+                    document.getId().toString(),
+                    document.getDocumentType(),
+                    document.getVersion(),
+                    document.getUploadedAt()))
+            .toList());
+  }
+
   // Broker 승인 결과 편지를 반영한다. 지금 기다리는 요청의 결과가 아니면 바꾸지 않고 false를 돌려준다.
   @Transactional(propagation = Propagation.MANDATORY)
   public boolean applyRegistrationDecision(
@@ -144,7 +163,15 @@ public class CompanyService {
     if (companyRepository.existsByBusinessNumber(request.businessNumber())) {
       throw new BusinessException(CompanyErrorCode.DUPLICATE_BUSINESS_NUMBER);
     }
-    Company company = saveCompany(Company.pending(request.businessNumber(), request.name(), now()));
+    Company company =
+        saveCompany(
+            Company.pending(
+                request.businessNumber(),
+                request.name(),
+                request.representativeName(),
+                request.managerName(),
+                request.managerPhone(),
+                now()));
     companyMemberRepository.saveAndFlush(CompanyMember.owner(company.getId(), userId));
     sendRegistrationRequested(company);
     return new CompanyRegistrationResponse(company.getId().toString(), company.getStatus());

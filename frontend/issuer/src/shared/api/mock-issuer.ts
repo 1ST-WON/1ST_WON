@@ -103,6 +103,12 @@ type MockCompany = CompanyItem & {
   updatedAt: string;
   reason: string | null;
   versions: Map<string, number>;
+  documents: {
+    documentId: string;
+    documentType: string;
+    version: number;
+    uploadedAt: string;
+  }[];
 };
 function accountState(demo: boolean) {
   const companies: MockCompany[] = demo
@@ -114,6 +120,7 @@ function accountState(demo: boolean) {
           updatedAt: new Date().toISOString(),
           reason: null,
           versions: new Map(),
+          documents: [],
         },
       ]
     : [];
@@ -396,6 +403,12 @@ function handleGet(path: string, url: URL): Response | undefined {
         url,
       ),
     );
+  if ((m = path.match(/^\/companies\/([\w-]+)\/documents$/))) {
+    const c = account.companies.find((c) => c.companyId === m![1]);
+    return c
+      ? json({ items: [...c.documents].reverse() })
+      : problem(404, "COMMON-004", "기업을 찾을 수 없습니다.");
+  }
   if ((m = path.match(/^\/companies\/([\w-]+)\/registration$/))) {
     const c = account.companies.find((c) => c.companyId === m![1]);
     return c
@@ -799,6 +812,12 @@ async function handlePost(
   let m: RegExpMatchArray | null;
   if (path === "/companies") {
     const body = await readBody(request);
+    if (
+      !body.representativeName?.trim() ||
+      !body.managerName?.trim() ||
+      !/^[0-9-]{9,13}$/.test(body.managerPhone ?? "")
+    )
+      return problem(400, "COMMON-001", "입력값을 확인하세요.");
     return idempotent(undefined, request, () => {
       const company: MockCompany = {
         companyId: newId(),
@@ -807,6 +826,7 @@ async function handlePost(
         updatedAt: new Date().toISOString(),
         reason: null,
         versions: new Map(),
+        documents: [],
       };
       account.companies.push(company);
       return json(
@@ -828,15 +848,14 @@ async function handlePost(
       return idempotent(undefined, request, () => {
         const version = (c.versions.get(documentType) ?? -1) + 1;
         c.versions.set(documentType, version);
-        return json(
-          {
-            documentId: newId(),
-            documentType,
-            version,
-            uploadedAt: new Date().toISOString(),
-          },
-          201,
-        );
+        const doc = {
+          documentId: newId(),
+          documentType,
+          version,
+          uploadedAt: new Date().toISOString(),
+        };
+        c.documents.push(doc);
+        return json(doc, 201);
       });
     }
     return idempotent(undefined, request, () => {

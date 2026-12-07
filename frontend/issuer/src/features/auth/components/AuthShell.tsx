@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { BrandLogo } from "@/shared/components/BrandLogo";
 
 type AuthShellProps = {
   heading: ReactNode;
@@ -25,12 +26,8 @@ export function AuthShell({
   return (
     <div className="flex min-h-screen flex-col bg-paper text-ink">
       <header className="sticky top-0 z-30 flex h-[68px] items-center justify-between border-b border-paper-line bg-paper px-5 min-[961px]:h-[86px] min-[961px]:px-12">
-        <Link to="/welcome" aria-label="우리투자증권">
-          <img
-            src={assetUrl("img/logo-woori.png")}
-            alt="우리투자증권"
-            className="h-10 w-auto"
-          />
+        <Link to="/welcome" aria-label="1ST WON 기업용 처음 화면">
+          <BrandLogo />
         </Link>
         <nav aria-label="메인 메뉴">
           {headerAction ?? (

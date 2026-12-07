@@ -49,6 +49,10 @@ public class CompanyReviewQuery {
         company.getStatusChangedAt(),
         company.getName(),
         company.getBusinessNumber(),
+        company.getRepresentativeName(),
+        company.getManagerName(),
+        company.getManagerPhone(),
+        company.getRegistrationRequestedAt(),
         documents.findByCompanyIdOrderByUploadedAtDescIdAsc(id).stream()
             .map(document ->
                 new CompanyDocumentResponse(
@@ -69,5 +73,16 @@ public class CompanyReviewQuery {
       Instant updatedAt,
       String name,
       String businessNumber,
-      List<CompanyDocumentResponse> documents) {}
+      String representativeName,
+      String managerName,
+      String managerPhone,
+      Instant requestedAt,
+      List<CompanyDocumentResponse> documents) {
+
+    // 연락처가 로그나 예외 메시지에 실리지 않도록 record 기본 toString을 쓰지 않는다.
+    @Override
+    public String toString() {
+      return "Detail[companyId=" + companyId + "]";
+    }
+  }
 }

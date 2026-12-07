@@ -331,6 +331,12 @@ Issuer 전달기(`issuer-outbox-relay`)를 서버 한 곳에서만 실행하는 
 | `status` | text | 아니오 | `'PENDING'::text` |  |
 | `review_reason` | text | 예 | — |  |
 | `status_changed_at` | timestamp with time zone | 아니오 | `now()` |  |
+| `representative_name` | text | 예 | — |  |
+| `manager_name` | text | 예 | — |  |
+| `manager_phone` | text | 예 | — |  |
+| `registration_requested_at` | timestamp with time zone | 예 | — |  |
+
+`representative_name`·`manager_name`·`manager_phone`은 기업 담당자 정보(개인정보)다. 새 등록 요청에서는 앱이 필수로 받고, 기존 행 때문에 DB는 NULL을 허용한다. 이벤트·블록체인·로그에 쓰지 않는다. `registration_requested_at`은 마지막 승인 요청(등록·재신청) 시각이며 승인·반려 후에도 유지한다. 기존 PENDING 행은 `status_changed_at`으로 채우고 그 밖의 기존 행은 NULL이다. [변경 DDL](../flyway/sql/V20261207072528__add_company_contact_and_registration_requested_at.sql)
 
 ## `issuer.company_documents`
 

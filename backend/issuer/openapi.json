@@ -169,6 +169,27 @@
                               }
                             }
                           }
+                        },
+                        "representativeName": {
+                          "type": "string",
+                          "nullable": true,
+                          "description": "기존 행은 null"
+                        },
+                        "managerName": {
+                          "type": "string",
+                          "nullable": true,
+                          "description": "기존 행은 null"
+                        },
+                        "managerPhone": {
+                          "type": "string",
+                          "nullable": true,
+                          "description": "기존 행은 null. 이벤트에는 싣지 않는다"
+                        },
+                        "requestedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true,
+                          "description": "마지막 승인 요청(등록·CEO-039 재신청) 시각. 승인·반려 후에도 유지. 기존 행은 null"
                         }
                       }
                     }
@@ -3487,6 +3508,84 @@
           },
           "503": {
             "description": "COMMON-009 저장소 일시 장애. 같은 키로 다시 보내면 된다",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "get": {
+        "operationId": "getCompanyDocuments",
+        "summary": "기업 증빙 목록",
+        "tags": [
+          "STEP 2"
+        ],
+        "x-api-id": "CEO-044",
+        "x-priority": "P2",
+        "description": "검증·처리: 요청자(토큰 sub)가 ACTIVE인지 확인한 뒤 요청자가 companyId 기업의 멤버인지 확인한다. 읽기 전용이며 잠금이 없다\n응답: 그 기업에 올린 증빙 전부(같은 documentType의 이전 버전 포함)를 uploadedAt 내림차순, 같으면 documentId 오름차순으로 돌려준다. 페이지를 나누지 않는다. object_ref·checksum·업로더는 응답에 넣지 않고, 원본 파일명은 저장하지 않으므로 응답에도 없다\n접근: 멤버가 아닌 기업과 없는 기업은 같은 404 COMMON-004\n인증·접근: aud=issuer 토큰 필요\n참조 테이블: issuer.users; issuer.company_members; issuer.company_documents",
+        "parameters": [
+          {
+            "name": "companyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyDocumentListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "COMMON-001 companyId가 UUID 형식이 아님",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "AUTH-003 토큰 없음, AUTH-004 잘못된 토큰 또는 해당 사용자 없음, AUTH-005 토큰 만료. WWW-Authenticate: Bearer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "AUTH-002 비활성 계정",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "COMMON-004 없는 기업 또는 멤버가 아닌 기업(본문은 같고 instance만 요청 경로)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7005,6 +7104,248 @@
           }
         }
       }
+    },
+    "/api/v1/internal/broker/companies/{companyId}/documents/{documentId}/file": {
+      "get": {
+        "operationId": "getCompanyDocumentFileForBroker",
+        "summary": "Broker 내부 기업 서류 파일 조회",
+        "x-api-id": "INTERNAL-BROKER-COMPANY-DOCUMENT-FILE",
+        "security": [
+          {
+            "brokerServiceToken": []
+          }
+        ],
+        "description": "Broker 서류 열람용 내부 조회. 서비스 토큰(BROKER_ISSUER_SERVICE_TOKEN)으로만 호출한다. companyId 기업의 소속 서류가 아니면 404 COMMON-004다. 저장소 객체를 읽어 저장된 바이트를 그대로 돌려준다. Content-Type은 올릴 때 시그니처로 판별한 형식(application/pdf·image/jpeg·image/png)이고, Content-Disposition 파일명은 원본 파일명 없이 '{documentType}-v{version}.{pdf|jpg|png}'다. Cache-Control: no-store. 저장소 키는 응답에 싣지 않는다. 크기 상한은 업로드와 같은 10,485,760바이트다\n참조 테이블: issuer.company_documents",
+        "parameters": [
+          {
+            "name": "companyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "documentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "저장된 파일",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "example": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "COMMON-001 경로 값이 UUID 형식이 아님",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 오류(토큰 없음·틀림)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "COMMON-004 없는 서류 또는 이 소속이 아닌 서류",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "COMMON-999 저장소 설정 오류·저장된 형식 불명·크기 상한 초과",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "COMMON-009 저장소 일시 장애",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/internal/broker/projects/{projectId}/documents/{documentId}/file": {
+      "get": {
+        "operationId": "getProjectDocumentFileForBroker",
+        "summary": "Broker 내부 사업 서류 파일 조회",
+        "x-api-id": "INTERNAL-BROKER-PROJECT-DOCUMENT-FILE",
+        "security": [
+          {
+            "brokerServiceToken": []
+          }
+        ],
+        "description": "Broker 서류 열람용 내부 조회. 서비스 토큰(BROKER_ISSUER_SERVICE_TOKEN)으로만 호출한다. projectId 사업의 소속 서류가 아니면 404 COMMON-004다. 저장소 객체를 읽어 저장된 바이트를 그대로 돌려준다. Content-Type은 올릴 때 시그니처로 판별한 형식(application/pdf·image/jpeg·image/png)이고, Content-Disposition 파일명은 원본 파일명 없이 '{documentType}-v{version}.{pdf|jpg|png}'다. Cache-Control: no-store. 저장소 키는 응답에 싣지 않는다. 크기 상한은 업로드와 같은 10,485,760바이트다\n참조 테이블: issuer.project_documents",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "documentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "저장된 파일",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "example": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "COMMON-001 경로 값이 UUID 형식이 아님",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 오류(토큰 없음·틀림)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "COMMON-004 없는 서류 또는 이 소속이 아닌 서류",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "COMMON-999 저장소 설정 오류·저장된 형식 불명·크기 상한 초과",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "COMMON-009 저장소 일시 장애",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -7167,11 +7508,31 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 100
+          },
+          "representativeName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50,
+            "description": "공백만·NUL 문자 불가"
+          },
+          "managerName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50,
+            "description": "공백만·NUL 문자 불가"
+          },
+          "managerPhone": {
+            "type": "string",
+            "pattern": "^[0-9-]{9,13}$",
+            "description": "숫자와 하이픈 9~13자. 로그·예외 메시지에 남기지 않는다"
           }
         },
         "required": [
           "businessNumber",
-          "name"
+          "name",
+          "representativeName",
+          "managerName",
+          "managerPhone"
         ]
       },
       "CompanyRegistrationResponse": {
@@ -7890,6 +8251,20 @@
             }
           }
         }
+      },
+      "CompanyDocumentListResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentUploadResponse"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
       }
     },
     "responses": {

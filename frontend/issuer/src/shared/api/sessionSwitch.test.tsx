@@ -187,7 +187,7 @@ test("첨부 업로드 중 사용자가 바뀌면 늦게 온 결과를 첨부 �
       files: [new File(["%PDF-1.4"], "a.pdf", { type: "application/pdf" })],
     },
   });
-  fireEvent.click(screen.getByText("첨부"));
+  fireEvent.click(screen.getByText("첨부하기"));
   await received.promise;
 
   // when

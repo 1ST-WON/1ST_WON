@@ -43,6 +43,14 @@ public class BrokerEventSecurityConfig {
         paths.matcher(HttpMethod.GET, "/api/v1/internal/broker/company-registrations/{id}");
     var projectList = paths.matcher(HttpMethod.GET, "/api/v1/internal/broker/projects");
     var projectDetail = paths.matcher(HttpMethod.GET, "/api/v1/internal/broker/projects/{id}");
+    var companyFile =
+        paths.matcher(
+            HttpMethod.GET,
+            "/api/v1/internal/broker/companies/{companyId}/documents/{documentId}/file");
+    var projectFile =
+        paths.matcher(
+            HttpMethod.GET,
+            "/api/v1/internal/broker/projects/{projectId}/documents/{documentId}/file");
     return http.securityMatcher("/api/v1/internal/broker/**")
         .csrf(AbstractHttpConfigurer::disable)
         .formLogin(AbstractHttpConfigurer::disable)
@@ -61,7 +69,9 @@ public class BrokerEventSecurityConfig {
                               || companyList.matches(request)
                               || companyDetail.matches(request)
                               || projectList.matches(request)
-                              || projectDetail.matches(request))
+                              || projectDetail.matches(request)
+                              || companyFile.matches(request)
+                              || projectFile.matches(request))
                           && header != null
                           && MessageDigest.isEqual(
                               expected, header.getBytes(StandardCharsets.UTF_8)));

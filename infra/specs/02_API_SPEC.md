@@ -60,7 +60,7 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 서버는 수량·가격·상태·계좌 소유권을 재검증; 본문에서 임의 주소/키/역할을 받지 않는다. 원화는 PostgreSQL, 좌수 권리는 Sepolia(11155111), Owner 수동 배포·승인, Operator 업무 실행. Owner 개인키 서버 전달 금지. 투자자 데모 키는 서버 보안 설정으로 제한하고 고객 지갑 UI 없음. OCR/실제 거래소 매칭 엔진 제외.
 - 개별 API 성공 코드는 제안이며 비동기 처리 여부가 실제 구현과 다르면 문서와 함께 변경. 공통 오류 외 업무 오류는 도메인 코드 적용. 목록 필드는 items 요소 기준. 배열 객체 세부 DTO 및 실제 ABI 검증은 착수 전 확인.
 
-## Issuer (37개)
+## Issuer (38개)
 
 | ID | Method | 경로 | 기능 | 개발 담당 | 우선순위 |
 |---|---|---|---|---|---|
@@ -107,6 +107,7 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 | CEO-041 | GET | /api/v1/companies | 내 소속 기업 목록을 확인합니다. | Issuer | P2 |
 | CEO-042 | GET | /api/v1/projects/{id}/documents | 사업에 올린 증빙 목록을 최신 순으로 확인합니다. | Issuer | P2 |
 | CEO-043 | POST | /api/v1/issuer/auth/refresh | Refresh Token 쿠키로 Access Token을 갱신합니다. | Issuer | P0 |
+| CEO-044 | GET | /api/v1/companies/{companyId}/documents | 기업에 올린 증빙 목록을 최신 순으로 확인합니다. | Issuer | P2 |
 
 ### CEO-001 · GET /api/v1/companies/{companyId}/registration
 
@@ -148,6 +149,16 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 요청자 존재·ACTIVE → 사업 조회 → 멤버 확인(CEO-005와 같은 소속 확인) → 조회. 정렬은 uploadedAt 내림차순, 같으면 documentId 오름차순이다. object_ref·checksum·업로더는 응답에 넣지 않는다. 원본 파일명은 저장하지 않으므로(CEO-003) 응답에도 없다. 읽기 전용, 잠금 없음.
 - 오류: 400 COMMON-001(id 형식), 401 AUTH-003·004·005, 403 AUTH-002(비활성 계정), 404 COMMON-004(없는 사업·멤버가 아닌 기업의 사업, 본문은 같고 instance만 다름). 오류 코드는 [04_ERROR_CODE](04_ERROR_CODE.md)의 "현재 구현" 표 기준이다.
+
+### CEO-044 · GET /api/v1/companies/{companyId}/documents
+
+- 서비스/담당: Issuer / Issuer · P2 · v2 추가
+- 목적: 기업에 올린 증빙 목록을 최신 순으로 확인합니다. 새로고침 후에도 올린 서류를 보여 주려는 것이다.
+- 요청: 경로 companyId(UUID)
+- 응답: { items[{documentId(UUID 문자열), documentType(BUSINESS_REGISTRATION·CORPORATE_REGISTRY·FINANCIAL_STATEMENT·OTHER), version(정수), uploadedAt(ISO 8601 UTC)}] }. 페이지를 나누지 않고 전부 준다(같은 documentType의 이전 버전 포함)
+- 성공 HTTP: 200
+- 처리/요구사항 근거: 요청자 존재·ACTIVE → 멤버 확인(CEO-001과 같은 소속 확인) → 조회. 정렬은 uploadedAt 내림차순, 같으면 documentId 오름차순이다. object_ref·checksum·업로더·원본 파일명은 응답에 넣지 않는다. 읽기 전용, 잠금 없음.
+- 오류: 400 COMMON-001(companyId 형식), 401 AUTH-003·004·005, 403 AUTH-002(비활성 계정), 404 COMMON-004(없는 기업·멤버가 아닌 기업, 본문은 같고 instance만 다름). 오류 코드는 [04_ERROR_CODE](04_ERROR_CODE.md)의 "현재 구현" 표 기준이다.
 
 ### CEO-041 · GET /api/v1/companies
 
@@ -461,10 +472,10 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 
 - 서비스/담당: Issuer / Issuer · P2 · v2 추가
 - 목적: 기업 등록
-- 요청: businessNumber(숫자 10자리, 하이픈 불가, 체크섬 검증 없음), name(공백이 아닌 1~100자). Idempotency-Key 헤더 필수(1~255자).
+- 요청: businessNumber(숫자 10자리, 하이픈 불가, 체크섬 검증 없음), name(공백이 아닌 1~100자), representativeName(대표자 이름)·managerName(담당자 이름)(각각 공백이 아닌 1~50자, NUL 문자 불가), managerPhone(담당자 연락처, 숫자와 하이픈 9~13자). 새 등록에서는 세 칸이 모두 필수다. 연락처·이름은 개인정보라 이벤트·로그·예외 메시지에 남기지 않는다. Idempotency-Key 헤더 필수(1~255자).
 - 응답: companyId(UUID 문자열), status
 - 성공 HTTP: 201
-- 처리/요구사항 근거: 가입 후 기업 등록; PENDING; 등록자를 OWNER로 소속 생성. 사용자당 소속 기업 최대 3개(기업 상태와 무관). 같은 트랜잭션에 Broker 승인 요청 편지 `COMPANY_REGISTRATION_REQUESTED`를 저장한다(ADR-93). 거절된 요청은 멱등 기록·편지를 남기지 않는다.
+- 처리/요구사항 근거: 가입 후 기업 등록; PENDING; 등록자를 OWNER로 소속 생성. 등록 시각을 `registration_requested_at`에 저장한다(CEO-039 재신청 때도 새 시각으로 갱신). 사용자당 소속 기업 최대 3개(기업 상태와 무관). 같은 트랜잭션에 Broker 승인 요청 편지 `COMPANY_REGISTRATION_REQUESTED`를 저장한다(ADR-93). 거절된 요청은 멱등 기록·편지를 남기지 않는다.
 - 오류: 400 COMMON-001(입력값·멱등 키), 401 AUTH-003·004·005, 403 AUTH-002(비활성 계정), 409 COMPANY-001(사업자등록번호 중복)·COMPANY-002(기업 수 상한)·COMMON-006(같은 멱등 키에 다른 본문)
 
 ### CEO-031 · POST /api/v1/companies/{companyId}/documents
@@ -496,7 +507,7 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 요청: 경로 companyId(UUID), 본문 없음. Idempotency-Key 헤더 필수(1~255자).
 - 응답: companyId(UUID 문자열), status(PENDING), updatedAt(ISO 8601 UTC, 새 status_changed_at)
 - 성공 HTTP: 202
-- 처리/요구사항 근거: 사업자등록번호가 UNIQUE라 반려된 기업은 새로 등록하지 않고 같은 기업을 PENDING으로 되돌린다. 처리 순서: 사용자 행 잠금·상태 → 멤버 → 멱등 처리 → (새 요청만) 기업 행 잠금·REJECTED 확인 → status=PENDING, review_reason=NULL, status_changed_at=GREATEST(지금, 이전 값 + 1마이크로초) → `COMPANY_REGISTRATION_REQUESTED` 편지 저장(한 트랜잭션). 재신청 전 요청에 대한 Broker 결과가 늦게 와도 requestedAt이 달라 반영하지 않는다. 거절된 요청은 멱등 기록·편지를 남기지 않는다.
+- 처리/요구사항 근거: 사업자등록번호가 UNIQUE라 반려된 기업은 새로 등록하지 않고 같은 기업을 PENDING으로 되돌린다. 처리 순서: 사용자 행 잠금·상태 → 멤버 → 멱등 처리 → (새 요청만) 기업 행 잠금·REJECTED 확인 → status=PENDING, review_reason=NULL, status_changed_at=GREATEST(지금, 이전 값 + 1마이크로초), registration_requested_at=새 status_changed_at → `COMPANY_REGISTRATION_REQUESTED` 편지 저장(한 트랜잭션). 재신청 전 요청에 대한 Broker 결과가 늦게 와도 requestedAt이 달라 반영하지 않는다. 거절된 요청은 멱등 기록·편지를 남기지 않는다.
 - 오류: 400 COMMON-001(companyId 형식, 멱등 키), 401 AUTH-003·004·005, 403 AUTH-002, 404 COMMON-004(멤버가 아닌 기업·없는 기업), 409 COMMON-006(같은 멱등 키를 다른 기업에 사용), 422 COMMON-007(기업이 REJECTED가 아님).
 
 ### CEO-040 · POST /api/v1/contracts/{id}/rejections
@@ -1830,7 +1841,8 @@ MTS-007·022 목록 기본값은 `page=0`과 `size=20`이다. MTS-008은 경로 
 
 상대 서버의 업무 상태를 바꾸거나 상대가 알려 줘야 하는 결과는 outbox·inbox 편지로 주고받는다. 보낼 때는 업무 저장과 편지 저장을 한 트랜잭션에 하고, ShedLock으로 한 서버의 전달기만 상대 내부 경로로 POST한다(Issuer `issuer-outbox-relay`, Broker `broker-company-decision-relay`). 전달은 "최소 한 번"이라 받는 쪽은 (보낸 서비스, eventId)로 중복을 거른다. 수신·발신 종류와 반영 조건은 아래 표와 "Broker 담당자용 계약"을 따른다.
 
-- 기업 등록 조회는 Broker 서비스 토큰으로 Issuer의 `GET /api/v1/internal/broker/company-registrations`와 `GET /api/v1/internal/broker/company-registrations/{id}`를 호출한다. 목록은 companyId, name, status, updatedAt을 반환한다. 단건 응답은 businessNumber와 documents를 함께 반환한다.
+- 기업 등록 조회는 Broker 서비스 토큰으로 Issuer의 `GET /api/v1/internal/broker/company-registrations`와 `GET /api/v1/internal/broker/company-registrations/{id}`를 호출한다. 목록은 companyId, name, status, updatedAt을 반환한다. 단건 응답은 businessNumber, documents, representativeName, managerName, managerPhone, requestedAt을 함께 반환한다. 세 칸과 requestedAt은 새 필드 추가 전에 등록된 기업에서는 null이고, requestedAt은 마지막 승인 요청(등록·CEO-039 재신청) 시각으로 승인·반려 후에도 유지된다. 이 값들은 이벤트(`COMPANY_REGISTRATION_REQUESTED`)에는 싣지 않는다. Broker는 모르는 필드를 무시한다(Spring Boot 기본 ObjectMapper).
+- 서류 열람은 같은 서비스 토큰으로 `GET /api/v1/internal/broker/companies/{companyId}/documents/{documentId}/file`(INTERNAL-BROKER-COMPANY-DOCUMENT-FILE)과 `GET /api/v1/internal/broker/projects/{projectId}/documents/{documentId}/file`(INTERNAL-BROKER-PROJECT-DOCUMENT-FILE)을 호출한다. 응답은 저장된 파일 바이트이며 Content-Type은 저장된 형식(application/pdf·image/jpeg·image/png), Content-Disposition 파일명은 원본 파일명 없이 `{documentType}-v{version}.{확장자}`, Cache-Control은 no-store다. 저장소 키는 노출하지 않고 크기 상한은 업로드와 같은 10,485,760바이트다. 그 기업·사업 소속 서류가 아니거나 없으면 404 COMMON-004, 경로 값이 UUID가 아니면 400 COMMON-001, 토큰 없음·틀림 401, 저장소 일시 장애 503 COMMON-009, 저장소 설정·데이터 오류 500 COMMON-999다.
 - 사업 심사와 발행 신청의 Issuer 원본 사업 조회는 Broker 서비스 토큰으로 `GET /api/v1/internal/broker/projects/{id}`를 호출한다. 응답은 projectId, companyId, name, summary, fundingPurpose, businessCost이며 금액은 원 단위 문자열이다.
 - 직원 목록에 표시하는 사업명·기업명은 같은 서비스 토큰으로 `GET /api/v1/internal/broker/projects?ids=...`에서 한 번에 조회한다. 요청당 최대 100개 ID를 받으며 응답 `items`는 조회된 사업만 포함한다.
 - Broker 수신은 `ISSUER_BROKER_SERVICE_TOKEN`으로 인증한다. 봉투와 payload, aggregateId 일치를 검사한 뒤 Inbox 기록과 업무 반영을 한 트랜잭션으로 처리한다. 응답은 200 `{eventId, outcome}`이다. 반영된 요청은 APPLIED, 같은 eventId는 DUPLICATE, 현재 업무 상태와 일치하지 않는 요청은 IGNORED다. 잘못된 입력이나 아직 지원하지 않는 종류는 400이며 Inbox에 기록하지 않는다. 반영 실패 시 Inbox 기록도 롤백한다.

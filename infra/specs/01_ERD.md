@@ -257,3 +257,7 @@ Issuer의 Refresh Token 기록은 위 `issuer.sessions`와 사용자 관계를 �
 ## 분배 회차 지급 이력
 
 회차 확정·완료 시각은 `broker.distribution_rounds`, 요청 접수 시각은 `broker.payout_requests`에 기록한다. 기존 FK와 지급 행별 PAID 유일 인덱스를 재사용한다.
+
+## Issuer 기업 담당자 정보·승인 요청 시각 (#232)
+
+`issuer.companies`에 대표자 이름 `representative_name`, 담당자 이름 `manager_name`, 담당자 연락처 `manager_phone`, 마지막 승인 요청 시각 `registration_requested_at`을 추가했다. 모두 NULL 허용이며 컬럼 추가만 했고 FK·제약 변경은 없다. 기존 PENDING 기업의 요청 시각은 `status_changed_at`으로 채우고 나머지 기존 행은 NULL이다. 개인정보라 블록체인과 이벤트에는 쓰지 않는다. [변경 DDL](../flyway/sql/V20261207072528__add_company_contact_and_registration_requested_at.sql)

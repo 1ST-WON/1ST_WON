@@ -29,6 +29,10 @@ public enum DocumentFormat {
     return contentType;
   }
 
+  public static Optional<DocumentFormat> ofExtension(String extension) {
+    return Arrays.stream(values()).filter(format -> format.extension.equals(extension)).findFirst();
+  }
+
   static Optional<DocumentFormat> detect(byte[] head) {
     return Arrays.stream(values()).filter(format -> format.matches(head)).findFirst();
   }
