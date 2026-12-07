@@ -43,6 +43,7 @@ const systemEnv = Object.fromEntries(
   ),
 );
 const childMarker = "Mock bootRun verified";
+const fakeDebugRpcKey = "fake-debug-rpc-key";
 
 function absent(variables) {
   return Object.fromEntries(Object.keys(variables).map((key) => [key, null]));
@@ -60,12 +61,14 @@ function fixture(
     new URL("./backend-run.mjs", import.meta.url),
     join(scripts, "backend-run.mjs"),
   );
-  writeFileSync(
-    join(temp.path, ".env"),
-    Object.entries({ ...database, ...fileEnv })
-      .map(([key, value]) => `${key}=${value}`)
-      .join("\n"),
-  );
+  if (fileEnv !== null) {
+    writeFileSync(
+      join(temp.path, ".env"),
+      Object.entries({ ...database, ...fileEnv })
+        .map(([key, value]) => `${key}=${value}`)
+        .join("\n"),
+    );
+  }
   writeFileSync(
     join(scripts, "gradle.mjs"),
     `import assert from "node:assert/strict";
@@ -248,3 +251,72 @@ test("13. An unsupported service is rejected before launching bootRun", (t) => {
     "Usage: node scripts/backend-run.mjs <issuer|broker|mts>",
   );
 });
+
+test("Unrelated Node debugging preserves Broker environment forwarding", (t) => {
+  const run = fixture(t, {
+    fileEnv: operator,
+    processEnv: { NODE_DEBUG: "HTTP*" },
+    expected: operator,
+  });
+  assertStarted(run());
+});
+
+for (const setting of [
+  "child_process",
+  "CHILD_PROCESS",
+  "http,ChIlD_pRoCeSs",
+  "child_*",
+  "*",
+  "*,-child_process",
+]) {
+  test(`Blocks unsafe Node debugging (${setting}) before launching a backend`, (t) => {
+    assertDebugBlocked(
+      fixture(t, {
+        fileEnv: {
+          ...operator,
+          BLOCKCHAIN_RPC_URL: `https://rpc.example.invalid/${fakeDebugRpcKey}`,
+        },
+        processEnv: { NODE_DEBUG: setting, ...operator },
+      })(),
+    );
+  });
+}
+
+test("Blocks unsafe Node debugging before reading .env", (t) => {
+  assertDebugBlocked(
+    fixture(t, {
+      fileEnv: null,
+      processEnv: { NODE_DEBUG: "child_process" },
+    })(),
+  );
+});
+
+function assertDebugBlocked(result) {
+  assert.ifError(result.error);
+  assert.equal(result.status, 1);
+  assert.ok(
+    result.stdout === "",
+    "Blocked launcher must not start the backend",
+  );
+  assert.ok(
+    result.stderr
+      .trimEnd()
+      .endsWith(
+        "Disable Node child_process debugging before starting a backend.",
+      ),
+    "Blocked launcher must emit the fixed diagnostic",
+  );
+  assert.ok(
+    !/^CHILD_PROCESS \d+:/m.test(result.stderr),
+    "Launcher must not spawn a child",
+  );
+  for (const secret of [
+    fakeDebugRpcKey,
+    operator.BLOCKCHAIN_OPERATOR_KEYSTORE_PASSWORD,
+  ]) {
+    assert.ok(
+      !result.stderr.includes(secret),
+      "Blocked launcher must not expose fixture secrets",
+    );
+  }
+}

@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { parseEnv } from "node:util";
+import { debuglog, parseEnv } from "node:util";
 import { fileURLToPath } from "node:url";
 
 const service = process.argv[2];
@@ -75,6 +75,13 @@ const serviceKeys = {
 
 if (!Object.hasOwn(serviceKeys, service)) {
   console.error("Usage: node scripts/backend-run.mjs <issuer|broker|mts>");
+  process.exit(1);
+}
+
+if (debuglog("child_process").enabled) {
+  console.error(
+    "Disable Node child_process debugging before starting a backend.",
+  );
   process.exit(1);
 }
 
