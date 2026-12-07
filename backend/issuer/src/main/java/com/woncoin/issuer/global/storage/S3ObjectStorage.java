@@ -13,6 +13,7 @@ import software.amazon.awssdk.awscore.exception.AwsServiceException;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.core.sync.RequestBody;
+import software.amazon.awssdk.core.sync.ResponseTransformer;
 import software.amazon.awssdk.services.s3.S3Client;
 
 // BusinessException은 전역 처리기에서 로그 없이 응답만 되므로 원인은 여기서 남긴다. 키에는 개인정보·비밀값이 없다.
@@ -57,6 +58,25 @@ public class S3ObjectStorage implements ObjectStorage {
       return client.getObjectAsBytes(request -> request.bucket(bucket).key(key)).asByteArray();
     } catch (SdkException e) {
       throw failure("get", key, e);
+    }
+  }
+
+  @Override
+  public byte[] get(String key, long maxSize) {
+    try (InputStream in =
+        client.getObject(
+            request -> request.bucket(bucket).key(key), ResponseTransformer.toInputStream())) {
+      byte[] content = in.readNBytes(Math.toIntExact(maxSize) + 1);
+      if (content.length > maxSize) {
+        log.error("객체가 허용 크기를 넘는다: key={}, maxSize={}", key, maxSize);
+        throw new BusinessException(CommonErrorCode.INTERNAL_ERROR);
+      }
+      return content;
+    } catch (SdkException e) {
+      throw failure("get", key, e);
+    } catch (IOException e) {
+      log.warn("객체 읽기 일시 장애: key={}, cause={}", key, ExceptionTypes.chain(e));
+      throw new BusinessException(CommonErrorCode.SERVICE_UNAVAILABLE, e);
     }
   }
 

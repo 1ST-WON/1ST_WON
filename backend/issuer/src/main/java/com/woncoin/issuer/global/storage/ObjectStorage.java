@@ -9,5 +9,8 @@ public interface ObjectStorage {
 
   byte[] get(String key);
 
+  // 저장된 크기가 maxSize를 넘으면 전부 읽지 않고 INTERNAL_ERROR로 거절한다.
+  byte[] get(String key, long maxSize);
+
   void delete(String key);
 }

@@ -40,7 +40,8 @@ class CompanyControllerTest {
 
   private static final String URL = "/api/v1/companies";
   private static final String KEY = "company-key-1";
-  private static final String VALID_BODY = "{\"businessNumber\":\"1234567890\",\"name\":\"원코인\"}";
+  private static final String VALID_BODY =
+      "{\"businessNumber\":\"1234567890\",\"name\":\"원코인\",\"representativeName\":\"홍길동\",\"managerName\":\"김담당\",\"managerPhone\":\"010-1234-5678\"}";
   private static final String COMPANY_ID = "0b6a1a9e-2f4e-4c9b-9a51-3a3c2d1e0f11";
 
   @Autowired private MockMvc mockMvc;
@@ -50,7 +51,11 @@ class CompanyControllerTest {
   @Test
   void 정상_요청이면_201과_문자열_companyId와_PENDING을_돌려준다() throws Exception {
     // given
-    given(companyService.register(1L, KEY, new CreateCompanyRequest("1234567890", "원코인")))
+    given(
+            companyService.register(
+                1L,
+                KEY,
+                new CreateCompanyRequest("1234567890", "원코인", "홍길동", "김담당", "010-1234-5678")))
         .willReturn(new CompanyRegistrationResponse(COMPANY_ID, CompanyStatus.PENDING));
 
     // when
@@ -70,7 +75,11 @@ class CompanyControllerTest {
   void name이_100자면_통과한다() throws Exception {
     // given
     String name = "가".repeat(100);
-    given(companyService.register(1L, KEY, new CreateCompanyRequest("1234567890", name)))
+    given(
+            companyService.register(
+                1L,
+                KEY,
+                new CreateCompanyRequest("1234567890", name, "홍길동", "김담당", "010-1234-5678")))
         .willReturn(new CompanyRegistrationResponse(COMPANY_ID, CompanyStatus.PENDING));
 
     // when
@@ -108,7 +117,46 @@ class CompanyControllerTest {
         body("1234567890", ""),
         body("1234567890", "   "),
         body("1234567890", "가".repeat(101)),
+        withContact("", "김담당", "010-1234-5678"),
+        withContact("   ", "김담당", "010-1234-5678"),
+        withContact("가".repeat(51), "김담당", "010-1234-5678"),
+        withContact("홍\\u0000길동", "김담당", "010-1234-5678"),
+        withContact("홍길동", "", "010-1234-5678"),
+        withContact("홍길동", "가".repeat(51), "010-1234-5678"),
+        withContact("홍길동", "김담당", ""),
+        withContact("홍길동", "김담당", "01012"),
+        withContact("홍길동", "김담당", "0".repeat(14)),
+        withContact("홍길동", "김담당", "010 1234 5678"),
+        withContact("홍길동", "김담당", "+82-10-1234"),
+        "{\"businessNumber\":\"1234567890\",\"name\":\"원코인\"}",
         "not-json");
+  }
+
+  @Test
+  void 연락처가_숫자와_하이픈_9자나_13자면_통과한다() throws Exception {
+    // given
+    given(companyService.register(anyLong(), anyString(), any()))
+        .willReturn(new CompanyRegistrationResponse(COMPANY_ID, CompanyStatus.PENDING));
+
+    // when
+    ResultActions nine =
+        register(withContact("홍길동", "김담당", "012345678"), "Bearer " + TestTokens.valid());
+    ResultActions thirteen =
+        register(withContact("홍길동", "김담당", "010-1234-5678"), "Bearer " + TestTokens.valid());
+
+    // then
+    nine.andExpect(status().isCreated());
+    thirteen.andExpect(status().isCreated());
+  }
+
+  private static String withContact(String representative, String manager, String phone) {
+    return "{\"businessNumber\":\"1234567890\",\"name\":\"원코인\",\"representativeName\":\""
+        + representative
+        + "\",\"managerName\":\""
+        + manager
+        + "\",\"managerPhone\":\""
+        + phone
+        + "\"}";
   }
 
   @Test
@@ -207,6 +255,10 @@ class CompanyControllerTest {
   }
 
   private static String body(String businessNumber, String name) {
-    return "{\"businessNumber\":\"" + businessNumber + "\",\"name\":\"" + name + "\"}";
+    return "{\"businessNumber\":\""
+        + businessNumber
+        + "\",\"name\":\""
+        + name
+        + "\",\"representativeName\":\"홍길동\",\"managerName\":\"김담당\",\"managerPhone\":\"010-1234-5678\"}";
   }
 }

@@ -1,8 +1,10 @@
 package com.woncoin.issuer.company.controller;
 
+import com.woncoin.issuer.company.dto.CompanyDocumentListResponse;
 import com.woncoin.issuer.company.dto.CompanyDocumentResponse;
 import com.woncoin.issuer.company.dto.UploadCompanyDocumentRequest;
 import com.woncoin.issuer.company.service.CompanyDocumentService;
+import com.woncoin.issuer.company.service.CompanyService;
 import jakarta.servlet.http.Part;
 import java.util.List;
 import java.util.UUID;
@@ -11,6 +13,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -27,6 +30,13 @@ import org.springframework.web.multipart.MultipartFile;
 public class CompanyDocumentController {
 
   private final CompanyDocumentService companyDocumentService;
+  private final CompanyService companyService;
+
+  @GetMapping
+  public CompanyDocumentListResponse list(
+      @AuthenticationPrincipal Jwt jwt, @PathVariable UUID companyId) {
+    return companyService.documents(Long.parseLong(jwt.getSubject()), companyId);
+  }
 
   @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
   @ResponseStatus(HttpStatus.CREATED)

@@ -41,16 +41,51 @@ public class Company {
   @Column(name = "status_changed_at", nullable = false)
   private Instant statusChangedAt;
 
+  @Column(name = "representative_name")
+  private String representativeName;
+
+  @Column(name = "manager_name")
+  private String managerName;
+
+  @Column(name = "manager_phone")
+  private String managerPhone;
+
+  @Column(name = "registration_requested_at")
+  private Instant registrationRequestedAt;
+
   private Company(
-      String businessNumber, String name, CompanyStatus status, Instant statusChangedAt) {
+      String businessNumber,
+      String name,
+      String representativeName,
+      String managerName,
+      String managerPhone,
+      CompanyStatus status,
+      Instant statusChangedAt) {
     this.businessNumber = businessNumber;
     this.name = name;
+    this.representativeName = representativeName;
+    this.managerName = managerName;
+    this.managerPhone = managerPhone;
     this.status = status;
     this.statusChangedAt = statusChangedAt;
+    this.registrationRequestedAt = statusChangedAt;
   }
 
-  public static Company pending(String businessNumber, String name, Instant now) {
-    return new Company(businessNumber, name, CompanyStatus.PENDING, now);
+  public static Company pending(
+      String businessNumber,
+      String name,
+      String representativeName,
+      String managerName,
+      String managerPhone,
+      Instant now) {
+    return new Company(
+        businessNumber,
+        name,
+        representativeName,
+        managerName,
+        managerPhone,
+        CompanyStatus.PENDING,
+        now);
   }
 
   public boolean isRejected() {
@@ -67,6 +102,7 @@ public class Company {
     this.status = CompanyStatus.PENDING;
     this.reviewReason = null;
     this.statusChangedAt = advance(now);
+    this.registrationRequestedAt = statusChangedAt;
   }
 
   // 잠근 행에서만 부른다. 변경 시각은 GREATEST(지금, 이전 값 + 1마이크로초)다.

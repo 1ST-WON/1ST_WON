@@ -17,6 +17,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.woncoin.issuer.company.dto.CompanyDocumentResponse;
 import com.woncoin.issuer.company.entity.CompanyDocumentType;
 import com.woncoin.issuer.company.service.CompanyDocumentService;
+import com.woncoin.issuer.company.service.CompanyService;
 import com.woncoin.issuer.global.security.SecurityTestConfig;
 import com.woncoin.issuer.global.security.TestTokens;
 import com.woncoin.issuer.global.storage.DocumentFile;
@@ -58,6 +59,7 @@ class CompanyDocumentControllerTest {
   @Autowired private MockMvc mockMvc;
 
   @MockitoBean private CompanyDocumentService companyDocumentService;
+  @MockitoBean private CompanyService companyService;
 
   @Test
   void 정상_요청이면_201과_documentId_documentType_version_uploadedAt을_돌려준다() throws Exception {
