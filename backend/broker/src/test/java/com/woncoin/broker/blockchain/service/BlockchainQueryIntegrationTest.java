@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.woncoin.broker.blockchain.BlockchainQueryErrorCode;
@@ -163,6 +164,44 @@ class BlockchainQueryIntegrationTest extends IntegrationTestSupport {
     assertThat(attempt.receiptStatus()).isZero();
     assertThat(attempt.nonce()).isEqualTo("2");
     assertThat(queries.getOperation(operation)).isEqualTo(status);
+    long staff =
+        jdbc.queryForObject(
+            "INSERT INTO broker.users(login_id,role,status) VALUES ('chain-history-test','STAFF','ACTIVE') RETURNING id",
+            Long.class);
+    String authorization = "Bearer " + tokens.issue(staff, "STAFF").value();
+    mvc.perform(get("/api/v1/chain-operations")).andExpect(status().isUnauthorized());
+    mvc.perform(
+            get("/api/v1/chain-operations")
+                .param("operationType", "EXECUTION")
+                .param("securityId", SECURITY.toString())
+                .param("status", "PENDING")
+                .header(HttpHeaders.AUTHORIZATION, authorization))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items[0].operationId").value(operation.toString()))
+        .andExpect(jsonPath("$.items[0].attemptCount").value(3));
+    mvc.perform(
+            get(
+                    "/api/v1/chain-transaction-attempts/{txHash}",
+                    "0x" + TX.substring(2).toUpperCase(Locale.ROOT))
+                .header(HttpHeaders.AUTHORIZATION, authorization))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.operationId").value(operation.toString()))
+        .andExpect(jsonPath("$.attemptId").value(reverted.toString()));
+    mvc.perform(
+            get("/api/v1/chain-transaction-attempts/{txHash}", "0x" + "d".repeat(64))
+                .header(HttpHeaders.AUTHORIZATION, authorization))
+        .andExpect(status().isNotFound());
+    mvc.perform(
+            get("/api/v1/chain-transaction-attempts/{txHash}", "0x12")
+                .header(HttpHeaders.AUTHORIZATION, authorization))
+        .andExpect(status().isBadRequest());
+    mvc.perform(
+            get("/api/v1/chain-operations/{id}", operation)
+                .header(HttpHeaders.AUTHORIZATION, authorization))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.attempts[1].attemptId").value(reverted.toString()))
+        .andExpect(jsonPath("$.attempts[1].nonce").value("2"))
+        .andExpect(jsonPath("$.attempts[1].blockNumber").value("10"));
   }
 
   @Test

@@ -27,6 +27,10 @@ public class SecurityService {
   private static final Set<String> APPROVED_OFFERING_STATES =
       Set.of("FILING_APPROVED", "PUBLISHED", "OPEN", "CLOSED", "ALLOCATED", "PAYMENT_CONFIRMED");
 
+  public static boolean acceptsOfferingStatus(String status) {
+    return APPROVED_OFFERING_STATES.contains(status);
+  }
+
   private final SecurityRepository repository;
   private final BrokerIdempotencyService idempotency;
   private final BrokerStaffAccess staff;
@@ -63,7 +67,7 @@ public class SecurityService {
         repository
             .lockOfferingStatus(request.offeringId())
             .orElseThrow(() -> new BusinessException(SecurityError.OFFERING_NOT_FOUND));
-    if (!APPROVED_OFFERING_STATES.contains(status)) {
+    if (!acceptsOfferingStatus(status)) {
       throw new BusinessException(SecurityError.OFFERING_NOT_APPROVED);
     }
     return repository

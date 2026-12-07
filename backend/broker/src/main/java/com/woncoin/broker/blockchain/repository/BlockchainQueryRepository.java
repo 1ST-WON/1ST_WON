@@ -1,5 +1,8 @@
 package com.woncoin.broker.blockchain.repository;
 
+import com.woncoin.broker.blockchain.dto.ChainHistory.Filter;
+import com.woncoin.broker.blockchain.dto.ChainHistory.Item;
+import com.woncoin.broker.blockchain.dto.ChainHistory.Page;
 import com.woncoin.broker.blockchain.dto.LedgerSnapshot.Balance;
 import com.woncoin.broker.blockchain.dto.OperationStatus.EventEvidence;
 import com.woncoin.broker.blockchain.dto.OperationStatus.Step;
@@ -20,6 +23,23 @@ import org.springframework.stereotype.Repository;
 @RequiredArgsConstructor
 public class BlockchainQueryRepository {
 
+  private static final String HISTORY_FROM =
+      """
+      FROM broker.chain_operations o JOIN broker.securities s ON s.id=o.security_id
+      """;
+  private static final String HISTORY_SELECT =
+      """
+      SELECT o.id,o.security_id,s.security_code,s.name,o.operation_type,o.phase,o.status,o.created_at,
+             (SELECT count(*) FROM broker.chain_attempts a WHERE a.operation_id=o.id) AS attempts
+      """;
+  private static final String HISTORY_FILTER =
+      """
+      WHERE o.chain_id=:chainId
+        AND (CAST(:securityId AS uuid) IS NULL OR o.security_id=:securityId)
+        AND (CAST(:operationType AS text) IS NULL OR o.operation_type=:operationType)
+        AND (CAST(:status AS text) IS NULL OR o.status=:status)
+      """;
+
   private static final String ATTEMPT_COLUMNS =
       """
       SELECT a.id, a.operation_id, a.step_id, a.chain_id, a.nonce, a.signer_address, a.tx_hash,
@@ -29,6 +49,55 @@ public class BlockchainQueryRepository {
       """;
 
   private final JdbcClient jdbc;
+
+  public Page history(Filter filter, long chainId) {
+    long count =
+        historyQuery("SELECT count(*) " + HISTORY_FROM + HISTORY_FILTER, filter, chainId)
+            .query(Long.class)
+            .single();
+    var items =
+        historyQuery(
+                HISTORY_SELECT
+                    + HISTORY_FROM
+                    + HISTORY_FILTER
+                    + " ORDER BY o.created_at DESC,o.id DESC LIMIT :size OFFSET :offset",
+                filter,
+                chainId)
+            .param("size", filter.size())
+            .param("offset", (long) filter.page() * filter.size())
+            .query((row, index) -> historyItem(row))
+            .list();
+    return new Page(items, filter.page(), filter.size(), count);
+  }
+
+  public Optional<Item> historyItem(UUID id, long chainId) {
+    return jdbc.sql(HISTORY_SELECT + HISTORY_FROM + " WHERE o.id=:id AND o.chain_id=:chainId")
+        .param("id", id)
+        .param("chainId", chainId)
+        .query((row, index) -> historyItem(row))
+        .optional();
+  }
+
+  private JdbcClient.StatementSpec historyQuery(String sql, Filter filter, long chainId) {
+    return jdbc.sql(sql)
+        .param("chainId", chainId)
+        .param("securityId", filter.securityId(), Types.OTHER)
+        .param("operationType", filter.operationType(), Types.VARCHAR)
+        .param("status", filter.status(), Types.VARCHAR);
+  }
+
+  private Item historyItem(ResultSet row) throws SQLException {
+    return new Item(
+        row.getObject("id", UUID.class),
+        row.getObject("security_id", UUID.class),
+        row.getString("security_code"),
+        row.getString("name"),
+        row.getString("operation_type"),
+        row.getString("phase"),
+        row.getString("status"),
+        row.getTimestamp("created_at").toInstant(),
+        row.getLong("attempts"));
+  }
 
   public Optional<Operation> findOperation(UUID id, long chainId) {
     return jdbc.sql(

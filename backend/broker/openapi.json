@@ -20733,6 +20733,382 @@
           }
         }
       }
+    },
+    "/api/v1/investor-onboarding/accounts": {
+      "get": {
+        "tags": [
+          "broker"
+        ],
+        "summary": "??? ??? ???? ??",
+        "operationId": "listOnboardingAccounts",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "securityId",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "stage",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "VERIFICATION_REQUIRED",
+                "WALLET_REQUIRED",
+                "IDENTITY_REQUIRED",
+                "IDENTITY_PENDING",
+                "IDENTITY_COMPLETE"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "?? ??",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/InvestorOnboardingAccount"
+                      }
+                    },
+                    "page": {
+                      "type": "integer"
+                    },
+                    "size": {
+                      "type": "integer"
+                    },
+                    "totalCount": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "page",
+                    "size",
+                    "totalCount"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/investor-onboarding/accounts/{id}": {
+      "get": {
+        "tags": [
+          "broker"
+        ],
+        "summary": "??? ??? ???? ??",
+        "operationId": "getOnboardingAccount",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "securityId",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "?? ??",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvestorOnboardingAccount"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/chain-operations": {
+      "get": {
+        "tags": [
+          "broker"
+        ],
+        "summary": "??? ?? ?? ??",
+        "operationId": "listChainOperations",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "securityId",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "operationType",
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "type": "string",
+              "maxLength": 32
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "?? ??",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ChainHistoryItem"
+                      }
+                    },
+                    "page": {
+                      "type": "integer"
+                    },
+                    "size": {
+                      "type": "integer"
+                    },
+                    "totalCount": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "page",
+                    "size",
+                    "totalCount"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/chain-operations/{id}": {
+      "get": {
+        "tags": [
+          "broker"
+        ],
+        "summary": "??? ?? ?? ??? ?? ??",
+        "operationId": "getChainOperation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "?? ??",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "operation": {
+                      "$ref": "#/components/schemas/ChainHistoryItem"
+                    },
+                    "failureCode": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "steps": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ChainHistoryStep"
+                      }
+                    },
+                    "attempts": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ChainHistoryAttempt"
+                      }
+                    }
+                  },
+                  "required": [
+                    "operation",
+                    "failureCode",
+                    "steps",
+                    "attempts"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/chain-transaction-attempts/{txHash}": {
+      "get": {
+        "tags": [
+          "broker"
+        ],
+        "summary": "?? ??? ???? ?? ??",
+        "operationId": "findChainAttemptByHash",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "txHash",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^0x[0-9a-fA-F]{64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "?? ??",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "operationId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "attemptId": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  },
+                  "required": [
+                    "operationId",
+                    "attemptId"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -21083,6 +21459,24 @@
                 }
               },
               "pay": {
+                "type": "object",
+                "required": [
+                  "method",
+                  "href"
+                ],
+                "properties": {
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "POST"
+                    ]
+                  },
+                  "href": {
+                    "type": "string"
+                  }
+                }
+              },
+              "createSecurity": {
                 "type": "object",
                 "required": [
                   "method",
@@ -23196,6 +23590,9 @@
               },
               "closeout": {
                 "type": "string"
+              },
+              "registerChain": {
+                "type": "string"
               }
             }
           }
@@ -23370,6 +23767,248 @@
             }
           }
         }
+      },
+      "InvestorOnboardingAccount": {
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "investorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "accountStatus": {
+            "type": "string"
+          },
+          "verificationRecordId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "verificationStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "walletAddress": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "walletStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "identityStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "VERIFICATION_REQUIRED",
+              "WALLET_REQUIRED",
+              "IDENTITY_REQUIRED",
+              "IDENTITY_PENDING",
+              "IDENTITY_COMPLETE"
+            ]
+          },
+          "_links": {
+            "type": "object",
+            "properties": {
+              "verify": {
+                "type": "string"
+              },
+              "bindWallet": {
+                "type": "string"
+              },
+              "registerIdentity": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "required": [
+          "accountId",
+          "investorId",
+          "accountStatus",
+          "verificationRecordId",
+          "verificationStatus",
+          "expiresAt",
+          "walletAddress",
+          "walletStatus",
+          "identityStatus",
+          "stage",
+          "_links"
+        ]
+      },
+      "ChainHistoryItem": {
+        "type": "object",
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "securityId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "securityCode": {
+            "type": "string"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "operationType": {
+            "type": "string"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "attemptCount": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "operationId",
+          "securityId",
+          "securityCode",
+          "productName",
+          "operationType",
+          "phase",
+          "status",
+          "startedAt",
+          "attemptCount"
+        ]
+      },
+      "ChainHistoryAttempt": {
+        "type": "object",
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "attemptId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "stepId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "chainId": {
+            "type": "string"
+          },
+          "nonce": {
+            "type": "string"
+          },
+          "signerAddress": {
+            "type": "string"
+          },
+          "txHash": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "submissionStatus": {
+            "type": "string"
+          },
+          "submittedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "receiptStatus": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "blockNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "blockHash": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "failureCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "operationId",
+          "attemptId",
+          "stepId",
+          "chainId",
+          "nonce",
+          "signerAddress",
+          "txHash",
+          "submissionStatus",
+          "submittedAt",
+          "receiptStatus",
+          "blockNumber",
+          "blockHash",
+          "failureCode"
+        ]
+      },
+      "ChainHistoryStep": {
+        "type": "object",
+        "properties": {
+          "stepId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "stepType": {
+            "type": "string"
+          },
+          "sequence": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "stepId",
+          "stepType",
+          "sequence",
+          "status"
+        ]
       }
     },
     "responses": {

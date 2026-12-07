@@ -101,6 +101,11 @@ public class BrokerSecurityPolicyConfig {
                 HttpMethod.GET, "/api/v1/securities/{id}/control-operations/{operationId}"),
             paths.matcher(HttpMethod.POST, "/api/v1/investors/{id}/verifications"),
             paths.matcher(HttpMethod.POST, "/api/v1/accounts/{id}/wallet-bindings"),
+            paths.matcher(HttpMethod.GET, "/api/v1/investor-onboarding/accounts"),
+            paths.matcher(HttpMethod.GET, "/api/v1/investor-onboarding/accounts/{id}"),
+            paths.matcher(HttpMethod.GET, "/api/v1/chain-operations"),
+            paths.matcher(HttpMethod.GET, "/api/v1/chain-operations/{id}"),
+            paths.matcher(HttpMethod.GET, "/api/v1/chain-transaction-attempts/{txHash}"),
             paths.matcher(HttpMethod.POST, "/api/v1/securities/{id}/trading-activations")));
   }
 }

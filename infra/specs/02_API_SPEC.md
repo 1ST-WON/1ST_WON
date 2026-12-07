@@ -509,7 +509,7 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 처리/요구사항 근거: 모의 계약 거절. 처리 순서는 CEO-011과 같다: 사용자 존재·ACTIVE → Broker `GET /api/v1/internal/issuer/contracts/{id}/project`로 계약의 사업 확인 → (트랜잭션) 사용자 행 잠금·상태 → 사업 있음·멤버 → 멱등 처리 → (새 요청만) CEO-010과 같은 Broker 조회로 현재 계약 ID가 경로 ID와 같고 PROPOSED이며 version이 같은지 확인 → `CONTRACT_REJECTED` 편지 저장. 같은 키 재요청은 Broker 상태가 바뀌어도 처음 응답을 돌려준다. 동의(CEO-011)와 거절이 함께 가면 Broker가 먼저 반영한 쪽이 확정되고 늦은 쪽은 기록만 한다(아래 "Broker 담당자용 계약"). 신청이 CANCELLED로 반영되면 CEO-009로 새 applicationId 신청이 열린다. **한계**: CEO-011과 같다.
 - 오류: 400 COMMON-001(id·version·reason 형식, 멱등 키), 401 AUTH-003·004·005(AUTH-004는 토큰의 사용자가 없을 때 포함), 403 AUTH-002(비활성 계정), 404 COMMON-004(없는 계약·다른 기업 사업의 계약, 같은 본문), 409 COMMON-005(현재 계약이 아님·PROPOSED가 아님·version 다름), 409 COMMON-006(같은 멱등 키에 다른 본문), 415 COMMON-002, 500 COMMON-999(Broker 설정·응답 계약 오류), 503 COMMON-009(Broker 일시 장애). 거절·실패한 요청은 멱등 기록·편지를 남기지 않는다.
 
-## Broker (62개)
+## Broker (67개)
 
 활성 Broker 직원(STAFF)은 전체 종목을 관리한다. 종목 관리 범위에 기업·기관별 제한을 두지 않는다. 지갑 매핑(SEC-049)처럼 개별 API에 추가 권한 조건이 있으면 해당 조건을 적용한다.
 발행(SEC-019~021·054)과 종료(SEC-034~036·055) API는 요청 시점의 직원 활성 상태를 확인한다. 변경 요청은 직원 행 잠금과 활성 상태 확인을 멱등 처리보다 먼저 수행하므로, 이미 접수된 요청을 같은 키로 재시도해도 비활성 직원은 403 COMMON-003으로 거절한다.
@@ -584,6 +584,11 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 | SEC-060 | GET | /api/v1/performance-reports/{id} | 실적 상세 | Broker | P2 |
 | SEC-061 | GET | /api/v1/executions | 직원용 체결·결제·권리이전 목록 | Broker | P1 |
 | SEC-062 | GET | /api/v1/reconciliation-cases/{id} | 직원용 원장 대사 처리 건 상세 | Broker | P1 |
+| SEC-063 | GET | /api/v1/investor-onboarding/accounts | 직원용 투자자 증권계좌 목록 | Broker | P1 |
+| SEC-064 | GET | /api/v1/investor-onboarding/accounts/{id} | 증권계좌와 검증·지갑·신원 상세 | Broker | P1 |
+| SEC-065 | GET | /api/v1/chain-operations | 직원용 체인 작업 통합 목록 | Broker | P1 |
+| SEC-066 | GET | /api/v1/chain-operations/{id} | 체인 작업 단계와 제출 시도 상세 | Broker | P1 |
+| SEC-067 | GET | /api/v1/chain-transaction-attempts/{txHash} | 거래 해시로 제출 시도 조회 | Broker | P1 |
 
 ### SEC-001 · GET /api/v1/companies
 
@@ -796,7 +801,7 @@ SEC-012는 DRAFT 또는 기존 FILING_PENDING에서 FILING_APPROVED로 전환한
 
 ### SEC-013 공모 처리 현황 보조 조회
 
-- `GET /api/v1/offerings/publications`와 `GET /api/v1/offerings/{id}/publications`에 `includeSettlement=true`를 전달하면 청약·배정·납입·전자등록·발행·지급 현황을 `settlement`에 포함한다.
+- `GET /api/v1/offerings/publications`와 `GET /api/v1/offerings/{id}/publications`에 `includeSettlement=true`를 전달하면 청약·배정·납입·전자등록·발행·지급 현황을 `settlement`에 포함한다. 상세 조회는 종목 생성이 가능한 공모에 `settlement._links.createSecurity`를 반환한다.
 - `settlement`의 `securityId`, `allocation`, `payment`, `registration`, `issuance`, `payout`은 연결 데이터가 입력되기 전에는 null이다. 집계 값과 금액·좌수는 10진 정수 문자열이다.
 - 단건 조회는 실행 가능한 작업을 `settlement._links`에 반환한다. 목록은 조회 자료만 반환한다. Owner 승인 해시는 기존 승인 API에서 검증한다.
 - 청약 시작·마감은 서버 시각과 공개된 청약 일정으로 판정한다. 직원용 수동 마감은 이 계약의 범위에서 제외한다.
@@ -1202,7 +1207,7 @@ SEC-044·046의 `Location`은 활성 Broker 직원용 `GET /api/v1/securities/{i
 - 요청: —
 - 응답: securityId, securityCode, name, lifecycleStatus, tradingStatus, version, tradingOpenedAt?, closeoutId?, closeoutStatus?, issuedQuantity?, activeQuantity?, extinguishedQuantity?, holderCount, _links
 - 성공 HTTP: 200
-- 처리/요구사항 근거: 활성 Broker 직원. 좌수는 원장 기준 정수 문자열입니다. 거래 개시·정지·재개·종료 요청의 가능한 전이를 `_links`로 안내하고, 실제 요청에서 버전과 업무 조건을 다시 확인합니다. 종목을 찾을 수 없으면 404.
+- 처리/요구사항 근거: 활성 Broker 직원. 좌수는 원장 기준 정수 문자열입니다. 준비 상태 종목에 `_links.registerChain`을 반환합니다. 거래 및 컨트랙트 등록 요청에서 상태와 업무 조건을 다시 확인합니다. 종목을 찾을 수 없으면 404.
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
 
 ### SEC-052 · GET /api/v1/securities/{id}/chain-registration
@@ -1294,6 +1299,21 @@ SEC-044·046의 `Location`은 활성 Broker 직원용 `GET /api/v1/securities/{i
 - 성공 HTTP: 200
 - 처리/요구사항 근거: Broker
 - 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### SEC-063·064 · 투자자 증권계좌 조회
+
+- `GET /api/v1/investor-onboarding/accounts`는 Broker에 생성된 증권계좌를 조회합니다. `securityId?`, `stage?`, `page?`, `size?`로 필터링할 수 있습니다. 필터가 없으면 검증 전이거나 지갑이 없는 계좌도 포함합니다.
+- `GET /api/v1/investor-onboarding/accounts/{id}`는 `securityId?`를 받아 해당 계좌를 같은 형식으로 반환합니다. 신원 등록 상태는 지정 종목과 유효한 Sepolia 지갑 매핑의 등록 상태입니다.
+- 응답 항목은 계좌·투자자 ID, 계좌 상태, 최신 신원 검증 ID와 결과·만료일, 유효한 지갑 주소와 상태, 신원 등록 상태, 진행 단계, `_links`입니다. 만료된 검증은 `EXPIRED`로 표시합니다.
+- 검증을 기록할 수 있거나 운영자에게 지갑 매핑 권한이 있거나 종목 신원 등록의 선행 조건을 만족하면 해당 작업 링크를 반환합니다. 변경 요청은 기존 승인 조건과 멱등성 검사를 적용합니다.
+- 활성 Broker 직원만 조회할 수 있습니다.
+
+### SEC-065~067 · 체인 작업 조회
+
+- `GET /api/v1/chain-operations`는 `securityId?`, `operationType?`, `status?`, `page?`, `size?`를 받으며 작업 등록 시각이 최신인 순서로 반환합니다.
+- `GET /api/v1/chain-operations/{id}`는 작업 정보, 실패 코드, 작업 단계, 제출 시도 목록을 반환합니다. 공개 서명 주소는 EIP-55 표기이며 nonce와 블록 번호는 문자열입니다.
+- `GET /api/v1/chain-transaction-attempts/{txHash}`는 `0x`와 64자리 16진수로 이루어진 전체 거래 해시를 대소문자 구분 없이 비교합니다. 응답은 일치한 `attemptId`와 소속 `operationId`입니다. 형식 오류는 400, 일치하는 기록이 없으면 404입니다.
+- 활성 Broker 직원만 조회할 수 있습니다.
 
 ## MTS (29개)
 
