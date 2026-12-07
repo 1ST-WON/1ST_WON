@@ -1,6 +1,7 @@
 import { useSearchParams } from "react-router-dom";
 import { useTokenList } from "@/features/trading/hooks/useTokenList";
 import { MySubscriptionList } from "./MySubscriptionHistory";
+import DemoOfferingList from "./DemoOfferingList";
 import PublicOfferingList from "./PublicOfferingList";
 import GrowthStories from "./GrowthStories";
 import "./subscriptions.css";
@@ -9,6 +10,18 @@ export default function Subscriptions() {
   const { navigate } = useTokenList();
   const [params, setParams] = useSearchParams();
   const tab = params.get("tab") === "mine" ? "mine" : "open";
+  const showPublic = params.get("catalog") === "public";
+
+  function switchCatalog() {
+    setParams((current) => {
+      const updated = new URLSearchParams(current);
+      updated.delete("page");
+      if (showPublic) updated.delete("catalog");
+      else updated.set("catalog", "public");
+      return updated;
+    });
+  }
+
   const setTab = (next: "open" | "mine") =>
     setParams(
       (current) => {
@@ -45,7 +58,16 @@ export default function Subscriptions() {
         </button>
       </div>
 
-      {tab === "open" && <PublicOfferingList />}
+      {tab === "open" && (
+        <>
+          {showPublic ? <PublicOfferingList /> : <DemoOfferingList />}
+          <div className="sub-actions">
+            <button className="small-action" onClick={switchCatalog}>
+              {showPublic ? "시연 상품 보기" : "실제 공모 보기"}
+            </button>
+          </div>
+        </>
+      )}
 
       {tab === "mine" && (
         <MySubscriptionList onViewOfferings={() => setTab("open")} />

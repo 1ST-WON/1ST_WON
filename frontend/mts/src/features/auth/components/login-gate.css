@@ -1,0 +1,77 @@
+.gate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 100%;
+  padding: 16cqw 7cqw 30cqw;
+  text-align: center;
+  background: linear-gradient(#f3f7ff, #fff 48cqw);
+}
+.gate-art {
+  display: grid;
+  place-items: center;
+  width: 34cqw;
+  height: 34cqw;
+  border-radius: 50%;
+  background: #e3edff;
+  box-shadow: 0 0 0 4cqw #eef4ff;
+}
+.gate-art img {
+  width: 22cqw;
+  height: auto;
+}
+.gate h1 {
+  margin-top: 9cqw;
+  font-size: 6cqw;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  color: #1f2733;
+}
+.gate p {
+  margin-top: 2.6cqw;
+  font-size: 4cqw;
+  line-height: 1.55;
+  color: #6b7684;
+}
+.gate-perks {
+  display: grid;
+  gap: 2.6cqw;
+  width: 100%;
+  margin: 8cqw 0 0;
+  padding: 0;
+  list-style: none;
+}
+.gate-perks li {
+  display: flex;
+  align-items: center;
+  gap: 3.4cqw;
+  padding: 3.4cqw 4cqw;
+  border-radius: 4cqw;
+  background: #fff;
+  box-shadow: 0 0.6cqw 3cqw #2b6df21a;
+  font-size: 3.9cqw;
+  font-weight: 600;
+  color: #364152;
+  text-align: left;
+}
+.gate-perks i {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 9cqw;
+  height: 9cqw;
+  border-radius: 50%;
+  background: #e8f0ff;
+  color: #2b6df2;
+}
+.gate-login {
+  width: 100%;
+  margin-top: 9cqw;
+  padding: 4cqw;
+  border-radius: 4cqw;
+  background: #2865ed;
+  color: #fff;
+  font-size: 4.4cqw;
+  font-weight: 750;
+  box-shadow: 0 1.4cqw 4cqw #2865ed55;
+}
