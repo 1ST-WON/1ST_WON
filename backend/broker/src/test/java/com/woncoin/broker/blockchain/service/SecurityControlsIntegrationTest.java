@@ -230,8 +230,17 @@ class SecurityControlsIntegrationTest extends IntegrationTestSupport {
         other,
         ACCOUNT);
     UUID verifiedRecord = verification("NULL");
+    UUID otherVerification =
+        jdbc.queryForObject(
+            """
+            INSERT INTO broker.investor_verifications (investor_id, verification_type, status, verified_at)
+            SELECT investor_id, 'IDENTITY', 'VERIFIED', now()
+            FROM broker.securities_accounts WHERE id=? RETURNING id
+            """,
+            UUID.class,
+            other);
     insertRegistration(ACCOUNT, verifiedRecord, "PENDING", "0x" + "1".repeat(40));
-    insertRegistration(other, verifiedRecord, "VERIFIED", "0x" + "2".repeat(40));
+    insertRegistration(other, otherVerification, "VERIFIED", "0x" + "2".repeat(40));
     // when
     var all =
         mvc.perform(
@@ -269,6 +278,24 @@ class SecurityControlsIntegrationTest extends IntegrationTestSupport {
         .andExpect(jsonPath("$.totalCount").value(1))
         .andExpect(jsonPath("$.items[0].status").value("VERIFIED"))
         .andExpect(jsonPath("$.items[0].verifiedAt").value("2026-12-04T01:00:00Z"));
+    String accounts = "/api/v1/investor-onboarding/accounts";
+    mvc.perform(
+            get(accounts)
+                .param("securityId", SECURITY.toString())
+                .param("stage", "IDENTITY_COMPLETE")
+                .header(HttpHeaders.AUTHORIZATION, authorization))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalCount").value(1))
+        .andExpect(jsonPath("$.items[0].accountId").value(other.toString()));
+    mvc.perform(
+            get(accounts + "/{id}", ACCOUNT)
+                .param("securityId", SECURITY.toString())
+                .header(HttpHeaders.AUTHORIZATION, authorization))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.stage").value("IDENTITY_PENDING"));
+    mvc.perform(get(accounts + "/{id}", other).header(HttpHeaders.AUTHORIZATION, authorization))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.stage").value("IDENTITY_REQUIRED"));
   }
 
   @Test

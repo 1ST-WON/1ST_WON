@@ -1,17 +1,12 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
+import type { PublicationDetail } from "@/features/offering-documents/api";
 import { brokerApi } from "@/shared/api/browser-auth";
 import { requireData } from "@/shared/api/require-data";
-import { PageHeader } from "@/shared/ui/PageHeader";
+import { WorkspaceDialog } from "@/shared/ui/WorkspacePanels";
 
-const createInput = z.object({
-  offeringId: z.uuid(),
-  securityCode: z.string().trim().min(1).max(100),
-  name: z.string().trim().min(1).max(200),
-});
-const pageSize = 20;
 const address = z
   .string()
   .trim()
@@ -20,6 +15,17 @@ const hash = z
   .string()
   .trim()
   .regex(/^0x[0-9a-fA-F]{64}$/);
+const contractFields = {
+  identityRegistry: "신원 레지스트리",
+  identityRegistryStorage: "신원 레지스트리 저장소",
+  trustedIssuersRegistry: "신뢰 발급자 레지스트리",
+  claimTopicsRegistry: "클레임 주제 레지스트리",
+  compliance: "규정 컨트랙트",
+  initialIssuance: "최초 발행 컨트랙트",
+  tradeSettlement: "거래 결제 컨트랙트",
+  finalRedemption: "최종 소각 컨트랙트",
+} as const;
+
 const contractAddresses = z.object({
   identityRegistry: address,
   identityRegistryStorage: address,
@@ -30,302 +36,243 @@ const contractAddresses = z.object({
   tradeSettlement: address,
   finalRedemption: address,
 });
+
 const chainInput = z.object({
-  factorySalt: hash,
+  factorySalt: z
+    .string()
+    .trim()
+    .min(1)
+    .refine((value) => new TextEncoder().encode(value).length <= 256),
   tokenAddress: address,
   contractAddresses,
   creationTxHash: hash,
   setupTxHashes: z
     .string()
     .trim()
-    .transform((value) => value.split(/[\s,]+/))
-    .pipe(z.array(hash).min(1)),
+    .transform((value) => (value ? value.split(/[\s,]+/) : []))
+    .pipe(z.array(hash).max(32)),
 });
 
-function ChainRegistration({ securityId }: { securityId: string }) {
-  const queryClient = useQueryClient();
-  const [key, setKey] = useState(() => crypto.randomUUID());
-  const form = useForm<z.input<typeof chainInput>>();
-  const queryKey = ["broker-chain-registration", securityId];
-  const registration = useQuery({
-    queryKey,
-    queryFn: async ({ signal }) => {
-      const result = await brokerApi.GET(
-        "/api/v1/securities/{id}/chain-registration",
-        {
-          signal,
-          params: { path: { id: securityId } },
-        },
-      );
-      return result.response.status === 404 ? null : requireData(result);
-    },
-    refetchInterval: (query) =>
-      query.state.data?.status === "PENDING" ? 5000 : false,
-  });
-  const register = useMutation({
-    mutationFn: async (body: z.output<typeof chainInput>) =>
-      requireData(
-        await brokerApi.POST("/api/v1/securities/{id}/chain-registrations", {
-          body,
-          params: {
-            path: { id: securityId },
-            header: { "Idempotency-Key": key },
-          },
-        }),
-      ),
-    onSuccess: () => {
-      setKey(crypto.randomUUID());
-      form.reset();
-      void queryClient.invalidateQueries({ queryKey });
-    },
-  });
-  const fieldClass = "mt-1 block w-full rounded border border-line p-1";
+const securityInput = z.object({
+  offeringId: z.uuid(),
+  securityCode: z.string().trim().min(1).max(100),
+  name: z.string().trim().min(1).max(200),
+});
 
-  return (
-    <div className="space-y-3">
-      <h3 className="font-bold">온체인 등록</h3>
-      {registration.isPending && (
-        <p role="status">등록 상태를 확인하는 중입니다.</p>
-      )}
-      {registration.error && <p role="alert">{registration.error.message}</p>}
-      {registration.data && (
-        <p>
-          등록 상태 {registration.data.status} · 작업 상태{" "}
-          {registration.data.operationStatus}
-        </p>
-      )}
-      {registration.data === null && (
-        <form
-          className="grid grid-cols-1 gap-3 md:grid-cols-2"
-          onSubmit={form.handleSubmit((values) => {
-            const parsed = chainInput.safeParse(values);
-            if (parsed.success) register.mutate(parsed.data);
-            else
-              form.setError("root", {
-                message: "컨트랙트 주소와 배포 거래 해시를 확인해 주세요.",
-              });
-          })}
-        >
-          <label>
-            Factory Salt
-            <input className={fieldClass} {...form.register("factorySalt")} />
-          </label>
-          <label>
-            토큰 주소
-            <input className={fieldClass} {...form.register("tokenAddress")} />
-          </label>
-          {contractAddresses.keyof().options.map((name) => (
-            <label key={name}>
-              {name}
-              <input
-                className={fieldClass}
-                {...form.register(`contractAddresses.${name}`)}
-              />
-            </label>
-          ))}
-          <label>
-            생성 거래 해시
-            <input
-              className={fieldClass}
-              {...form.register("creationTxHash")}
-            />
-          </label>
-          <label>
-            설정 거래 해시(쉼표 또는 줄바꿈으로 구분)
-            <textarea
-              className={fieldClass}
-              {...form.register("setupTxHashes")}
-            />
-          </label>
-          {form.formState.errors.root && (
-            <p role="alert">{form.formState.errors.root.message}</p>
-          )}
-          {register.error && <p role="alert">{register.error.message}</p>}
-          {register.isSuccess && (
-            <p role="status">컨트랙트 등록 요청을 접수했습니다.</p>
-          )}
-          <button
-            className="w-fit rounded bg-brand px-4 py-2 text-white"
-            type="submit"
-            disabled={register.isPending || register.isSuccess}
-          >
-            배포 결과 등록
-          </button>
-        </form>
-      )}
-    </div>
-  );
-}
+type Field = {
+  name: string;
+  label: string;
+  defaultValue?: string;
+  multiline?: boolean;
+};
 
-function SecurityCreate({ onCreated }: { onCreated: (id: string) => void }) {
-  const queryClient = useQueryClient();
-  const [key, setKey] = useState(() => crypto.randomUUID());
-  const form = useForm<z.input<typeof createInput>>();
-  const create = useMutation({
-    mutationFn: async (body: z.output<typeof createInput>) =>
-      requireData(
-        await brokerApi.POST("/api/v1/securities", {
-          body,
-          params: { header: { "Idempotency-Key": key } },
-        }),
-      ),
-    onSuccess: (created) => {
-      setKey(crypto.randomUUID());
-      form.reset();
-      onCreated(created.securityId);
-      void queryClient.invalidateQueries({ queryKey: ["broker-securities"] });
+export function Submission<T>({
+  label,
+  title,
+  description,
+  fields,
+  submit,
+  onSuccess,
+  compact = false,
+}: {
+  label: string;
+  title: string;
+  description: string;
+  fields: Field[];
+  submit: (values: Record<string, string>, key: string) => Promise<T>;
+  onSuccess: (result: T) => Promise<void>;
+  compact?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [notice, setNotice] = useState(false);
+  const key = useRef<string | null>(null);
+  const pending = useRef(false);
+  const form = useForm<Record<string, string>>();
+  const mutation = useMutation({
+    mutationFn: (values: Record<string, string>) => {
+      if (key.current === null)
+        throw new Error("등록 화면을 다시 열어 주세요.");
+      return submit(values, key.current);
+    },
+    onSuccess: async (result) => {
+      key.current = null;
+      await onSuccess(result);
+      setOpen(false);
+      setNotice(true);
+    },
+    onSettled: () => {
+      pending.current = false;
     },
   });
-
-  return (
-    <form
-      className="grid gap-3"
-      onSubmit={form.handleSubmit((values) => {
-        const parsed = createInput.safeParse(values);
-        if (parsed.success) {
-          create.mutate(parsed.data);
-        } else {
-          form.setError("root", {
-            message: "공모 UUID, 종목 코드, 종목명을 확인해 주세요.",
-          });
-        }
-      })}
-    >
-      <label>
-        공모 ID
-        <input
-          className="ml-2 rounded border border-line p-1"
-          {...form.register("offeringId")}
-        />
-      </label>
-      <label>
-        종목 코드
-        <input
-          className="ml-2 rounded border border-line p-1"
-          {...form.register("securityCode")}
-        />
-      </label>
-      <label>
-        종목명
-        <input
-          className="ml-2 rounded border border-line p-1"
-          {...form.register("name")}
-        />
-      </label>
-      {form.formState.errors.root && (
-        <p role="alert">{form.formState.errors.root.message}</p>
-      )}
-      {create.error && <p role="alert">{create.error.message}</p>}
-      <button
-        className="w-fit rounded bg-brand px-4 py-2 text-white"
-        type="submit"
-        disabled={create.isPending}
-      >
-        {create.isPending ? "등록 중…" : "종목 생성"}
-      </button>
-    </form>
-  );
-}
-
-export function LiveSecurities() {
-  const [page, setPage] = useState(0);
-  const [selected, setSelected] = useState("");
-  const securities = useQuery({
-    queryKey: ["broker-securities", page],
-    queryFn: async ({ signal }) =>
-      requireData(
-        await brokerApi.GET("/api/v1/securities", {
-          signal,
-          params: { query: { page, size: pageSize } },
-        }),
-      ),
-  });
-  const detail = useQuery({
-    queryKey: ["broker-security", selected],
-    enabled: Boolean(selected),
-    queryFn: async ({ signal }) =>
-      requireData(
-        await brokerApi.GET("/api/v1/securities/{id}", {
-          signal,
-          params: { path: { id: selected } },
-        }),
-      ),
-  });
-
+  const fieldClass =
+    "rounded-xl border border-line bg-[#f4f7fb] px-3 py-2.5 text-small font-normal outline-none focus:border-accent";
   return (
     <>
-      <PageHeader
-        title="종목·컨트랙트 등록"
-        breadcrumbs={[{ label: "종목·컨트랙트 등록" }]}
-      />
-      <section className="space-y-3 rounded-2xl border border-line bg-white p-5">
-        <h2 className="font-bold">종목 목록</h2>
-        {securities.isPending && <p role="status">종목을 불러오는 중입니다.</p>}
-        {securities.error && <p role="alert">{securities.error.message}</p>}
-        {securities.data && (
-          <>
-            {securities.data.items.length === 0 && (
-              <p>조회할 종목이 없습니다.</p>
-            )}
-            <ul className="divide-y divide-line">
-              {securities.data.items.map((security) => (
-                <li key={security.securityId}>
-                  <button
-                    type="button"
-                    className="w-full py-3 text-left text-brand"
-                    onClick={() => setSelected(security.securityId)}
-                  >
-                    {security.securityCode} · {security.name}
-                  </button>
-                </li>
-              ))}
-            </ul>
-            <div className="flex gap-3">
-              <button
-                type="button"
-                disabled={page === 0}
-                onClick={() => setPage(page - 1)}
-              >
-                이전
-              </button>
-              <span>{page + 1} 페이지</span>
-              <button
-                type="button"
-                disabled={(page + 1) * pageSize >= securities.data.totalCount}
-                onClick={() => setPage(page + 1)}
-              >
-                다음
-              </button>
-            </div>
-          </>
-        )}
-      </section>
-      {selected && (
-        <section className="mt-4 space-y-3 rounded-2xl border border-line bg-white p-5">
-          <h2 className="font-bold">종목 상세</h2>
-          {detail.isPending && <p role="status">종목을 불러오는 중입니다.</p>}
-          {detail.error && <p role="alert">{detail.error.message}</p>}
-          {detail.data && (
-            <>
-              <dl className="grid grid-cols-2 gap-2">
-                <dt>종목명</dt>
-                <dd>{detail.data.name}</dd>
-                <dt>종목 코드</dt>
-                <dd>{detail.data.securityCode}</dd>
-                <dt>발행 상태</dt>
-                <dd>{detail.data.lifecycleStatus}</dd>
-                <dt>거래 상태</dt>
-                <dd>{detail.data.tradingStatus}</dd>
-              </dl>
-              <ChainRegistration key={selected} securityId={selected} />
-            </>
-          )}
-        </section>
+      <button
+        type="button"
+        className={`${compact ? "h-8 border-line bg-white text-foreground/85 hover:border-accent" : "h-10 border-accent bg-accent text-white"} rounded-lg border px-3 text-small font-bold disabled:opacity-50`}
+        disabled={mutation.isPending}
+        onClick={() => {
+          key.current ??= crypto.randomUUID();
+          form.reset(
+            Object.fromEntries(
+              fields.map(({ name, defaultValue }) => [
+                name,
+                defaultValue ?? "",
+              ]),
+            ),
+          );
+          mutation.reset();
+          setOpen(true);
+          setNotice(false);
+        }}
+      >
+        {label}
+      </button>
+      {notice && (
+        <span role="status" className="text-small text-muted">
+          요청을 접수했습니다.
+        </span>
       )}
-      <section className="mt-4 space-y-3 rounded-2xl border border-line bg-white p-5">
-        <h2 className="font-bold">종목 생성</h2>
-        <SecurityCreate onCreated={setSelected} />
-      </section>
+      {open && (
+        <WorkspaceDialog title={title} onClose={() => setOpen(false)}>
+          <p className="mb-4 rounded-xl bg-brand-soft p-3 text-small">
+            {description}
+          </p>
+          <form
+            className="space-y-4"
+            onSubmit={form.handleSubmit((values) => {
+              if (pending.current) return;
+              pending.current = true;
+              mutation.mutate(values);
+            })}
+          >
+            <fieldset disabled={mutation.isPending} className="space-y-3">
+              {fields.map(({ name, label, multiline }) => (
+                <label
+                  key={name}
+                  className="flex flex-col gap-1.5 text-small font-bold"
+                >
+                  {label}
+                  {multiline ? (
+                    <textarea
+                      rows={3}
+                      className={fieldClass}
+                      {...form.register(name)}
+                    />
+                  ) : (
+                    <input
+                      autoComplete="off"
+                      spellCheck={false}
+                      className={fieldClass}
+                      {...form.register(name)}
+                    />
+                  )}
+                </label>
+              ))}
+            </fieldset>
+            {mutation.error && (
+              <p
+                role="alert"
+                className="rounded-lg bg-red-50 p-3 text-small text-red-800"
+              >
+                {mutation.error.message}
+              </p>
+            )}
+            <button
+              type="submit"
+              disabled={mutation.isPending}
+              className="rounded-lg bg-accent px-4 py-2 text-small font-bold text-white disabled:opacity-50"
+            >
+              {mutation.isPending ? "처리 중…" : label}
+            </button>
+          </form>
+        </WorkspaceDialog>
+      )}
     </>
+  );
+}
+
+export function CreateSecurity({
+  offering,
+  onCreated,
+}: {
+  offering: PublicationDetail & { offeringId: string };
+  onCreated: () => Promise<void>;
+}) {
+  return (
+    <Submission
+      label="종목 생성"
+      title="업무 종목을 만들까요?"
+      description={`${offering.title ?? offering.offeringId} 공모에 업무 종목을 등록합니다.`}
+      fields={[
+        { name: "securityCode", label: "종목코드" },
+        { name: "name", label: "종목명", defaultValue: offering.title },
+      ]}
+      submit={async (values, key) => {
+        const parsed = securityInput.safeParse({
+          ...values,
+          offeringId: offering.offeringId,
+        });
+        if (!parsed.success)
+          throw new Error("종목코드와 종목명을 확인해 주세요.");
+        return requireData(
+          await brokerApi.POST("/api/v1/securities", {
+            body: parsed.data,
+            params: { header: { "Idempotency-Key": key } },
+          }),
+        );
+      }}
+      onSuccess={onCreated}
+    />
+  );
+}
+
+const registrationFields = [
+  { name: "factorySalt", label: "Factory Salt" },
+  { name: "tokenAddress", label: "토큰 주소" },
+  ...Object.entries(contractFields).map(([name, label]) => ({ name, label })),
+  { name: "creationTxHash", label: "생성 거래 해시" },
+  {
+    name: "setupTxHashes",
+    label: "설정 거래 해시 (선택, 쉼표 또는 줄바꿈으로 구분)",
+    multiline: true,
+  },
+];
+
+export function RegisterChain({
+  securityId,
+  onRegistered,
+}: {
+  securityId: string;
+  onRegistered: () => Promise<void>;
+}) {
+  return (
+    <Submission
+      label="Owner 배포 결과 등록"
+      title="Owner 배포 결과를 등록할까요?"
+      description="배포한 컨트랙트의 공개 주소와 거래 해시를 브로커에 제출합니다."
+      fields={registrationFields}
+      submit={async (values, key) => {
+        const parsed = chainInput.safeParse({
+          ...values,
+          contractAddresses: values,
+        });
+        if (!parsed.success)
+          throw new Error(
+            "Factory Salt, 컨트랙트 주소와 거래 해시를 확인해 주세요.",
+          );
+        return requireData(
+          await brokerApi.POST("/api/v1/securities/{id}/chain-registrations", {
+            body: parsed.data,
+            params: {
+              path: { id: securityId },
+              header: { "Idempotency-Key": key },
+            },
+          }),
+        );
+      }}
+      onSuccess={onRegistered}
+    />
   );
 }

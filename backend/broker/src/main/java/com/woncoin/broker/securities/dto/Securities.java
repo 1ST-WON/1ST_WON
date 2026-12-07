@@ -58,8 +58,11 @@ public final class Securities {
       long holderCount) {
     @JsonProperty("_links")
     public Map<String, String> links() {
-      if (lifecycleStatus != LifecycleStatus.ISSUED) return Map.of();
       String base = "/api/v1/securities/" + securityId;
+      if (lifecycleStatus == LifecycleStatus.PREPARING) {
+        return Map.of("registerChain", base + "/chain-registrations");
+      }
+      if (lifecycleStatus != LifecycleStatus.ISSUED) return Map.of();
       var links = new HashMap<String, String>();
       switch (tradingStatus) {
         case NOT_OPEN -> links.put("activate", base + "/trading-activations");

@@ -1,6 +1,7 @@
 package com.woncoin.broker.blockchain.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -68,6 +69,13 @@ class InvestorSetupIntegrationTest extends IntegrationTestSupport {
   void 직원이_검증_결과를_기록하고_중복_요청에서_같은_결과를_받는다() throws Exception {
     // given
     String url = "/api/v1/investors/" + investor + "/verifications";
+    String accounts = "/api/v1/investor-onboarding/accounts";
+    String operatorToken = "Bearer " + tokens.issue(operator, "STAFF").value();
+    mvc.perform(get(accounts)).andExpect(status().isUnauthorized());
+    mvc.perform(get(accounts + "/{id}", account).header(HttpHeaders.AUTHORIZATION, operatorToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.stage").value("VERIFICATION_REQUIRED"))
+        .andExpect(jsonPath("$._links.bindWallet").doesNotExist());
     // when
     String first =
         submit(url, staff, "verify-once", PASSED)
@@ -86,6 +94,17 @@ class InvestorSetupIntegrationTest extends IntegrationTestSupport {
     // then
     assertThat(replay).isEqualTo(first);
     changed.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("COMMON-006"));
+    mvc.perform(
+            get(accounts)
+                .param("stage", "WALLET_REQUIRED")
+                .param("size", "100")
+                .header(HttpHeaders.AUTHORIZATION, operatorToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items[?(@.accountId == '" + account + "')]").isNotEmpty());
+    mvc.perform(get(accounts + "/{id}", account).header(HttpHeaders.AUTHORIZATION, operatorToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.verificationStatus").value("VERIFIED"))
+        .andExpect(jsonPath("$._links.bindWallet").exists());
     assertThat(
             jdbc.queryForList(
                 "SELECT verified_by FROM broker.investor_verifications WHERE investor_id = ?",

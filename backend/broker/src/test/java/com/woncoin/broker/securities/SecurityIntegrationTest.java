@@ -62,6 +62,13 @@ class SecurityIntegrationTest extends IntegrationTestSupport {
     // given
     UUID offering = offering(offeringStatus);
     String code = "SEC-" + offeringStatus;
+    String publication = "/api/v1/offerings/" + offering + "/publications";
+    mvc.perform(
+            get(publication)
+                .param("includeSettlement", "true")
+                .header(HttpHeaders.AUTHORIZATION, authorization))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.settlement._links.createSecurity.href").value(PATH));
     // when
     var created =
         create("allowed-" + offeringStatus, body(offering, code))
@@ -80,7 +87,16 @@ class SecurityIntegrationTest extends IntegrationTestSupport {
         .andExpect(jsonPath("$.name").value("WattON"))
         .andExpect(jsonPath("$.lifecycleStatus").value("PREPARING"))
         .andExpect(jsonPath("$.tradingStatus").value("NOT_OPEN"))
-        .andExpect(jsonPath("$.version").value(0));
+        .andExpect(jsonPath("$.version").value(0))
+        .andExpect(
+            jsonPath("$._links.registerChain").value(PATH + "/" + id + "/chain-registrations"));
+    mvc.perform(
+            get(publication)
+                .param("includeSettlement", "true")
+                .header(HttpHeaders.AUTHORIZATION, authorization))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.settlement.securityId").value(id))
+        .andExpect(jsonPath("$.settlement._links.createSecurity").doesNotExist());
     assertThat(
             jdbc.queryForObject(
                 "SELECT fee_rate_bps FROM broker.securities WHERE offering_id = ?",

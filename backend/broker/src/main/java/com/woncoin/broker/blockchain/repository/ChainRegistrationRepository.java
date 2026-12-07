@@ -18,6 +18,7 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import org.web3j.crypto.Keys;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
@@ -226,7 +227,7 @@ public class ChainRegistrationRepository {
                 new Contract(
                     row.getObject("id", UUID.class),
                     row.getString("contract_type"),
-                    row.getString("contract_address"),
+                    Keys.toChecksumAddress(row.getString("contract_address")),
                     row.getString("status"),
                     row.getString("deployment_tx_hash"),
                     row.getString("verified_block_hash")))

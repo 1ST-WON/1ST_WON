@@ -5,6 +5,7 @@ import com.woncoin.broker.offering.dto.SettlementProgress.Action;
 import com.woncoin.broker.offering.repository.OfferingDocumentRepository.View;
 import com.woncoin.broker.offering.repository.SettlementProgressRepository;
 import com.woncoin.broker.offering.repository.SettlementProgressRepository.Row;
+import com.woncoin.broker.securities.service.SecurityService;
 import java.time.Clock;
 import java.util.HashMap;
 import java.util.List;
@@ -54,6 +55,9 @@ public class SettlementProgressService {
     Map<String, Action> links = new HashMap<>();
     String offering = "/api/v1/offerings/" + view.id();
     String security = "/api/v1/securities/" + row.securityId();
+    if (row.securityId() == null && SecurityService.acceptsOfferingStatus(view.status())) {
+      links.put("createSecurity", new Action("POST", "/api/v1/securities"));
+    }
     if (row.allocation() == null
         && "CLOSED".equals(subscriptionStatus(view))
         && List.of("PUBLISHED", "OPEN", "CLOSED").contains(view.status())) {
