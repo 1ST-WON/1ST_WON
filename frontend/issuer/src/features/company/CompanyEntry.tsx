@@ -4,17 +4,50 @@ import { Link } from "react-router-dom";
 import { AuthShell } from "@/features/auth/components/AuthShell";
 import { LogoutButton } from "@/features/auth/components/LogoutButton";
 import { isMockMode } from "@/shared/config/env";
-import { Kv } from "@/features/projects/components/ui";
+import { ErrorNote, Kv } from "@/features/projects/components/ui";
 import { CompanyContext, type Company } from "./hooks/useCompany";
-import { CompanyRegisterForm, CompanyStatus } from "./CompanyWorkspace";
+import {
+  useRegistrationStatus,
+  useRetryRegistration,
+} from "./hooks/useRegistration";
+import { CompanyDocuments } from "./CompanyDocuments";
+import { CompanyRegisterForm } from "./CompanyWorkspace";
 
-const COMPANY_STATUS_LABEL: Record<Company["status"], string> = {
-  APPROVED: "승인",
-  PENDING: "승인 대기",
-  REJECTED: "반려",
-};
+const STEPS = ["기업 정보", "증빙 서류", "증권사 검토"] as const;
+const ALL_DONE = STEPS.length + 1;
 
-// 승인 전에는 사이드바 없이 이 화면만 보인다. 승인되면 기업 목록이 다시 받아지면서 업무 화면으로 바뀐다.
+// current 단계가 진행 중이고 앞 단계는 끝난 것으로 보여 준다.
+function Steps({ current }: { current: number }) {
+  return (
+    <ol
+      aria-label="진행 단계"
+      className="pg-row"
+      style={{ listStyle: "none", padding: 0 }}
+    >
+      {STEPS.map((label, index) => {
+        const step = index + 1;
+        const state =
+          step < current ? "완료" : step === current ? "진행 중" : "대기";
+        return (
+          <li key={label} aria-current={step === current ? "step" : undefined}>
+            {step}. {label} <span className="pg-hint">({state})</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+const lastCheckedLabel = (updatedAt: number) =>
+  new Intl.DateTimeFormat("ko-KR", {
+    timeZone: "Asia/Seoul",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).format(updatedAt);
+
+// 승인 전에는 사이드바 없이 이 화면만 보인다.
 export function CompanyRegisterGate() {
   const { staleNotice } = useContext(CompanyContext);
   return (
@@ -28,10 +61,11 @@ export function CompanyRegisterGate() {
       }
       lead="기업 등록 후 증권사 승인이 끝나면 투자계약증권 발행을 준비할 수 있어요."
       title="기업 등록"
-      description="사업자등록번호와 기업명을 입력해 주세요."
+      description="기업 정보를 입력해 주세요."
       headerAction={<LogoutButton />}
       footer={null}
     >
+      <Steps current={1} />
       {staleNotice && (
         <p role="alert">
           선택했던 기업에 더 이상 접근할 수 없어요. 새로 등록하거나 소속을
@@ -43,25 +77,39 @@ export function CompanyRegisterGate() {
   );
 }
 
-export function CompanyPendingGate({ company }: { company: Company }) {
+const COPY = {
+  PENDING: {
+    heading: "증권사가 기업을 검토하고 있어요.",
+    title: "승인 대기 중",
+    description: "증빙 서류를 첨부해 두면 검토가 빨라져요.",
+  },
+  REJECTED: {
+    heading: "기업 등록이 반려되었어요.",
+    title: "기업 등록이 반려되었어요",
+    description: "반려 사유를 확인하고 증빙을 보완한 뒤 다시 신청해 주세요.",
+  },
+  APPROVED: {
+    heading: "기업 승인이 완료됐어요.",
+    title: "승인이 완료됐어요",
+    description: "이제 사업을 등록할 수 있어요.",
+  },
+} as const;
+
+export function CompanyPendingGate({
+  company,
+  onStart,
+}: {
+  company: Company;
+  onStart?: () => void;
+}) {
   const { companies } = useContext(CompanyContext);
-  const rejected = company.status === "REJECTED";
+  const copy = COPY[company.status];
   return (
     <AuthShell
-      heading={
-        <>
-          기업 승인을
-          <br />
-          기다리고 있어요.
-        </>
-      }
+      heading={copy.heading}
       lead="증권사가 기업 정보를 확인하면 사업을 등록할 수 있어요."
-      title={rejected ? "기업 등록이 반려되었어요" : "승인 대기 중"}
-      description={
-        rejected
-          ? "반려 사유를 확인하고 증빙을 보완한 뒤 재신청해 주세요."
-          : "승인되면 업무 화면으로 바뀌어요. 상태를 직접 확인할 수도 있어요."
-      }
+      title={copy.title}
+      description={copy.description}
       headerAction={<LogoutButton />}
       footer={
         <Link to="/companies">
@@ -69,19 +117,70 @@ export function CompanyPendingGate({ company }: { company: Company }) {
         </Link>
       }
     >
-      <Kv
-        rows={[
-          ["기업명", company.name],
-          ["상태", COMPANY_STATUS_LABEL[company.status]],
-        ]}
+      <Steps
+        current={
+          company.status === "APPROVED"
+            ? ALL_DONE
+            : company.status === "REJECTED"
+              ? 2
+              : 3
+        }
       />
-      <CompanyStatus
-        key={company.companyId}
-        company={company}
-        statusLine={false}
-      />
-      {isMockMode && !rejected && <MockApprove companyId={company.companyId} />}
+      <Kv rows={[["기업명", company.name]]} />
+      {company.status === "APPROVED" ? (
+        <button className="pg-btn primary" type="button" onClick={onStart}>
+          사업 등록 시작하기 →
+        </button>
+      ) : (
+        <ReviewPanel key={company.companyId} company={company} />
+      )}
     </AuthShell>
+  );
+}
+
+function ReviewPanel({ company }: { company: Company }) {
+  const rejected = company.status === "REJECTED";
+  const { query, refresh } = useRegistrationStatus(company);
+  const retry = useRetryRegistration(company.companyId, () => undefined);
+  return (
+    <>
+      <CompanyDocuments companyId={company.companyId} />
+      {rejected ? (
+        <>
+          {query.data?.reason && (
+            <p role="note">반려 사유: {query.data.reason}</p>
+          )}
+          <button
+            className="pg-btn primary"
+            type="button"
+            disabled={retry.isPending}
+            onClick={() => retry.mutate()}
+          >
+            정보 수정 후 다시 신청
+          </button>
+        </>
+      ) : (
+        <>
+          <p role="status">증권사가 검토하고 있어요</p>
+          <button
+            className="pg-btn"
+            type="button"
+            onClick={() => void refresh()}
+          >
+            검토 결과 새로고침
+          </button>
+          {query.dataUpdatedAt > 0 && (
+            <p className="pg-hint">
+              마지막 확인 {lastCheckedLabel(query.dataUpdatedAt)}
+            </p>
+          )}
+        </>
+      )}
+      {[query.error, retry.error].map(
+        (error, i) => error && <ErrorNote key={i} error={error} />,
+      )}
+      {isMockMode && !rejected && <MockApprove companyId={company.companyId} />}
+    </>
   );
 }
 

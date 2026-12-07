@@ -2,13 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isNotFound, toApiError } from "./errors";
 
-test("409는 code로 가입 ID 중복·상태 변경·멱등 키 충돌을 구분하고 503은 재시도를 안내한다", () => {
+test("서버 문구에 없는 안내(가입 ID 중복·멱등 키 충돌)만 detail 뒤에 덧붙인다", () => {
   // given
   const cases = [
     [409, "AUTH-006", "다른 아이디"],
-    [409, "COMMON-005", "최신 상태"],
     [409, "COMMON-006", "중복 요청 키"],
-    [503, "COMMON-009", "잠시 후 다시 시도"],
   ] as const;
 
   // when
@@ -27,6 +25,34 @@ test("409는 code로 가입 ID 중복·상태 변경·멱등 키 충돌을 구�
     assert.ok(error.message.startsWith("서버 설명"));
     assert.ok(error.message.includes(guidance));
   });
+});
+
+test("서버 detail이 이미 재시도를 안내하는 오류(COMMON-005·009)는 문구를 덧붙이지 않는다", () => {
+  // given
+  const cases = [
+    [
+      503,
+      "COMMON-009",
+      "일시적으로 서비스를 사용할 수 없습니다. 잠시 후 다시 시도하세요.",
+    ],
+    [
+      409,
+      "COMMON-005",
+      "대상의 상태나 버전이 바뀌었습니다. 최신 정보를 확인한 뒤 다시 시도하세요.",
+    ],
+  ] as const;
+
+  // when
+  const messages = cases.map(
+    ([status, code, detail]) =>
+      toApiError(new Response(null, { status }), { code, detail }).message,
+  );
+
+  // then
+  assert.deepEqual(
+    messages,
+    cases.map(([, , detail]) => detail),
+  );
 });
 
 test("404는 서버 설명을 그대로 두고 일괄 문구로 바꾸지 않는다", () => {

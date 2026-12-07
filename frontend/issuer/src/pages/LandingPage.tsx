@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { BrandLogo } from "@/shared/components/BrandLogo";
 import "@/features/landing/landing.css";
 
 const SECTION_IDS = [
@@ -129,8 +130,8 @@ export default function LandingPage() {
       </svg>
       <header className="lp-header">
         <div className="lp-header-in">
-          <Link className="lp-logo" to="/welcome" aria-label="우리투자증권">
-            <img src={asset("img/logo-woori.png")} alt="우리투자증권" />
+          <Link to="/welcome" aria-label="1ST WON 기업용 처음 화면">
+            <BrandLogo />
           </Link>
           <nav className="lp-nav" aria-label="메인 메뉴">
             <Link className="lp-login" to="/login">

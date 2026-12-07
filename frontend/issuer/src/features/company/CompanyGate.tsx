@@ -83,19 +83,28 @@ export function CompanyGate({ children }: { children: ReactNode }) {
   const onCompanyList = location.pathname === "/companies";
   if (!selected && companies.length && !onCompanyList)
     return <Navigate replace to="/companies" />;
-  const gate = entryGate(companies, selected, onCompanyList);
-  // 승인 대기 게이트를 본 기업이 승인되면 원래 주소가 아니라 업무 홈으로 들어간다(프로토타입 흐름).
-  if (gate && selected && awaiting !== selected.companyId)
+  const pendingGate = entryGate(companies, selected, onCompanyList);
+  // 승인 대기 게이트를 본 기업이 승인되면 자동으로 옮기지 않고 승인 화면을 보여 준다. 버튼을 눌러야 사업 등록으로 간다.
+  if (pendingGate && selected && awaiting !== selected.companyId)
     setAwaiting(selected.companyId);
   const approvedNow =
-    !gate &&
+    !pendingGate &&
+    !onCompanyList &&
     awaiting !== undefined &&
     selected?.companyId === awaiting &&
     selected.status === "APPROVED";
-  if (!gate && awaiting !== undefined && !approvedNow) setAwaiting(undefined);
-  if (approvedNow && location.pathname !== "/")
-    return <Navigate replace to="/" />;
-  if (approvedNow) setAwaiting(undefined);
+  const gate =
+    pendingGate ??
+    (approvedNow ? (
+      <CompanyPendingGate
+        company={selected}
+        onStart={() => {
+          setAwaiting(undefined);
+          navigate("/projects/new");
+        }}
+      />
+    ) : null);
+  if (!gate && awaiting !== undefined) setAwaiting(undefined);
   return (
     <CompanyContext.Provider
       value={{ companies, selected, select, forget, staleNotice }}

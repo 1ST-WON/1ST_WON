@@ -21,9 +21,8 @@ export class ApiError extends Error {
 
 export function toApiError(response: Response, body: unknown) {
   const problem: Problem = body && typeof body === "object" ? body : {};
+  // COMMON-005·009는 서버 detail에 이미 같은 안내가 들어 있어 덧붙이면 문구가 겹친다. 서버 문구가 말하지 않는 안내만 둔다.
   const guidance: Record<string, string> = {
-    "COMMON-009": "잠시 후 다시 시도해 주세요.",
-    "COMMON-005": "최신 상태를 다시 확인해 주세요.",
     "COMMON-006": "요청 내용과 중복 요청 키를 확인해 주세요.",
     "AUTH-006": "다른 아이디를 사용해 주세요.",
   };
