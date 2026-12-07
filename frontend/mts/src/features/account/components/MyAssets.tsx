@@ -14,6 +14,7 @@ import {
   wonFromUsdCents,
 } from "@/shared/lib/money";
 import { useTokenList } from "@/features/trading/hooks/useTokenList";
+import { wattOn } from "@/shared/api/wattOn";
 import { useMtsRead } from "@/shared/api/useMtsRead";
 import {
   ReadPages,
@@ -455,7 +456,9 @@ export default function MyAssets() {
                       </span>
                       <span className="asset-name">
                         <strong>
-                          종목 {id.slice(0, 8)}…{id.slice(-4)}
+                          {id === wattOn.securityId
+                            ? wattOn.name
+                            : `종목 ${id.slice(0, 8)}…${id.slice(-4)}`}
                         </strong>
                         <small>
                           확정 {num(BigInt(holding.confirmedQuantity))}토큰

@@ -126,9 +126,11 @@ export default function PublicSubscriptionFlow({
       );
       setReceipt(result);
       applicationKeys.current.clear();
-      void queryClient.invalidateQueries({
-        queryKey: ["mts", session.id, "subscriptions"],
-      });
+      for (const key of ["subscriptions", "cash"]) {
+        void queryClient.invalidateQueries({
+          queryKey: ["mts", session.id, key],
+        });
+      }
     } catch (error) {
       handleSessionError(session, error);
       if (error instanceof MtsApiError && error.code === "OFFER-004")

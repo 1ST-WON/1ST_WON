@@ -1,4 +1,5 @@
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { wattOn } from "@/shared/api/wattOn";
 import { useTokenList } from "@/features/trading/hooks/useTokenList";
 import { useMtsRead } from "@/shared/api/useMtsRead";
 import { Icon } from "@/shared/components/Icon";
@@ -15,6 +16,8 @@ import {
   subscriptionStatus,
 } from "../api/subscriptions";
 import type { SubscriptionRecord } from "../api/subscriptions";
+
+const settlementRefreshMs = 5_000;
 
 function SubscriptionValues({ entry }: { entry: SubscriptionRecord }) {
   return (
@@ -47,8 +50,14 @@ export function MySubscriptionList({
   const { navigate } = useTokenList();
   const router = useNavigate();
   const { page, setPage } = useReadPage("historyPage");
-  const query = useMtsRead(["subscriptions", page], (token, signal) =>
-    listSubscriptions(token, page, signal),
+  const [params] = useSearchParams();
+  const showWattOn = params.get("offering") === "watton";
+  const offeringId = showWattOn ? wattOn.offeringId : undefined;
+  const query = useMtsRead(
+    ["subscriptions", offeringId ?? "all", page],
+    (token, signal) => listSubscriptions(token, page, signal, offeringId),
+    true,
+    settlementRefreshMs,
   );
   if (!query.data) {
     return (
@@ -85,13 +94,18 @@ export function MySubscriptionList({
                     {subscriptionStatus(entry.status)}
                   </span>
                 </span>
-                <strong>청약 내역</strong>
+                <strong>{showWattOn ? wattOn.name : "청약 내역"}</strong>
                 <small>{entry.subscriptionId}</small>
                 <span className="pcard-rate">
                   <span className="pcard-rate-head">
                     <small>신청 좌수</small>
                     <b>{formatInteger(BigInt(entry.quantity))}좌</b>
                   </span>
+                  {entry.allocatedQuantity !== null && (
+                    <small>
+                      배정 {formatInteger(BigInt(entry.allocatedQuantity))}좌
+                    </small>
+                  )}
                   <small>
                     납입 · {subscriptionPaymentStatus(entry.paymentStatus)}
                   </small>
@@ -121,8 +135,11 @@ export function MySubscriptionDetail({
   back: () => void;
 }) {
   const { navigate } = useTokenList();
-  const query = useMtsRead(["subscription", id], (token, signal) =>
-    getSubscription(token, id, signal),
+  const query = useMtsRead(
+    ["subscription", id],
+    (token, signal) => getSubscription(token, id, signal),
+    true,
+    settlementRefreshMs,
   );
   return (
     <main className="products-page sub-page">
@@ -141,6 +158,11 @@ export function MySubscriptionDetail({
           </h2>
           <p>청약 번호 {query.data.subscriptionId}</p>
           <SubscriptionValues entry={query.data} />
+          {query.data.status === "COMPLETED" && (
+            <button className="small-action" onClick={() => navigate("assets")}>
+              보유 종목 보기
+            </button>
+          )}
         </section>
       ) : (
         <ReadState

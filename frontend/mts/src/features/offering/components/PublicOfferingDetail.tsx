@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
+import PdfPreview from "./PdfPreview";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import PublicSubscriptionFlow from "./PublicSubscriptionFlow";
@@ -11,32 +12,6 @@ import { formatInteger, formatWon } from "@/shared/lib/money";
 import { getDisclosurePdf, getPublicOffering } from "../api/publicOfferings";
 import { offeringDate } from "./PublicOfferingList";
 import "./subscription-detail.css";
-
-function PdfPreview({ pdf }: { pdf: Blob }) {
-  const frame = useRef<HTMLIFrameElement>(null);
-  const download = useRef<HTMLAnchorElement>(null);
-
-  useEffect(() => {
-    const url = URL.createObjectURL(pdf);
-    frame.current?.setAttribute("src", url);
-    download.current?.setAttribute("href", url);
-    return () => URL.revokeObjectURL(url);
-  }, [pdf]);
-
-  return (
-    <>
-      <iframe
-        ref={frame}
-        title="투자설명서 PDF 미리보기"
-        width="100%"
-        height="400"
-      />
-      <a ref={download} download="disclosure.pdf">
-        투자설명서 PDF 저장
-      </a>
-    </>
-  );
-}
 
 export default function PublicOfferingDetail({ id }: { id: string }) {
   const router = useNavigate();

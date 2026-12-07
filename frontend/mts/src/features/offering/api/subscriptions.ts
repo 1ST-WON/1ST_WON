@@ -55,10 +55,11 @@ export async function listSubscriptions(
   token: string,
   page: number,
   signal: AbortSignal,
+  offeringId?: string,
 ) {
   const { data, error, response } = await mtsApi.GET("/api/v1/subscriptions", {
     headers: bearer(token),
-    params: { query: { page, size: listPageSize } },
+    params: { query: { page, size: listPageSize, offeringId } },
     signal,
   });
   if (!data) throw apiError(response, error);

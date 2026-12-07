@@ -5,15 +5,20 @@ import "./demo-account-confirmation.css";
 
 const mockPin = "2468";
 const pinSchema = z.literal(mockPin);
+const realPinSchema = z.string().regex(/^[0-9]{4}$/);
 
 export default function DemoAccountConfirmation({
   title,
   description,
   onConfirm,
+  onVerify,
+  busy = false,
 }: {
   title: string;
   description: string;
-  onConfirm: () => string | undefined;
+  onConfirm?: () => string | undefined;
+  onVerify?: (pin: string) => Promise<void>;
+  busy?: boolean;
 }) {
   const { control, setValue, handleSubmit } = useForm({
     defaultValues: { pin: "" },
@@ -21,13 +26,17 @@ export default function DemoAccountConfirmation({
   const pin = useWatch({ control, name: "pin" });
   const [error, setError] = useState("");
 
-  const confirm = handleSubmit((form) => {
+  const confirm = handleSubmit(async (form) => {
     setValue("pin", "");
+    if (onVerify && realPinSchema.safeParse(form.pin).success) {
+      await onVerify(form.pin);
+      return;
+    }
     if (!pinSchema.safeParse(form.pin).success) {
       setError("계좌비밀번호가 일치하지 않아요.");
       return;
     }
-    setError(onConfirm() ?? "");
+    setError(onConfirm?.() ?? "");
   });
 
   return (
@@ -52,8 +61,10 @@ export default function DemoAccountConfirmation({
             }
           />
         </label>
-        <p className="auth-hint">로컬 데모 계좌비밀번호는 {mockPin}입니다.</p>
-        <button className="auth-primary" disabled={pin.length !== 4}>
+        {!onVerify && (
+          <p className="auth-hint">로컬 데모 계좌비밀번호는 {mockPin}입니다.</p>
+        )}
+        <button className="auth-primary" disabled={busy || pin.length !== 4}>
           인증하기
         </button>
       </form>
