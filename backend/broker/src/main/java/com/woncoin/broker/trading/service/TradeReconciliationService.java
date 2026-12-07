@@ -34,6 +34,12 @@ public class TradeReconciliationService {
     return repository.list(filter);
   }
 
+  @Transactional(readOnly = true)
+  public Case get(String actor, UUID caseId) {
+    staff.requireActiveStaff(actor);
+    return repository.find(caseId).orElseThrow(() -> new BusinessException(Failure.MISSING));
+  }
+
   @Transactional
   public Case request(String actor, String key, UUID caseId, Retry request) {
     staff.requireActiveStaff(actor);

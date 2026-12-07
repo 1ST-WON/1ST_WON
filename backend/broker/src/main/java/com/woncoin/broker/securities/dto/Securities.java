@@ -1,12 +1,16 @@
 package com.woncoin.broker.securities.dto;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.woncoin.broker.global.web.StrictJsonString;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import tools.jackson.databind.annotation.JsonDeserialize;
 
@@ -23,7 +27,14 @@ public final class Securities {
   public record Created(UUID securityId, LifecycleStatus lifecycleStatus, long version) {}
 
   public record Filter(
-      LifecycleStatus lifecycleStatus, @Min(0) Integer page, @Min(1) @Max(100) Integer size) {
+      LifecycleStatus lifecycleStatus,
+      TradingStatus tradingStatus,
+      @Size(max = 100) String securityCode,
+      @Size(max = 200) String name,
+      Instant from,
+      Instant until,
+      @Min(0) Integer page,
+      @Min(1) @Max(100) Integer size) {
 
     public Filter {
       page = page == null ? 0 : page;
@@ -37,7 +48,29 @@ public final class Securities {
       String name,
       LifecycleStatus lifecycleStatus,
       TradingStatus tradingStatus,
-      long version) {}
+      long version,
+      Instant tradingOpenedAt,
+      UUID closeoutId,
+      String closeoutStatus,
+      String issuedQuantity,
+      String activeQuantity,
+      String extinguishedQuantity,
+      long holderCount) {
+    @JsonProperty("_links")
+    public Map<String, String> links() {
+      if (lifecycleStatus != LifecycleStatus.ISSUED) return Map.of();
+      String base = "/api/v1/securities/" + securityId;
+      var links = new HashMap<String, String>();
+      switch (tradingStatus) {
+        case NOT_OPEN -> links.put("activate", base + "/trading-activations");
+        case OPEN -> links.put("suspend", base + "/trading-suspensions");
+        case SUSPENDED -> links.put("resume", base + "/trading-resumptions");
+        case CLOSED -> {}
+      }
+      if (closeoutId == null) links.put("closeout", base + "/closeouts");
+      return Map.copyOf(links);
+    }
+  }
 
   public record Page(List<Detail> items, int page, int size, long totalCount) {}
 

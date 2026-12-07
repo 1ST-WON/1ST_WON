@@ -346,6 +346,17 @@
                           }
                         }
                       }
+                    },
+                    "_links": {
+                      "type": "object",
+                      "properties": {
+                        "confirm": {
+                          "type": "string"
+                        },
+                        "pay": {
+                          "type": "string"
+                        }
+                      }
                     }
                   }
                 }
@@ -830,6 +841,12 @@
                               "string",
                               "null"
                             ]
+                          },
+                          "productName": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           }
                         }
                       }
@@ -939,6 +956,23 @@
                         "type": "string",
                         "format": "uuid"
                       }
+                    },
+                    "_links": {
+                      "type": "object",
+                      "properties": {
+                        "decide": {
+                          "type": "string"
+                        },
+                        "calculate": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "productName": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     }
                   }
                 }
@@ -4826,6 +4860,57 @@
               "maximum": 100,
               "default": 20
             }
+          },
+          {
+            "name": "securityCode",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "orderId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "productName",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "side",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "BUY",
+                "SELL"
+              ]
+            }
           }
         ],
         "responses": {
@@ -4890,6 +4975,36 @@
                               "CANCELLED",
                               "REJECTED"
                             ]
+                          },
+                          "securityId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "securityCode": {
+                            "type": "string"
+                          },
+                          "productName": {
+                            "type": "string"
+                          },
+                          "accountId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "limitPrice": {
+                            "type": "string",
+                            "pattern": "^[0-9]+$"
+                          },
+                          "remainingQuantity": {
+                            "type": "string",
+                            "pattern": "^[0-9]+$"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "canceledQuantity": {
+                            "type": "string",
+                            "pattern": "^[0-9]+$"
                           }
                         }
                       }
@@ -4994,6 +5109,36 @@
                         "CANCELLED",
                         "REJECTED"
                       ]
+                    },
+                    "securityId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "securityCode": {
+                      "type": "string"
+                    },
+                    "productName": {
+                      "type": "string"
+                    },
+                    "accountId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "limitPrice": {
+                      "type": "string",
+                      "pattern": "^[0-9]+$"
+                    },
+                    "remainingQuantity": {
+                      "type": "string",
+                      "pattern": "^[0-9]+$"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "canceledQuantity": {
+                      "type": "string",
+                      "pattern": "^[0-9]+$"
                     }
                   }
                 }
@@ -5679,6 +5824,27 @@
                               "string",
                               "null"
                             ]
+                          },
+                          "differenceCode": {
+                            "type": "string"
+                          },
+                          "operationType": {
+                            "type": "string"
+                          },
+                          "securityId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "securityCode": {
+                            "type": "string"
+                          },
+                          "_links": {
+                            "type": "object",
+                            "properties": {
+                              "retry": {
+                                "type": "string"
+                              }
+                            }
                           }
                         }
                       }
@@ -5799,6 +5965,27 @@
                         "string",
                         "null"
                       ]
+                    },
+                    "differenceCode": {
+                      "type": "string"
+                    },
+                    "operationType": {
+                      "type": "string"
+                    },
+                    "securityId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "securityCode": {
+                      "type": "string"
+                    },
+                    "_links": {
+                      "type": "object",
+                      "properties": {
+                        "retry": {
+                          "type": "string"
+                        }
+                      }
                     }
                   }
                 }
@@ -5998,6 +6185,248 @@
           },
           "422": {
             "description": "주문 잔량·예약 또는 종목 조건 불충족"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "체결 및 권리"
+        ],
+        "summary": "??? ???????? ?? ??",
+        "operationId": "listStaffExecutions",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "tradeId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "securityCode",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "productName",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "?? ??",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items",
+                    "page",
+                    "size",
+                    "totalCount"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "tradeId": {
+                            "type": "string"
+                          },
+                          "securityId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "securityCode": {
+                            "type": "string"
+                          },
+                          "productName": {
+                            "type": "string"
+                          },
+                          "buyAccountId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "sellAccountId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "operationId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid"
+                          },
+                          "quantity": {
+                            "type": "string",
+                            "pattern": "^[0-9]+$"
+                          },
+                          "price": {
+                            "type": "string",
+                            "pattern": "^[0-9]+$"
+                          },
+                          "executedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "settledAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          },
+                          "grossAmount": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "pattern": "^[0-9]+$"
+                          },
+                          "buyFee": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "pattern": "^[0-9]+$"
+                          },
+                          "sellFee": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "pattern": "^[0-9]+$"
+                          },
+                          "buyerDebit": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "pattern": "^[0-9]+$"
+                          },
+                          "sellerCredit": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "pattern": "^[0-9]+$"
+                          },
+                          "status": {
+                            "type": "string"
+                          },
+                          "chainStatus": {
+                            "type": "string"
+                          },
+                          "cashStatus": {
+                            "type": "string"
+                          },
+                          "ledgerStatus": {
+                            "type": "string"
+                          },
+                          "txHash": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "finalizedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          }
+                        },
+                        "required": [
+                          "tradeId",
+                          "securityId",
+                          "securityCode",
+                          "productName",
+                          "buyAccountId",
+                          "sellAccountId",
+                          "operationId",
+                          "quantity",
+                          "price",
+                          "executedAt",
+                          "settledAt",
+                          "grossAmount",
+                          "buyFee",
+                          "sellFee",
+                          "buyerDebit",
+                          "sellerCredit",
+                          "status",
+                          "chainStatus",
+                          "cashStatus",
+                          "ledgerStatus",
+                          "txHash"
+                        ]
+                      }
+                    },
+                    "page": {
+                      "type": "integer"
+                    },
+                    "size": {
+                      "type": "integer"
+                    },
+                    "totalCount": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -9465,6 +9894,51 @@
               "maximum": 100,
               "default": 20
             }
+          },
+          {
+            "name": "securityCode",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "tradingStatus",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NOT_OPEN",
+                "OPEN",
+                "SUSPENDED",
+                "CLOSED"
+              ]
+            }
           }
         ],
         "description": "종목 코드 오름차순으로 반환한다.",
@@ -9699,6 +10173,17 @@
                       "items": {
                         "type": "string",
                         "format": "uuid"
+                      }
+                    },
+                    "_links": {
+                      "type": "object",
+                      "properties": {
+                        "manifest": {
+                          "type": "string"
+                        },
+                        "approve": {
+                          "type": "string"
+                        }
                       }
                     }
                   },
@@ -16620,7 +17105,12 @@
             "name": "X-Broker-Auth",
             "in": "header",
             "required": true,
-            "schema": { "type": "string", "enum": ["browser"] }
+            "schema": {
+              "type": "string",
+              "enum": [
+                "browser"
+              ]
+            }
           }
         ],
         "security": [],
@@ -16628,23 +17118,39 @@
           "200": {
             "description": "토큰 갱신 및 Refresh Token 쿠키 교체",
             "headers": {
-              "Set-Cookie": { "schema": { "type": "string" } }
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
             },
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["accessToken", "expiresAt"],
+                  "required": [
+                    "accessToken",
+                    "expiresAt"
+                  ],
                   "properties": {
-                    "accessToken": { "type": "string" },
-                    "expiresAt": { "type": "string", "format": "date-time" }
+                    "accessToken": {
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
                   }
                 }
               }
             }
           },
-          "401": { "description": "유효하지 않거나 만료된 Refresh Token" },
-          "403": { "description": "요청 출처 보호 검증 실패 또는 비활성 계정" }
+          "401": {
+            "description": "유효하지 않거나 만료된 Refresh Token"
+          },
+          "403": {
+            "description": "요청 출처 보호 검증 실패 또는 비활성 계정"
+          }
         }
       }
     },
@@ -16664,7 +17170,12 @@
             "name": "X-Broker-Auth",
             "in": "header",
             "required": false,
-            "schema": { "type": "string", "enum": ["browser"] }
+            "schema": {
+              "type": "string",
+              "enum": [
+                "browser"
+              ]
+            }
           }
         ],
         "responses": {
@@ -16830,7 +17341,12 @@
             "name": "X-Broker-Auth",
             "in": "header",
             "required": false,
-            "schema": { "type": "string", "enum": ["browser"] }
+            "schema": {
+              "type": "string",
+              "enum": [
+                "browser"
+              ]
+            }
           }
         ],
         "responses": {
@@ -20128,6 +20644,95 @@
         },
         "description": "X-Issuer-Project-Id가 경로의 사업 ID와 다르면 404. 정렬: submitted_at 내림차순, 같으면 id 오름차순. page·size는 CEO-004와 같은 규칙이고 프로젝트 확인 뒤에 본다"
       }
+    },
+    "/api/v1/reconciliation-cases/{id}": {
+      "get": {
+        "tags": [
+          "대사"
+        ],
+        "summary": "??? ?? ?? ?? ? ??",
+        "operationId": "getReconciliationCase",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "?? ??",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "caseId",
+                    "status",
+                    "mismatchDetails",
+                    "operationId",
+                    "action"
+                  ],
+                  "properties": {
+                    "caseId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "OPEN",
+                        "INVESTIGATING",
+                        "RETRY_PENDING",
+                        "RESOLVED",
+                        "ON_HOLD"
+                      ]
+                    },
+                    "mismatchDetails": {
+                      "type": "object"
+                    },
+                    "operationId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "action": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "differenceCode": {
+                      "type": "string"
+                    },
+                    "operationType": {
+                      "type": "string"
+                    },
+                    "securityId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "securityCode": {
+                      "type": "string"
+                    },
+                    "_links": {
+                      "type": "object",
+                      "properties": {
+                        "retry": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -22532,6 +23137,67 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          },
+          "tradingOpenedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "closeoutId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "closeoutStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "issuedQuantity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9]+$"
+          },
+          "activeQuantity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9]+$"
+          },
+          "extinguishedQuantity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9]+$"
+          },
+          "holderCount": {
+            "type": "integer"
+          },
+          "_links": {
+            "type": "object",
+            "properties": {
+              "activate": {
+                "type": "string"
+              },
+              "suspend": {
+                "type": "string"
+              },
+              "resume": {
+                "type": "string"
+              },
+              "closeout": {
+                "type": "string"
+              }
+            }
           }
         },
         "required": [

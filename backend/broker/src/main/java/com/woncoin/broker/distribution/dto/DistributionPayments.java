@@ -1,6 +1,7 @@
 package com.woncoin.broker.distribution.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Min;
@@ -8,6 +9,7 @@ import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import tools.jackson.databind.JsonNode;
 
@@ -86,7 +88,21 @@ public final class DistributionPayments {
       String eligibleQuantity,
       String distributableAmount,
       String issuerAmount,
-      List<History> history) {}
+      List<History> history) {
+    @JsonProperty("_links")
+    public Map<String, String> links() {
+      String base = "/api/v1/distributions/" + round.roundId();
+      if (round.status() == RoundStatus.CALCULATED) {
+        return Map.of("confirm", base + "/confirmations");
+      }
+      if (round.status() == RoundStatus.CONFIRMED
+          && round.payoutRequestId() != null
+          && round.recipientCount() > 0) {
+        return Map.of("pay", base + "/payments");
+      }
+      return Map.of();
+    }
+  }
 
   public record Line(
       UUID accountId,

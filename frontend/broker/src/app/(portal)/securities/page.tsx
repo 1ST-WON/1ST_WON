@@ -1,17 +1,5 @@
-import { Suspense } from "react";
-import {
-  SecuritiesWorkspace,
-  SecuritiesWorkspaceSkeleton,
-} from "@/features/rights-ledger/components/SecuritiesPage";
+import { SecuritiesScreen } from "@/features/trading-operations/securities";
 
-export default function SecuritiesPage({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
-  return (
-    <Suspense fallback={<SecuritiesWorkspaceSkeleton />}>
-      <SecuritiesWorkspace searchParams={searchParams} />
-    </Suspense>
-  );
+export default function Page() {
+  return <SecuritiesScreen mode="rights" />;
 }

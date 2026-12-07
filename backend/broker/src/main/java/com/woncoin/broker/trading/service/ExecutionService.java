@@ -12,6 +12,8 @@ import com.woncoin.broker.trading.dto.ExecutionApi.PageFilter;
 import com.woncoin.broker.trading.dto.ExecutionApi.Position;
 import com.woncoin.broker.trading.dto.ExecutionApi.Request;
 import com.woncoin.broker.trading.dto.ExecutionApi.RightsEvent;
+import com.woncoin.broker.trading.dto.ExecutionApi.StaffExecution;
+import com.woncoin.broker.trading.dto.ExecutionApi.StaffFilter;
 import com.woncoin.broker.trading.dto.ExecutionApi.Status;
 import com.woncoin.broker.trading.repository.ExecutionRepository;
 import com.woncoin.broker.trading.repository.ExecutionRepository.Order;
@@ -52,6 +54,12 @@ public class ExecutionService implements ReservedExecutions {
   public Status get(String actor, String tradeId) {
     staff.requireActiveStaff(actor);
     return requireStatus(tradeId);
+  }
+
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+  public Page<StaffExecution> staffExecutions(String actor, StaffFilter filter) {
+    staff.requireActiveStaff(actor);
+    return repository.staffExecutions(filter);
   }
 
   @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
