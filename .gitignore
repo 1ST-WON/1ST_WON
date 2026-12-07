@@ -29,3 +29,6 @@ contracts/cache/
 # Sepolia local encrypted account store
 .secrets/
 frontend/*/src/shared/api/schema.d.ts
+
+# 부하 테스트 결과(#223)
+infra/load/results/
