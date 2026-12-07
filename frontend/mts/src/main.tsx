@@ -22,6 +22,7 @@ import TradingFavoritesPage from "./pages/TradingFavoritesPage";
 import TradingLayout from "./features/trading/components/TradingLayout";
 import OfferingDemoProvider from "./features/offering/components/OfferingDemoProvider";
 import SubscriptionDetailPage from "./pages/SubscriptionDetailPage";
+import MySubscriptionDetailPage from "./pages/MySubscriptionDetailPage";
 import SubscriptionsPage from "./pages/SubscriptionsPage";
 import MtsLayout from "./shared/components/MtsLayout";
 import "./globals.css";
@@ -65,6 +66,10 @@ createRoot(document.getElementById("root")!).render(
                   <Route path="orders" element={<OrdersPage />} />
                   <Route path="payouts" element={<PayoutsPage />} />
                   <Route path="subscriptions" element={<SubscriptionsPage />} />
+                  <Route
+                    path="subscriptions/history/:subscriptionId"
+                    element={<MySubscriptionDetailPage />}
+                  />
                   <Route
                     path="subscriptions/:offeringId"
                     element={<SubscriptionDetailPage />}

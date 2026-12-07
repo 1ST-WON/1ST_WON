@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { useAuth } from "@/features/auth/hooks/useAuth";
+import PublicSubscriptionFlow from "./PublicSubscriptionFlow";
 import { useTokenList } from "@/features/trading/hooks/useTokenList";
 import { Icon } from "@/shared/components/Icon";
 import { StatusBar } from "@/shared/components/MtsNavigation";
@@ -41,15 +43,17 @@ export default function PublicOfferingDetail({ id }: { id: string }) {
   const { state } = useLocation();
   const { navigate } = useTokenList();
   const [showPdf, setShowPdf] = useState(false);
+  const [showApplication, setShowApplication] = useState(false);
+  const { session } = useAuth();
   const detail = useMtsRead(["offering", id], (token, signal) =>
     getPublicOffering(token, id, signal),
   );
+  const item = detail.data;
   const disclosure = useMtsRead(
-    ["offering", id, "pdf"],
+    ["offering", id, "pdf", item?.disclosureVersion ?? ""],
     (token, signal) => getDisclosurePdf(token, id, signal),
     showPdf && detail.isSuccess,
   );
-  const item = detail.data;
 
   return (
     <div className="biz-detail">
@@ -149,6 +153,14 @@ export default function PublicOfferingDetail({ id }: { id: string }) {
                     missing="공개된 투자설명서 PDF가 없어요."
                   />
                 ))}
+              {showPdf && disclosure.data && (
+                <button
+                  className="small-action"
+                  onClick={() => setShowApplication(true)}
+                >
+                  설명서·위험 확인
+                </button>
+              )}
             </section>
           </>
         ) : (
@@ -161,6 +173,40 @@ export default function PublicOfferingDetail({ id }: { id: string }) {
           />
         )}
       </div>
+      {item && session && (
+        <>
+          {!showPdf && (
+            <footer className="biz-cta">
+              <button
+                className="biz-go"
+                onClick={() => {
+                  setShowPdf(true);
+                  document
+                    .getElementById("offering-disclosure")
+                    ?.scrollIntoView();
+                }}
+              >
+                투자설명서 확인하고 청약하기
+              </button>
+            </footer>
+          )}
+          <PublicSubscriptionFlow
+            key={`${session.id}:${item.offeringId}:${item.disclosureVersion}`}
+            offering={item}
+            open={showApplication}
+            onClose={() => setShowApplication(false)}
+            onLogin={() => navigate("auth")}
+            onViewHistory={() =>
+              void router("/subscriptions?tab=mine", { replace: true })
+            }
+            onRefreshDisclosure={() => {
+              setShowApplication(false);
+              setShowPdf(false);
+              void detail.refetch();
+            }}
+          />
+        </>
+      )}
     </div>
   );
 }
