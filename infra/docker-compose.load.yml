@@ -1,0 +1,47 @@
+# 부하 테스트(#223) 전용. 배포 명령은 이 파일을 읽지 않고, scripts/load.mjs가 부하 전용 Compose 프로젝트에서만 함께 읽는다.
+x-load-psql: &load-psql
+  image: postgres:18.7
+  profiles:
+    - load
+  depends_on:
+    postgres:
+      condition: service_healthy
+  volumes:
+    - ./load/seed:/load:ro
+    - ./seed/local:/seed:ro
+  restart: "no"
+
+services:
+  load-broker:
+    <<: *load-psql
+    environment:
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGDATABASE: ${DB_NAME:-woncoin}
+      PGUSER: ${BROKER_DB_USER:-broker_user}
+      PGPASSWORD: ${BROKER_DB_PASSWORD:?BROKER_DB_PASSWORD is required}
+      MTS_DB_USER: ${MTS_DB_USER:-mts_user}
+      MTS_DB_PASSWORD: ${MTS_DB_PASSWORD:?MTS_DB_PASSWORD is required}
+      TZ: UTC
+
+  # 앱 계정에는 DELETE 권한이 없어 보조 정리는 스키마 소유자인 마이그레이션 계정으로 한다.
+  load-migration:
+    <<: *load-psql
+    environment:
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGDATABASE: ${DB_NAME:-woncoin}
+      PGUSER: ${MIGRATION_DB_USER:-migration_user}
+      PGPASSWORD: ${MIGRATION_DB_PASSWORD:?MIGRATION_DB_PASSWORD is required}
+      TZ: UTC
+
+  # 다른 계정 세션의 state·wait_event는 pg_read_all_stats 권한이 있어야 보여서 관측은 관리자 계정으로 한다.
+  load-admin:
+    <<: *load-psql
+    environment:
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGDATABASE: ${DB_NAME:-woncoin}
+      PGUSER: ${DB_USER:-woncoin}
+      PGPASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+      TZ: UTC
