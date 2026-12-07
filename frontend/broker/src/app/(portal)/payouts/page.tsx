@@ -1,17 +1,5 @@
-import { Suspense } from "react";
-import {
-  PayWorkspace,
-  PayWorkspaceSkeleton,
-} from "@/features/payout/components/PayWorkspace";
+import { SettlementWorkspace } from "@/features/offering-settlement/SettlementWorkspace";
 
-export default function PayoutsPage({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
-  return (
-    <Suspense fallback={<PayWorkspaceSkeleton />}>
-      <PayWorkspace searchParams={searchParams} />
-    </Suspense>
-  );
+export default function Page() {
+  return <SettlementWorkspace stage="payout" />;
 }

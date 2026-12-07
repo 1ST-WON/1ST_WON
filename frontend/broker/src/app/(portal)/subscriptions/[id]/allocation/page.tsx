@@ -1,15 +1,5 @@
-import { Suspense } from "react";
-import { AllocationView } from "@/features/subscriptions/components/AllocationView";
-import { SubscriptionViewSkeleton } from "@/features/subscriptions/components/SubscriptionHeader";
+import { SettlementRecord } from "@/features/offering-settlement/SettlementWorkspace";
 
-export default function AllocationPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
-  return (
-    <Suspense fallback={<SubscriptionViewSkeleton />}>
-      <AllocationView params={params} />
-    </Suspense>
-  );
+export default function Page() {
+  return <SettlementRecord stage="allocation" />;
 }

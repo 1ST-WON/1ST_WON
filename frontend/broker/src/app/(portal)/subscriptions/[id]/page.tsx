@@ -1,15 +1,5 @@
-import { Suspense } from "react";
-import { StatusView } from "@/features/subscriptions/components/StatusView";
-import { SubscriptionViewSkeleton } from "@/features/subscriptions/components/SubscriptionHeader";
+import { SettlementRecord } from "@/features/offering-settlement/SettlementWorkspace";
 
-export default function SubscriptionStatusPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
-  return (
-    <Suspense fallback={<SubscriptionViewSkeleton />}>
-      <StatusView params={params} />
-    </Suspense>
-  );
+export default function Page() {
+  return <SettlementRecord stage="subscription" />;
 }

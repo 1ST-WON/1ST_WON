@@ -168,7 +168,15 @@ class OfferingFlowIntegrationTest extends IntegrationTestSupport {
         .andExpect(jsonPath("$.unitPrice").value("10000"))
         .andExpect(jsonPath("$.subscriptionLimit").value("3000"))
         .andExpect(jsonPath("$.marginRateBps").value(10000))
+        .andExpect(jsonPath("$.settlement").doesNotExist())
         .andExpect(jsonPath("$.history[0].action").value("DISCLOSURE_REGISTERED"));
+    mvc.perform(
+            get(base + "/publications")
+                .param("includeSettlement", "true")
+                .header(HttpHeaders.AUTHORIZATION, authorization))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.settlement.subscriptionCount").value("0"))
+        .andExpect(jsonPath("$.settlement.requestedQuantity").value("0"));
     mvc.perform(get(investorFile)).andExpect(status().isUnauthorized());
     mvc.perform(get(investorFile).header(HttpHeaders.AUTHORIZATION, mtsToken))
         .andExpect(status().isOk())

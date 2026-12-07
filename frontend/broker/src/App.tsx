@@ -4,6 +4,7 @@ import {
   useEffect,
   useMemo,
   useState,
+  type ComponentType,
   type ReactNode,
 } from "react";
 import {
@@ -31,7 +32,14 @@ const missingRecords: Record<string, ReactNode> = {
   products: <ProductNotFound />,
   subscriptions: <SubscriptionNotFound />,
 };
-const screens = [
+const screens: {
+  path: string;
+  title: string;
+  View: ComponentType<{
+    params: Promise<{ id: string }>;
+    searchParams: Promise<Record<string, string | string[] | undefined>>;
+  }>;
+}[] = [
   {
     path: "allocations",
     View: lazy(() => import("./app/(portal)/allocations/page")),

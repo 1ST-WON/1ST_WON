@@ -69,6 +69,15 @@ export function amountForUnits(units: string, unitPriceWon: string): string {
   return (BigInt(units) * BigInt(unitPriceWon)).toString();
 }
 
+export function formatQuantityPercent(
+  quantity: string,
+  target: string,
+): string {
+  const total = BigInt(target);
+  if (total <= 0n) return "";
+  return `${numberFormatter.format((BigInt(quantity) * HUNDRED) / total)}%`;
+}
+
 /** 금액의 정수 퍼센트(원 미만 버림). */
 export function percentOfWon(amountWon: string, percent: number): string {
   return ((BigInt(amountWon) * BigInt(percent)) / HUNDRED).toString();

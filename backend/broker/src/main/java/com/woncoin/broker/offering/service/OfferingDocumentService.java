@@ -1,5 +1,6 @@
 package com.woncoin.broker.offering.service;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.woncoin.broker.global.client.IssuerCompanyClient;
 import com.woncoin.broker.global.idempotency.BrokerIdempotencyService;
 import com.woncoin.broker.global.storage.DocumentFile;
@@ -8,9 +9,11 @@ import com.woncoin.broker.global.storage.DocumentUploader;
 import com.woncoin.broker.global.storage.ObjectStorage;
 import com.woncoin.broker.global.storage.UploadedObject;
 import com.woncoin.broker.global.web.BrokerStaffAccess;
+import com.woncoin.broker.offering.dto.SettlementProgress;
 import com.woncoin.broker.offering.repository.OfferingDocumentRepository;
 import com.woncoin.broker.offering.repository.OfferingDocumentRepository.View;
 import com.woncoin.broker.offering.repository.OfferingRepository;
+import com.woncoin.broker.offering.repository.SettlementProgressRepository.Row;
 import com.woncoin.common.exception.BusinessException;
 import com.woncoin.common.exception.CommonErrorCode;
 import java.time.Clock;
@@ -123,11 +126,13 @@ public class OfferingDocumentService {
       String riskSummary,
       Integer disclosureVersion,
       String disclosureFileUrl,
-      List<History> history) {}
+      List<History> history,
+      @JsonInclude(JsonInclude.Include.NON_NULL) SettlementProgress settlement) {}
 
   private final BrokerStaffAccess staff;
   private final OfferingRepository offerings;
   private final OfferingDocumentRepository documents;
+  private final SettlementProgressService settlementProgress;
   private final BrokerIdempotencyService idempotency;
   private final DocumentUploader uploader;
   private final ObjectStorage storage;
@@ -152,21 +157,30 @@ public class OfferingDocumentService {
     return filing(view, companyName(view, new HashMap<>()), attachments(view));
   }
 
-  public Page<Publication> publications(String actor, String filter, int page, int size) {
+  public Page<Publication> publications(
+      String actor, String filter, int page, int size, boolean includeSettlement) {
     staff.requireActiveStaff(actor);
     validatePage(page, size, filter, "READY", "COMPLETE");
     Map<UUID, String> names = new HashMap<>();
+    var views = documents.views(true, filter, page, size);
+    Map<UUID, Row> progress = includeSettlement ? settlementProgress.rows(views) : Map.of();
     var items =
-        documents.views(true, filter, page, size).stream()
-            .map(view -> publication(view, companyName(view, names)))
+        views.stream()
+            .map(view ->
+                publication(
+                    view,
+                    companyName(view, names),
+                    settlementProgress.describe(view, progress.get(view.id()), false)))
             .toList();
     return new Page<>(items, page, size, documents.count(true, filter));
   }
 
-  public Publication publication(String actor, UUID id) {
+  public Publication publication(String actor, UUID id, boolean includeSettlement) {
     staff.requireActiveStaff(actor);
     var view = view(id);
-    return publication(view, companyName(view, new HashMap<>()));
+    Row row = includeSettlement ? settlementProgress.rows(List.of(view)).get(id) : null;
+    return publication(
+        view, companyName(view, new HashMap<>()), settlementProgress.describe(view, row, true));
   }
 
   private View view(UUID id) {
@@ -219,7 +233,7 @@ public class OfferingDocumentService {
             : List.of(new History("FILING_SUBMITTED", view.submittedAt())));
   }
 
-  private Publication publication(View view, String companyName) {
+  private Publication publication(View view, String companyName, SettlementProgress settlement) {
     var history = new ArrayList<History>();
     if (view.disclosureAt() != null) {
       history.add(
@@ -249,7 +263,8 @@ public class OfferingDocumentService {
         view.riskSummary(),
         view.disclosureAt() == null ? null : view.disclosureVersion(),
         view.disclosureAt() == null ? null : Kind.DISCLOSURE.path(view.id()) + "/file",
-        List.copyOf(history));
+        List.copyOf(history),
+        settlement);
   }
 
   private static void validatePage(int page, int size, String filter, String first, String second) {

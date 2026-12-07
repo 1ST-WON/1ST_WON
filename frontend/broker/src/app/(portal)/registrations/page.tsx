@@ -1,17 +1,5 @@
-import { Suspense } from "react";
-import {
-  RegWorkspace,
-  RegWorkspaceSkeleton,
-} from "@/features/registrations/components/RegWorkspace";
+import { SettlementWorkspace } from "@/features/offering-settlement/SettlementWorkspace";
 
-export default function RegistrationsPage({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
-  return (
-    <Suspense fallback={<RegWorkspaceSkeleton />}>
-      <RegWorkspace searchParams={searchParams} />
-    </Suspense>
-  );
+export default function Page() {
+  return <SettlementWorkspace stage="registration" />;
 }

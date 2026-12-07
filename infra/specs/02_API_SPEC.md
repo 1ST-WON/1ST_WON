@@ -792,6 +792,13 @@ SEC-012는 DRAFT 또는 기존 FILING_PENDING에서 FILING_APPROVED로 전환한
 - 모의 조달금 지급은 발행 및 계좌부 대사 완료 후 기존 지급 기록에 원화 지급액을 저장한다. SEC-022는 지급 기록의 조회 경로(`GET /api/v1/securities/{id}/funding-payouts/{payoutId}`)를 Location으로 반환한다. 발행 수수료는 시연 계약 기준 2%다.
 - SEC-031은 기준 시각 이전에 저장된 대사 일치 스냅샷과 장부 버전을 고정한다. 시연 투자자 배분율은 40%다. 응답의 `issuerAmount`는 원화 문자열이며, 분배 재원에서 투자자별 절사 후 지급 합계를 뺀 금액이다. 권리자 좌수가 0이면 `ON_HOLD`, 기업 귀속액은 null이다. 전체 투자자 분배액이 0원이면 지급 없이 완료한다.
 
+### SEC-013 공모 처리 현황 보조 조회
+
+- `GET /api/v1/offerings/publications`와 `GET /api/v1/offerings/{id}/publications`에 `includeSettlement=true`를 전달하면 청약·배정·납입·전자등록·발행·지급 현황을 `settlement`에 포함한다.
+- `settlement`의 `securityId`, `allocation`, `payment`, `registration`, `issuance`, `payout`은 연결 데이터가 입력되기 전에는 null이다. 집계 값과 금액·좌수는 10진 정수 문자열이다.
+- 단건 조회는 실행 가능한 작업을 `settlement._links`에 반환한다. 목록은 조회 자료만 반환한다. Owner 승인 해시는 기존 승인 API에서 검증한다.
+- 청약 시작·마감은 서버 시각과 공개된 청약 일정으로 판정한다. 직원용 수동 마감은 이 계약의 범위에서 제외한다.
+
 ### SEC-015 · POST /api/v1/offerings/{id}/allocation-runs
 
 - 서비스/담당: Broker / Broker · P1 · v1
