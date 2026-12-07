@@ -7,6 +7,7 @@ import { getAccount, verifyAccountPin } from "@/features/account/api/account";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import "@/features/auth/components/demo-account-confirmation.css";
 import { requestMessage } from "@/shared/api/client";
+import { wattOn } from "@/shared/api/wattOn";
 import { useMtsRead } from "@/shared/api/useMtsRead";
 import { Icon } from "@/shared/components/Icon";
 import { ReadState } from "@/shared/components/ReadState";
@@ -80,7 +81,10 @@ export default function OrderTicket({
   const buy = side === "BUY";
   const direction = buy ? "매수" : "매도";
   const verb = buy ? "구매" : "판매";
-  const name = "종목 " + security.securityId.slice(0, 8);
+  const name =
+    security.securityId === wattOn.securityId
+      ? wattOn.name
+      : "종목 " + security.securityId.slice(0, 8);
   const valid =
     quantity >= BigInt(security.orderConditions.minimumQuantity) &&
     quantity > zero &&

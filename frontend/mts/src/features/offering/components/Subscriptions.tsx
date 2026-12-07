@@ -27,7 +27,10 @@ export default function Subscriptions() {
       (current) => {
         const updated = new URLSearchParams(current);
         if (next === "mine") updated.set("tab", "mine");
-        else updated.delete("tab");
+        else {
+          updated.delete("tab");
+          updated.delete("offering");
+        }
         return updated;
       },
       { replace: true },

@@ -5,6 +5,7 @@ import {
   listTradableSecurities,
 } from "../api/tradableSecurities";
 import { useTokenList } from "../hooks/useTokenList";
+import { wattOn } from "@/shared/api/wattOn";
 import { useMtsRead } from "@/shared/api/useMtsRead";
 import {
   ReadPages,
@@ -47,7 +48,12 @@ export function TradableSecurityList({ search = "" }: { search?: string }) {
     );
   }
   const rows = query.data.items.filter((item) =>
-    item.securityId.toLowerCase().includes(search.trim().toLowerCase()),
+    (item.securityId === wattOn.securityId
+      ? `${wattOn.name} ㈜왓온 ${item.securityId}`
+      : item.securityId
+    )
+      .toLowerCase()
+      .includes(search.trim().toLowerCase()),
   );
   return (
     <>
@@ -64,7 +70,9 @@ export function TradableSecurityList({ search = "" }: { search?: string }) {
               <b className="token-no">{page * query.data.size + index + 1}</b>
               <span className="token-name">
                 <strong>
-                  종목 {item.securityId.slice(0, 8)}…{item.securityId.slice(-4)}
+                  {item.securityId === wattOn.securityId
+                    ? wattOn.name
+                    : `종목 ${item.securityId.slice(0, 8)}…${item.securityId.slice(-4)}`}
                 </strong>
                 <small>{statusLabels[item.tradingStatus]}</small>
               </span>
@@ -105,7 +113,9 @@ export function TradableSecurityDetail({ id }: { id: string }) {
       {security ? (
         <section className="biz-section" aria-label="거래 조건">
           <h2 className="biz-heading">
-            종목 {security.securityId.slice(0, 8)}
+            {id === wattOn.securityId
+              ? wattOn.name
+              : `종목 ${security.securityId.slice(0, 8)}`}
           </h2>
           <dl>
             <dt>종목 ID</dt>
@@ -124,7 +134,11 @@ export function TradableSecurityDetail({ id }: { id: string }) {
             <dt>수수료율</dt>
             <dd>{formatBasisPoints(BigInt(security.feeRateBps))}</dd>
           </dl>
-          <p>종목명과 시세는 현재 조회할 수 없어요.</p>
+          <p>
+            {id === wattOn.securityId
+              ? "시세는 현재 조회할 수 없어요."
+              : "종목명과 시세는 현재 조회할 수 없어요."}
+          </p>
         </section>
       ) : (
         <ReadState

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { ReactNode } from "react";
 import { Icon } from "@/shared/components/Icon";
 import { StatusBar } from "@/shared/components/MtsNavigation";
 import type { Acknowledgement } from "../hooks/offeringContext";
@@ -7,14 +8,23 @@ import InfoSheet from "@/shared/components/InfoSheet";
 export default function ReadinessPage({
   item,
   onBack,
+  document,
   onNext,
 }: {
   item: Offering;
   onBack: () => void;
+  document?: {
+    version: string;
+    opened: boolean;
+    details: ReactNode;
+    onOpen: () => void;
+  };
   onNext: (ack: Acknowledgement) => void;
 }) {
   const d = item.detail;
-  const [opened, setOpened] = useState(false);
+  const [demoOpened, setOpened] = useState(false);
+  const opened = document?.opened ?? demoOpened;
+  const version = document?.version ?? d.prospectus.version;
   const [sheet, setSheet] = useState(false);
   const [checked, setChecked] = useState<Partial<Record<string, boolean>>>({});
   const all = d.riskChecks.every(([key]) => checked[key]);
@@ -46,7 +56,8 @@ export default function ReadinessPage({
           className="biz-doc"
           onClick={() => {
             setSheet(true);
-            setOpened(true);
+            if (document) document.onOpen();
+            else setOpened(true);
           }}
         >
           <span className="biz-doc-icon">
@@ -55,7 +66,7 @@ export default function ReadinessPage({
           <span>
             <strong>{d.prospectus.title}</strong>
             <small>
-              {d.prospectus.version} · {d.prospectus.tag}
+              {version} · {d.prospectus.tag}
             </small>
           </span>
           <em className={opened ? "done" : ""}>
@@ -88,8 +99,8 @@ export default function ReadinessPage({
         </ul>
         <p className="biz-ready-note">
           설명서 읽기와 위험 확인을 모두 마쳐야 계속할 수 있어요. 확인 내용은
-          공모 회차와 설명서 버전({d.prospectus.version})에 연결돼 청약 접수 때
-          함께 전달돼요.
+          공모 회차와 설명서 버전({version})에 연결돼 청약 접수 때 함께
+          전달돼요.
         </p>
       </div>
       <footer className="biz-cta">
@@ -98,7 +109,7 @@ export default function ReadinessPage({
           disabled={!ready}
           onClick={() =>
             onNext({
-              doc: d.prospectus.version,
+              doc: version,
               read: true,
               risks: d.riskChecks.map((r) => r[0]),
             })
@@ -115,6 +126,7 @@ export default function ReadinessPage({
               <p>{body}</p>
             </section>
           ))}
+          {document?.details}
         </InfoSheet>
       )}
     </div>

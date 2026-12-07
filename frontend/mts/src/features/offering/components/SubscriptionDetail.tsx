@@ -1,8 +1,17 @@
 import { useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { useNavigate } from "react-router-dom";
+import { useAuth } from "@/features/auth/hooks/useAuth";
+import { ReadState } from "@/shared/components/ReadState";
+import { useMtsRead } from "@/shared/api/useMtsRead";
+import { wattOn } from "@/shared/api/wattOn";
+import { getDisclosurePdf, getPublicOffering } from "../api/publicOfferings";
+import PdfPreview from "./PdfPreview";
+import { listSubscriptions } from "../api/subscriptions";
 import { Icon } from "@/shared/components/Icon";
 import { StatusBar } from "@/shared/components/MtsNavigation";
 import {
+  amountForUnits,
   formatCompactWon as raised,
   formatInteger,
   formatWon as won,
@@ -36,13 +45,36 @@ function Heading({ no, children }: { no: string; children: ReactNode }) {
 }
 
 export default function SubscriptionDetail({ id }: { id: string }) {
-  const { navigate, notify, favorites, toggleFavorite } = useTokenList();
+  const { navigate, notify, favorites, toggleFavorite, asOf } = useTokenList();
   const demo = useOfferingDemo();
+  const actual = id === wattOn.mockId;
+  const router = useNavigate();
+  const { session } = useAuth();
+  const login = () => void router("/auth", { state: { fromMts: true } });
+  const publicOffering = useMtsRead(
+    ["offering", wattOn.offeringId],
+    (token, signal) => getPublicOffering(token, wattOn.offeringId, signal),
+    actual,
+  );
+  const offering = publicOffering.isError ? undefined : publicOffering.data;
+  const subscriptions = useMtsRead(
+    ["subscriptions", wattOn.offeringId, 0],
+    (token, signal) => listSubscriptions(token, 0, signal, wattOn.offeringId),
+    actual,
+  );
+  const [pdfRequested, setPdfRequested] = useState(false);
+  const pdf = useMtsRead(
+    ["offering", wattOn.offeringId, "pdf", offering?.disclosureVersion ?? ""],
+    (token, signal) => getDisclosurePdf(token, wattOn.offeringId, signal),
+    actual && pdfRequested && Boolean(offering),
+  );
   const item = demo.items.find((entry) => entry.id === id);
   const liked = favorites.includes(id);
-  const subscribed = demo.applications.some(
-    (record) => record.productId === id,
-  );
+  const subscribed = actual
+    ? subscriptions.data?.items.some((record) =>
+        ["RECEIVED", "VALID", "ALLOCATED", "COMPLETED"].includes(record.status),
+      )
+    : demo.applications.some((record) => record.productId === id);
   const [active, setActive] = useState<SectionKey>("biz");
   const [step, setStep] = useState<"confirm" | "ticket" | null>(null);
   const [ack, setAck] = useState<Acknowledgement | null>(null);
@@ -96,8 +128,22 @@ export default function SubscriptionDetail({ id }: { id: string }) {
     );
 
   const d = item.detail;
-  const open = item.status === "진행중";
-  const badge = offeringLabel(item.status);
+  const opens = offering ? Date.parse(offering.opensAt) : item.start;
+  const closes = offering ? Date.parse(offering.closesAt) : item.end;
+  const status = offering
+    ? asOf < opens
+      ? "예정"
+      : asOf < closes
+        ? "진행중"
+        : "마감"
+    : item.status;
+  const open = status === "진행중";
+  const badge = offeringLabel(status);
+  const maxUnits = actual ? wattOn.subscriptionLimit : item.maxUnits;
+  const unitPrice = offering ? BigInt(offering.unitPrice) : item.unitPrice;
+  const target = offering
+    ? amountForUnits(unitPrice, BigInt(offering.targetQuantity))
+    : item.totalAmount;
   const unit = item.unitLabel;
   const sale = d.model.saleUnit || "세트";
   const maxChannel = d.business.channels
@@ -107,8 +153,8 @@ export default function SubscriptionDetail({ id }: { id: string }) {
     ? "청약 완료"
     : open
       ? "설명서·위험 확인"
-      : item.status === "예정"
-        ? `${md(item.start)} 청약 시작`
+      : status === "예정"
+        ? `${md(opens)} 청약 시작`
         : "청약 마감";
 
   return (
@@ -123,7 +169,7 @@ export default function SubscriptionDetail({ id }: { id: string }) {
         <section className="biz-hero">
           <div className="biz-photo">
             <img src={`${import.meta.env.BASE_URL}${d.image}`} alt="" />
-            <span className={"biz-badge " + item.status}>{badge}</span>
+            <span className={"biz-badge " + status}>{badge}</span>
           </div>
           <div className="biz-intro">
             <p className="biz-eyebrow">
@@ -144,19 +190,28 @@ export default function SubscriptionDetail({ id }: { id: string }) {
             <div className="biz-stats">
               <div>
                 <small>1{unit} 가격</small>
-                <strong>{won(item.unitPrice)}</strong>
+                <strong>{won(unitPrice)}</strong>
               </div>
               <div>
                 <small>목표 모집액</small>
-                <strong>{raised(item.totalAmount)}</strong>
+                <strong>{raised(target)}</strong>
               </div>
             </div>
             <p className="biz-period">
-              청약 기간 {md(item.start)} ~ {md(item.end)} · 1인{" "}
-              {formatInteger(item.minUnits)}~{formatInteger(item.maxUnits)}
+              청약 기간 {md(opens)} ~ {md(closes)} · 1인{" "}
+              {formatInteger(item.minUnits)}~{formatInteger(maxUnits)}
               {unit}
             </p>
           </div>
+          {actual && session && !offering && (
+            <ReadState
+              pending={publicOffering.isPending}
+              error={publicOffering.error}
+              onLogin={login}
+              onRetry={() => void publicOffering.refetch()}
+              missing="공개된 WattON 공모를 찾을 수 없어요."
+            />
+          )}
         </section>
 
         <nav className="biz-tabs" ref={tabBar} aria-label="사업 상세 목차">
@@ -437,28 +492,68 @@ export default function SubscriptionDetail({ id }: { id: string }) {
         </button>
         <button
           className="biz-go"
-          disabled={!open || subscribed}
-          onClick={() => setStep("confirm")}
+          disabled={
+            !open || subscribed || Boolean(actual && session && !offering)
+          }
+          onClick={() => {
+            if (actual && !session) login();
+            else setStep("confirm");
+          }}
         >
           {cta}
         </button>
       </footer>
 
-      {step === "confirm" && (
+      {step === "confirm" && (!actual || offering) && (
         <ReadinessPage
+          key={offering?.disclosureVersion ?? "demo"}
           item={item}
           onBack={() => setStep(null)}
+          document={
+            offering && actual
+              ? {
+                  version: String(offering.disclosureVersion),
+                  opened: pdfRequested && Boolean(pdf.data) && !pdf.isError,
+                  onOpen: () => setPdfRequested(true),
+                  details:
+                    pdf.data && !pdf.isError ? (
+                      <PdfPreview pdf={pdf.data} />
+                    ) : (
+                      <ReadState
+                        pending={pdf.isPending}
+                        error={pdf.error}
+                        onLogin={login}
+                        onRetry={() => void pdf.refetch()}
+                        missing="공개된 투자설명서 PDF가 없어요."
+                      />
+                    ),
+                }
+              : undefined
+          }
           onNext={(value) => {
             setAck(value);
             setStep("ticket");
           }}
         />
       )}
-      {step === "ticket" && ack && (
+      {step === "ticket" && ack && (!actual || offering) && (
         <SubscriptionTicket
-          item={item}
+          item={actual ? { ...item, unitPrice, maxUnits } : item}
           acknowledgement={ack}
           onClose={() => setStep(null)}
+          live={
+            actual && offering
+              ? {
+                  offering,
+                  onLogin: login,
+                  onRefreshDisclosure: () => {
+                    setStep("confirm");
+                    setPdfRequested(false);
+                    void publicOffering.refetch();
+                  },
+                }
+              : undefined
+          }
         />
       )}
     </div>

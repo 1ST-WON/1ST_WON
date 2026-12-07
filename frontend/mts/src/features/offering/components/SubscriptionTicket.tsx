@@ -1,6 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
+import { useQueryClient } from "@tanstack/react-query";
+import { getAccount, verifyAccountPin } from "@/features/account/api/account";
+import { useAuth } from "@/features/auth/hooks/useAuth";
+import { useMtsRead } from "@/shared/api/useMtsRead";
+import { MtsApiError, requestMessage } from "@/shared/api/client";
+import {
+  acknowledgeDisclosure,
+  applySubscription,
+  reasonMessage,
+  subscriptionError,
+} from "../api/subscriptions";
+import type { getPublicOffering } from "../api/publicOfferings";
 import { Icon } from "@/shared/components/Icon";
 import DemoAccountConfirmation from "@/features/auth/components/DemoAccountConfirmation";
 import {
@@ -28,16 +40,36 @@ export default function SubscriptionTicket({
   item,
   acknowledgement,
   onClose,
+  live,
 }: {
   item: Offering;
   acknowledgement: Acknowledgement;
   onClose: () => void;
+  live?: {
+    offering: Awaited<ReturnType<typeof getPublicOffering>>;
+    onLogin: () => void;
+    onRefreshDisclosure: () => void;
+  };
 }) {
   const demo = useOfferingDemo();
+  const { session, handleSessionError } = useAuth();
+  const queryClient = useQueryClient();
+  const account = useMtsRead(["account"], getAccount, Boolean(live));
+  const [ackKey] = useState(() => crypto.randomUUID());
+  const orderKeys = useRef(new Map<string, string>());
+  const lock = useRef(false);
+  const proof = useRef<{ accountId: string; acknowledgmentId: string } | null>(
+    null,
+  );
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
   const submitted = useRef(false);
   const [intent, setIntent] = useState<bigint | null>(null);
-  const [receipt, setReceipt] = useState<bigint | null>(null);
+  const [receipt, setReceipt] = useState<{
+    quantity: bigint;
+    margin: bigint;
+  } | null>(null);
   const { control, setValue, handleSubmit } = useForm({
     defaultValues: { quantity: "" },
   });
@@ -62,21 +94,132 @@ export default function SubscriptionTicket({
     .transform((value) => BigInt(value))
     .refine((value) => value >= item.minUnits && value <= item.maxUnits);
 
-  const start = handleSubmit((form) => {
+  function handleFailure(failure: unknown, applying: boolean) {
+    if (session) handleSessionError(session, failure);
+    if (failure instanceof MtsApiError && failure.code === "OFFER-004") {
+      live?.onRefreshDisclosure();
+      return;
+    }
+    setError(subscriptionError(failure, applying));
+  }
+
+  async function start(form: { quantity: string }) {
     const result = quantitySchema.safeParse(form.quantity);
-    if (!result.success) return;
-    setIntent(result.data);
-  });
+    if (!result.success || lock.current) return;
+    if (!live) {
+      setIntent(result.data);
+      return;
+    }
+    if (!session) {
+      live.onLogin();
+      return;
+    }
+    if (!account.data) {
+      setError(
+        account.isError
+          ? requestMessage(account.error)
+          : "모의 증권계좌를 개설한 뒤 청약할 수 있어요.",
+      );
+      return;
+    }
+    if (acknowledgement.doc !== String(live.offering.disclosureVersion)) {
+      live.onRefreshDisclosure();
+      return;
+    }
+
+    setError("");
+    lock.current = true;
+    setBusy(true);
+    try {
+      if (proof.current?.accountId !== account.data.accountId) {
+        const response = await acknowledgeDisclosure(
+          session.accessToken,
+          live.offering.offeringId,
+          ackKey,
+          {
+            accountId: account.data.accountId,
+            disclosureVersion: live.offering.disclosureVersion,
+          },
+        );
+        if (!response.eligible) {
+          setError(
+            response.reasonCodes.map(reasonMessage).join(" ") ||
+              "청약 자격 조건을 충족하지 못했어요.",
+          );
+          return;
+        }
+        proof.current = {
+          accountId: account.data.accountId,
+          acknowledgmentId: response.acknowledgmentId,
+        };
+      }
+      const key = String(result.data);
+      if (!orderKeys.current.has(key))
+        orderKeys.current.set(key, crypto.randomUUID());
+      setIntent(result.data);
+    } catch (failure) {
+      handleFailure(failure, false);
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
 
   function confirm() {
     if (intent === null || submitted.current) return;
     submitted.current = true;
     const result = demo.submit(item.id, intent, acknowledgement);
     if (result === "accepted") {
-      setReceipt(intent);
+      setReceipt({
+        quantity: intent,
+        margin: amountForUnits(intent, item.unitPrice),
+      });
     } else {
       submitted.current = false;
       return messages[result];
+    }
+  }
+
+  async function verifyAndSubmit(pin: string) {
+    if (!live || intent === null || !proof.current || lock.current || receipt)
+      return;
+    if (!session) {
+      live.onLogin();
+      return;
+    }
+    const { accountId, acknowledgmentId } = proof.current;
+    const quantity = String(intent);
+    const key = orderKeys.current.get(quantity);
+    if (!key) return;
+    lock.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      await verifyAccountPin(session.accessToken, accountId, pin);
+      try {
+        const response = await applySubscription(
+          session.accessToken,
+          live.offering.offeringId,
+          key,
+          { accountId, acknowledgmentId, quantity },
+        );
+        setReceipt({
+          quantity: BigInt(response.quantity),
+          margin: BigInt(response.requiredMargin),
+        });
+        for (const query of ["subscriptions", "cash"]) {
+          void queryClient.invalidateQueries({
+            queryKey: ["mts", session.id, query],
+          });
+        }
+      } catch (failure) {
+        handleFailure(failure, true);
+      }
+    } catch (failure) {
+      handleFailure(failure, false);
+    } finally {
+      lock.current = false;
+      setBusy(false);
     }
   }
 
@@ -87,12 +230,12 @@ export default function SubscriptionTicket({
       aria-labelledby="sub-title"
       onCancel={(event) => {
         event.preventDefault();
-        onClose();
+        if (!lock.current) onClose();
       }}
     >
       <div className="order-top">
         <span>청약 준비 {intent === null ? 2 : 3} / 3</span>
-        <button aria-label="청약 창 닫기" onClick={onClose}>
+        <button aria-label="청약 창 닫기" disabled={busy} onClick={onClose}>
           <Icon name="close" />
         </button>
       </div>
@@ -115,12 +258,12 @@ export default function SubscriptionTicket({
           <div className="ticket-receipt">
             <p>{item.name}</p>
             <strong>
-              {formatInteger(receipt)}
+              {formatInteger(receipt.quantity)}
               {unit} 청약
             </strong>
             <div className="ticket-total">
               <span>청약금</span>
-              <b>{amount(receipt)}</b>
+              <b>{formatWon(receipt.margin)}</b>
             </div>
             <p className="sub-receipt-note">
               모의 청약이 접수되었습니다. 접수 내용은 청약 화면의 내 청약
@@ -136,14 +279,26 @@ export default function SubscriptionTicket({
           <DemoAccountConfirmation
             title={`${item.issuer} · ${item.name} 모의 청약`}
             description={`${formatInteger(intent)}${unit} × ${formatWon(item.unitPrice)} · 총 ${amount(intent)}`}
-            onConfirm={confirm}
+            onConfirm={live ? undefined : confirm}
+            onVerify={live ? verifyAndSubmit : undefined}
+            busy={busy}
           />
-          <button className="ticket-edit" onClick={() => setIntent(null)}>
+          <button
+            className="ticket-edit"
+            disabled={busy}
+            onClick={() => {
+              setIntent(null);
+              setError("");
+            }}
+          >
             수량 다시 입력
           </button>
         </>
       ) : (
-        <form className="ticket-form" onSubmit={start}>
+        <form
+          className="ticket-form"
+          onSubmit={(event) => void handleSubmit(start)(event)}
+        >
           <p className="ticket-name">{item.name}</p>
           <div className="ticket-unit">
             <span>1{unit} 청약가</span>
@@ -202,10 +357,18 @@ export default function SubscriptionTicket({
             <span>청약금 (증거금 100%)</span>
             <strong>{amount(valid ? quantity : zero)}</strong>
           </div>
-          <button className="ticket-submit" disabled={!valid}>
-            청약하기
+          <button
+            className="ticket-submit"
+            disabled={!valid || busy || Boolean(live && account.isFetching)}
+          >
+            {busy ? "청약 확인 중…" : "청약하기"}
           </button>
         </form>
+      )}
+      {error && (
+        <p className="auth-error" role="alert">
+          {error}
+        </p>
       )}
     </dialog>
   );
