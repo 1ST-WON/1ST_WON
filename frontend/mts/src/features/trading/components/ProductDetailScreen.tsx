@@ -3,13 +3,11 @@ import { useTokenList } from "../hooks/useTokenList";
 import { mockProduct } from "../mocks/productQuotes";
 import type { Period } from "../mocks/productQuotes";
 import IssuerDetail from "./IssuerDetail";
-import OrderTicket from "./OrderTicket";
 
 export default function ProductDetailScreen({ id }: { id: string }) {
-  const { asOf, favorites, toggleFavorite, backToList, orderDemo } =
+  const { asOf, favorites, toggleFavorite, backToList, orderDemo, notify } =
     useTokenList();
   const [period, setPeriod] = useState<Period>("1일");
-  const [order, setOrder] = useState<"order" | "sell" | null>(null);
   const product = mockProduct(id, period, asOf);
 
   if (!product) {
@@ -30,18 +28,13 @@ export default function ProductDetailScreen({ id }: { id: string }) {
         period={period}
         onPeriod={setPeriod}
         onBack={backToList}
-        onOrder={setOrder}
+        onOrder={() =>
+          notify("거래 가능 종목 목록에서 실제 주문을 접수할 수 있어요.")
+        }
         extinguished={orderDemo.account.extinguished.has(id)}
         favorite={favorites.includes(id)}
         onFavorite={() => toggleFavorite(id)}
       />
-      {order && (
-        <OrderTicket
-          product={product}
-          side={order}
-          onClose={() => setOrder(null)}
-        />
-      )}
     </>
   );
 }

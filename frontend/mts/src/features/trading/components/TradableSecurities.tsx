@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   getTradableSecurity,
@@ -16,6 +17,9 @@ import {
   formatInteger,
   formatWon,
 } from "@/shared/lib/money";
+
+import OrderTicket from "./OrderTicket";
+import type { OrderInput } from "../api/orders";
 
 const statusLabels = {
   OPEN: "거래 가능",
@@ -87,6 +91,7 @@ export function TradableSecurityDetail({ id }: { id: string }) {
     getTradableSecurity(token, id, signal),
   );
   const security = query.data;
+  const [side, setSide] = useState<OrderInput["side"] | null>(null);
   return (
     <main className="products-page">
       <div className="tall-bar">
@@ -128,6 +133,21 @@ export function TradableSecurityDetail({ id }: { id: string }) {
           onLogin={() => navigate("auth")}
           onRetry={() => void query.refetch()}
           missing="거래 종목을 찾을 수 없어요."
+        />
+      )}
+      {security?.tradingStatus === "OPEN" && (
+        <div className="issue-order">
+          <div className="order-sides">
+            <button onClick={() => setSide("BUY")}>매수</button>
+            <button onClick={() => setSide("SELL")}>매도</button>
+          </div>
+        </div>
+      )}
+      {security && side && (
+        <OrderTicket
+          security={security}
+          side={side}
+          onClose={() => setSide(null)}
         />
       )}
     </main>
