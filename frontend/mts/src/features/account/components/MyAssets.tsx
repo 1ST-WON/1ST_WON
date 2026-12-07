@@ -6,7 +6,6 @@ import {
   addAmount,
   amountChange,
   amountForUnits,
-  averageUnitPrice,
   dayValueChange,
   formatInteger as num,
   formatUsdCents,
@@ -15,8 +14,14 @@ import {
   wonFromUsdCents,
 } from "@/shared/lib/money";
 import { useTokenList } from "@/features/trading/hooks/useTokenList";
-import { useOfferingDemo } from "@/features/offering/hooks/offeringContext";
-import { applicationAmounts } from "@/features/offering/mocks/offerings";
+import { useMtsRead } from "@/shared/api/useMtsRead";
+import {
+  ReadPages,
+  ReadState,
+  useReadPage,
+} from "@/shared/components/ReadState";
+import { getAccount } from "../api/account";
+import { getCashBalance, getPosition, listPositions } from "../api/balances";
 import "./assets.css";
 
 const zero = BigInt(0);
@@ -109,13 +114,33 @@ function Help({ onClick, label }: { onClick: () => void; label: string }) {
 }
 
 export default function MyAssets() {
-  const {
-    navigate,
-    notify,
-    products,
-    orderDemo: { account },
-  } = useTokenList();
-  const { items, applications } = useOfferingDemo();
+  const { navigate, notify } = useTokenList();
+  const { page, setPage } = useReadPage("positionPage");
+  const [selected, setSelected] = useState<string | null>(null);
+  const account = useMtsRead(["account"], getAccount);
+  const accountId =
+    account.data?.status === "ACTIVE" ? account.data.accountId : "";
+  const cash = useMtsRead(
+    ["cash", accountId],
+    (token, signal) => getCashBalance(token, accountId, signal),
+    Boolean(accountId),
+  );
+  const positions = useMtsRead(
+    ["positions", accountId, page],
+    (token, signal) => listPositions(token, accountId, page, signal),
+    Boolean(accountId),
+  );
+  const position = useMtsRead(
+    ["position", accountId, selected ?? ""],
+    (token, signal) => getPosition(token, accountId, selected ?? "", signal),
+    Boolean(accountId && selected),
+  );
+  const onLogin = () => navigate("auth");
+  const balance = cash.isError ? undefined : cash.data;
+  const held = positions.isError ? [] : (positions.data?.items ?? []);
+  const totalCash =
+    balance &&
+    addAmount(BigInt(balance.availableAmount), BigInt(balance.reservedAmount));
   const [mix, setMix] = useState(false);
   const [detail, setDetail] = useState(false);
   const [mode, setMode] = useState<"value" | "price">("value");
@@ -128,24 +153,6 @@ export default function MyAssets() {
     (sum, holding) => addAmount(sum, cost(holding)),
     zero,
   );
-  const held = Array.from(account.holdings, ([id, position]) => ({
-    id,
-    ...position,
-    issuer: products.find((product) => product.id === id)?.issuer ?? id,
-  }));
-  const heldTotal = held.reduce(
-    (sum, position) => addAmount(sum, position.cost),
-    zero,
-  );
-  const subTotal = addAmount(
-    heldTotal,
-    addAmount(account.reservedCash, account.paidCash),
-  );
-  const total = addAmount(
-    addAmount(stockValue, subTotal),
-    account.availableCash,
-  );
-  const principal = addAmount(stockCost, subTotal);
   const gain = amountChange(stockValue, stockCost);
   const day = holdings.reduce(
     (sum, holding) =>
@@ -156,7 +163,6 @@ export default function MyAssets() {
     holding.name,
     value(holding),
   ]);
-  if (subTotal > zero) mixRows.push(["투자계약증권", subTotal]);
 
   const money = (holding: SampleHolding, amount: bigint) =>
     holding.usd && cur === "usd"
@@ -178,36 +184,53 @@ export default function MyAssets() {
             label="내 자산 설명"
             onClick={() =>
               notify(
-                "내 자산은 보유 종목 평가금, 투자계약증권 청약금, 주문 가능 예수금을 더한 금액이에요.",
+                "예수금은 주문 가능 금액과 예약 금액을 합산해서 표시해요. 아래 일반 주식 평가 정보는 화면 예시예요.",
               )
             }
           />
         </p>
-        <strong className="asset-total">{num(total)}원</strong>
-        <p className="asset-fee">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="12" cy="12" r="11" fill="#2b6df2" />
-            <path
-              d="m7 12.4 3.4 3.3L17 9"
-              fill="none"
-              stroke="#fff"
-              strokeWidth="2.4"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-          예상 수수료·세금 포함
-        </p>
+        <strong className="asset-total">
+          {totalCash === undefined ? "—" : formatWon(totalCash)}
+        </strong>
+        <p className="asset-fee">모의 계좌 예수금</p>
+        {!account.data && account.data !== null && (
+          <ReadState
+            pending={account.isPending}
+            error={account.error}
+            onLogin={onLogin}
+            onRetry={() => void account.refetch()}
+            missing="계좌를 찾을 수 없어요."
+          />
+        )}
+        {account.data === null && (
+          <p className="asset-empty">
+            모의 계좌를 개설하면 잔고를 조회할 수 있어요.
+          </p>
+        )}
+        {account.data && !accountId && (
+          <p className="asset-empty">
+            계좌가 이용 가능해지면 잔고를 조회할 수 있어요.
+          </p>
+        )}
+        {accountId && !balance && (
+          <ReadState
+            pending={cash.isPending}
+            error={cash.error}
+            onLogin={onLogin}
+            onRetry={() => void cash.refetch()}
+            missing="예수금 잔고를 찾을 수 없어요."
+          />
+        )}
         <dl className="asset-sum">
           <div>
-            <dt>원금</dt>
-            <dd>{num(principal)}원</dd>
+            <dt>원금 (예시)</dt>
+            <dd>{num(stockCost)}원</dd>
           </div>
           <div>
-            <dt>총 손익</dt>
+            <dt>총 손익 (예시)</dt>
             <dd className={tone(gain)}>
               {sign(gain)}
-              {num(absoluteAmount(gain))}원 ({pct(gain, principal)})
+              {num(absoluteAmount(gain))}원 ({pct(gain, stockCost)})
             </dd>
           </div>
           <div>
@@ -216,11 +239,15 @@ export default function MyAssets() {
               <Help
                 label="주문 가능 금액 설명"
                 onClick={() =>
-                  notify("예수금에서 청약 증거금 예약분을 뺀 금액이에요.")
+                  notify(
+                    "예수금에서 주문과 청약에 예약된 금액을 뺀 금액이에요.",
+                  )
                 }
               />
             </dt>
-            <dd>{formatWon(account.availableCash)}</dd>
+            <dd>
+              {balance ? formatWon(BigInt(balance.availableAmount)) : "—"}
+            </dd>
           </div>
           <div>
             <dt>
@@ -228,23 +255,21 @@ export default function MyAssets() {
               <Help
                 label="출금 가능 금액 설명"
                 onClick={() =>
-                  notify(
-                    "계좌에서 바로 출금할 수 있는 금액이에요. 청약 증거금으로 예약된 금액은 빼요.",
-                  )
+                  notify("계좌에서 바로 출금할 수 있는 금액이에요.")
                 }
               />
             </dt>
-            <dd>{formatWon(account.withdrawableCash)}</dd>
+            <dd>
+              {balance ? formatWon(BigInt(balance.withdrawableAmount)) : "—"}
+            </dd>
           </div>
-          {account.reservedCash > zero && (
-            <div>
-              <dt>청약 증거금 예약</dt>
-              <dd>{formatWon(account.reservedCash)}</dd>
-            </div>
-          )}
+          <div>
+            <dt>예약 금액</dt>
+            <dd>{balance ? formatWon(BigInt(balance.reservedAmount)) : "—"}</dd>
+          </div>
           <div>
             <dt>
-              일간 수익{" "}
+              일간 수익 (예시){" "}
               <Help
                 label="일간 수익 설명"
                 onClick={() =>
@@ -254,8 +279,8 @@ export default function MyAssets() {
             </dt>
             <dd className={tone(day)}>
               {sign(day)}
-              {num(absoluteAmount(day))}원 ({pct(day, amountChange(total, day))}
-              )
+              {num(absoluteAmount(day))}원 (
+              {pct(day, amountChange(stockValue, day))})
             </dd>
           </div>
         </dl>
@@ -265,7 +290,7 @@ export default function MyAssets() {
           onClick={() => setMix((m) => !m)}
         >
           <i className="asset-donut" aria-hidden="true" />
-          <span>투자 비중 보기</span>
+          <span>투자 비중 보기 (예시)</span>
           <Icon name="chevron" size={18} />
         </button>
         {mix && (
@@ -275,7 +300,7 @@ export default function MyAssets() {
                 <i
                   key={label}
                   style={{
-                    width: pct(v, total),
+                    width: pct(v, stockValue),
                     background: colors[i % colors.length],
                   }}
                 />
@@ -286,7 +311,7 @@ export default function MyAssets() {
                 <li key={label}>
                   <i style={{ background: colors[i % colors.length] }} />
                   <span>{label}</span>
-                  <b>{pct(v, total)}</b>
+                  <b>{pct(v, stockValue)}</b>
                 </li>
               ))}
             </ul>
@@ -352,7 +377,7 @@ export default function MyAssets() {
 
         {groups.map((group) => (
           <div key={group} className="asset-group">
-            <h3>{group}</h3>
+            <h3>{group} (예시)</h3>
             <ul>
               {holdings
                 .filter((h) => h.market === group)
@@ -404,88 +429,110 @@ export default function MyAssets() {
               청약 내역
             </button>
           </h3>
+          {accountId && (!positions.data || positions.isError) && (
+            <ReadState
+              pending={positions.isPending}
+              error={positions.error}
+              onLogin={onLogin}
+              onRetry={() => void positions.refetch()}
+              missing="보유 종목을 찾을 수 없어요."
+            />
+          )}
           {held.length > 0 && (
             <ul>
-              {held.map((h) => (
-                <li key={h.id}>
-                  <button
-                    className="asset-row"
-                    onClick={() => navigate("products/" + h.id)}
-                  >
-                    <span className="asset-logo asset-sub-logo">
-                      <Icon name="token" size={22} />
-                    </span>
-                    <span className="asset-name">
-                      <strong>{h.issuer}</strong>
-                      <small>
-                        {num(h.quantity)}토큰 · 평균{" "}
-                        {num(averageUnitPrice(h.cost, h.quantity))}원
-                      </small>
-                    </span>
-                    <span className="asset-amount">
-                      <strong>{num(h.cost)}원</strong>
-                      <small>모의 매수</small>
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {!applications.length && !held.length ? (
-            <p className="asset-empty">아직 청약·매수한 내역이 없어요.</p>
-          ) : (
-            <ul>
-              {applications.map((record) => {
-                const item = items.find(
-                  (entry) => entry.id === record.productId,
-                );
-                if (!item) return null;
-                const { quantity, total, allocated, paid } = applicationAmounts(
-                  item,
-                  record,
-                );
+              {held.map((holding) => {
+                const id = holding.securityId;
+                const expanded = selected === id;
                 return (
-                  <li key={item.id}>
+                  <li key={id}>
                     <button
                       className="asset-row"
-                      onClick={() => navigate("subscriptions/" + item.id)}
+                      aria-expanded={expanded}
+                      onClick={() => setSelected(expanded ? null : id)}
                     >
                       <span className="asset-logo asset-sub-logo">
-                        <img
-                          src={`${import.meta.env.BASE_URL}${item.detail.image}`}
-                          alt=""
-                        />
+                        <Icon name="token" size={22} />
                       </span>
                       <span className="asset-name">
-                        <strong>{item.issuer}</strong>
+                        <strong>
+                          종목 {id.slice(0, 8)}…{id.slice(-4)}
+                        </strong>
                         <small>
-                          {num(quantity)}
-                          {item.unitLabel}
+                          확정 {num(BigInt(holding.confirmedQuantity))}토큰
                         </small>
                       </span>
                       <span className="asset-amount">
                         <strong>
-                          {formatWon(record.settled ? paid : total)}
+                          매도 가능 {num(BigInt(holding.availableQuantity))}토큰
                         </strong>
                         <small>
-                          {record.settled
-                            ? allocated > zero
-                              ? `배정 ${num(allocated)}${item.unitLabel} · 납입 완료`
-                              : "미배정 · 전액 환불"
-                            : "접수"}
+                          예약 {num(BigInt(holding.reservedQuantity))}토큰
                         </small>
                       </span>
                     </button>
+                    {expanded &&
+                      (position.data && !position.isError ? (
+                        <dl className="asset-sum">
+                          <div>
+                            <dt>확정</dt>
+                            <dd>
+                              {num(BigInt(position.data.confirmedQuantity))}토큰
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>매도 가능</dt>
+                            <dd>
+                              {num(BigInt(position.data.availableQuantity))}토큰
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>예약</dt>
+                            <dd>
+                              {num(BigInt(position.data.reservedQuantity))}토큰
+                            </dd>
+                          </div>
+                          <div>
+                            <dd>
+                              <button
+                                className="asset-link"
+                                onClick={() => navigate("products/" + id)}
+                              >
+                                종목 상세
+                              </button>
+                            </dd>
+                          </div>
+                        </dl>
+                      ) : position.data === null ? (
+                        <p className="asset-empty">현재 보유 잔고가 없어요.</p>
+                      ) : (
+                        <ReadState
+                          pending={position.isPending}
+                          error={position.error}
+                          onLogin={onLogin}
+                          onRetry={() => void position.refetch()}
+                          missing="보유 잔고를 찾을 수 없어요."
+                        />
+                      ))}
                   </li>
                 );
               })}
             </ul>
           )}
+          {positions.data && !positions.isError && !held.length && (
+            <p className="asset-empty">아직 보유한 투자계약증권이 없어요.</p>
+          )}
+          {positions.data && !positions.isError && (
+            <ReadPages
+              {...positions.data}
+              setPage={(next) => {
+                setSelected(null);
+                setPage(next);
+              }}
+            />
+          )}
         </div>
         <p className="asset-note">
-          모의 자산 화면입니다. 보유 종목은 예시이고, 투자계약증권은 이 화면에서
-          한 모의 청약·매수 내역이에요. 해외 종목은 1달러를 1,450원으로
-          계산했어요.
+          일반 주식은 화면 예시이며, 해외 종목은 1달러를 1,450원으로 계산했어요.
         </p>
       </section>
     </main>

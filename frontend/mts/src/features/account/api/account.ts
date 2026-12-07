@@ -23,3 +23,19 @@ export async function openAccount(
   if (!data) throw apiError(response, error);
   return data;
 }
+
+export async function verifyAccountPin(
+  token: string,
+  id: string,
+  accountPin: string,
+) {
+  const { error, response } = await mtsApi.POST(
+    "/api/v1/accounts/{id}/pin-verifications",
+    {
+      headers: bearer(token),
+      params: { path: { id } },
+      body: { accountPin },
+    },
+  );
+  if (response.status !== 204) throw apiError(response, error);
+}

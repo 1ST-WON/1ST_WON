@@ -412,9 +412,15 @@
   color: #51617a;
   font-size: 14px;
 }
-.ticket-unit strong {
+.ticket-unit input {
+  width: 50%;
+  min-width: 0;
+  padding: 4px;
+  border: 1px solid #bcc9e0;
+  border-radius: 6px;
   color: #25354b;
   font-size: 20px;
+  text-align: right;
 }
 .ticket-quantity {
   margin: 18px 0 20px;

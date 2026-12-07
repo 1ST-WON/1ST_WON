@@ -116,3 +116,7 @@
 .payout-demo button:disabled {
   opacity: 0.5;
 }
+
+.order-page .asset-sum dd {
+  overflow-wrap: anywhere;
+}
