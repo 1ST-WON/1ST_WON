@@ -8,6 +8,8 @@ import com.woncoin.broker.trading.dto.ExecutionApi.PageFilter;
 import com.woncoin.broker.trading.dto.ExecutionApi.Position;
 import com.woncoin.broker.trading.dto.ExecutionApi.Request;
 import com.woncoin.broker.trading.dto.ExecutionApi.RightsEvent;
+import com.woncoin.broker.trading.dto.ExecutionApi.StaffExecution;
+import com.woncoin.broker.trading.dto.ExecutionApi.StaffFilter;
 import com.woncoin.broker.trading.dto.ExecutionApi.Status;
 import com.woncoin.broker.trading.service.ExecutionService;
 import jakarta.validation.Valid;
@@ -47,6 +49,12 @@ public class ExecutionController {
                 .buildAndExpand(status.tradeId())
                 .toUri())
         .body(status);
+  }
+
+  @GetMapping("/api/v1/executions")
+  public Page<StaffExecution> staffExecutions(
+      @AuthenticationPrincipal Jwt jwt, @Valid @ModelAttribute StaffFilter filter) {
+    return service.staffExecutions(jwt.getSubject(), filter);
   }
 
   @GetMapping("/api/v1/executions/{tradeId}")

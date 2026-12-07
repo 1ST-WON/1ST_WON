@@ -1,17 +1,5 @@
-import { Suspense } from "react";
-import {
-  OrderWorkspace,
-  OrderWorkspaceSkeleton,
-} from "@/features/order-management/components/OrderWorkspace";
+import { OrdersScreen } from "@/features/trading-operations/trades";
 
-export default function OrdersPage({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
-  return (
-    <Suspense fallback={<OrderWorkspaceSkeleton />}>
-      <OrderWorkspace searchParams={searchParams} />
-    </Suspense>
-  );
+export default function Page() {
+  return <OrdersScreen />;
 }

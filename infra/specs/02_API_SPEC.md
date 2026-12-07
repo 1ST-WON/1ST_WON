@@ -509,7 +509,7 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 처리/요구사항 근거: 모의 계약 거절. 처리 순서는 CEO-011과 같다: 사용자 존재·ACTIVE → Broker `GET /api/v1/internal/issuer/contracts/{id}/project`로 계약의 사업 확인 → (트랜잭션) 사용자 행 잠금·상태 → 사업 있음·멤버 → 멱등 처리 → (새 요청만) CEO-010과 같은 Broker 조회로 현재 계약 ID가 경로 ID와 같고 PROPOSED이며 version이 같은지 확인 → `CONTRACT_REJECTED` 편지 저장. 같은 키 재요청은 Broker 상태가 바뀌어도 처음 응답을 돌려준다. 동의(CEO-011)와 거절이 함께 가면 Broker가 먼저 반영한 쪽이 확정되고 늦은 쪽은 기록만 한다(아래 "Broker 담당자용 계약"). 신청이 CANCELLED로 반영되면 CEO-009로 새 applicationId 신청이 열린다. **한계**: CEO-011과 같다.
 - 오류: 400 COMMON-001(id·version·reason 형식, 멱등 키), 401 AUTH-003·004·005(AUTH-004는 토큰의 사용자가 없을 때 포함), 403 AUTH-002(비활성 계정), 404 COMMON-004(없는 계약·다른 기업 사업의 계약, 같은 본문), 409 COMMON-005(현재 계약이 아님·PROPOSED가 아님·version 다름), 409 COMMON-006(같은 멱등 키에 다른 본문), 415 COMMON-002, 500 COMMON-999(Broker 설정·응답 계약 오류), 503 COMMON-009(Broker 일시 장애). 거절·실패한 요청은 멱등 기록·편지를 남기지 않는다.
 
-## Broker (60개)
+## Broker (62개)
 
 활성 Broker 직원(STAFF)은 전체 종목을 관리한다. 종목 관리 범위에 기업·기관별 제한을 두지 않는다. 지갑 매핑(SEC-049)처럼 개별 API에 추가 권한 조건이 있으면 해당 조건을 적용한다.
 발행(SEC-019~021·054)과 종료(SEC-034~036·055) API는 요청 시점의 직원 활성 상태를 확인한다. 변경 요청은 직원 행 잠금과 활성 상태 확인을 멱등 처리보다 먼저 수행하므로, 이미 접수된 요청을 같은 키로 재시도해도 비활성 직원은 403 COMMON-003으로 거절한다.
@@ -582,6 +582,8 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 | SEC-058 | GET | /api/v1/electronic-registrations/{id} | 전자등록 결과 | Broker | P1 |
 | SEC-059 | GET | /api/v1/performance-reports | 실적 목록 | Broker | P2 |
 | SEC-060 | GET | /api/v1/performance-reports/{id} | 실적 상세 | Broker | P2 |
+| SEC-061 | GET | /api/v1/executions | 직원용 체결·결제·권리이전 목록 | Broker | P1 |
+| SEC-062 | GET | /api/v1/reconciliation-cases/{id} | 직원용 원장 대사 처리 건 상세 | Broker | P1 |
 
 ### SEC-001 · GET /api/v1/companies
 
@@ -893,8 +895,8 @@ SEC-012는 DRAFT 또는 기존 FILING_PENDING에서 FILING_APPROVED로 전환한
 
 - 서비스/담당: Broker / Broker · P1 · v1
 - 목적: 관리 범위의 매수·매도 주문을 상태별로 조회합니다.
-- 요청: securityId?, status?, page?, size?
-- 응답: orderId, side, quantity, filledQuantity, reservedQuantity, status
+- 요청: securityId?, status?, orderId?, side?, securityCode?, productName?, from?(포함), until?(미포함), page?, size?
+- 응답: orderId, side, quantity, filledQuantity, reservedQuantity, status, securityId, securityCode, productName, accountId, limitPrice, remainingQuantity, canceledQuantity, createdAt
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 주문 접수·거래소 응답 상태 · SEC-022
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
@@ -904,7 +906,7 @@ SEC-012는 DRAFT 또는 기존 FILING_PENDING에서 FILING_APPROVED로 전환한
 - 서비스/담당: Broker / Broker · P1 · v1
 - 목적: 개별 주문의 체결량, 예약량, 현재 상태를 확인합니다.
 - 요청: —
-- 응답: orderId, side, quantity, filledQuantity, reservedQuantity, status
+- 응답: orderId, side, quantity, filledQuantity, reservedQuantity, status, securityId, securityCode, productName, accountId, limitPrice, remainingQuantity, canceledQuantity, createdAt
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 주문 접수·거래소 응답 상태 · SEC-022
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
@@ -930,6 +932,14 @@ SEC-012는 DRAFT 또는 기존 FILING_PENDING에서 FILING_APPROVED로 전환한
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 활성 Broker STAFF가 저장된 체결 상태를 조회합니다.
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
+
+### SEC-061 · GET /api/v1/executions
+
+- 대상: 활성 Broker STAFF
+- 요청: orderId?, tradeId?, securityCode?, productName?, from?(포함), until?(미포함), page?(기본 0), size?(기본 20, 최대 100)
+- 응답: items, page, size, totalCount. 각 체결에는 종목·매수/매도 계좌 ID, 체결 좌수·단가·시각, 원화 결제·수수료, 체인 작업 ID·해시·확정 시각, 결제·이전·원장 상태가 포함됩니다.
+- 저장된 원화·좌수는 JSON 문자열로 반환합니다. 결제 또는 체인 증빙이 아직 없으면 해당 값은 null입니다.
+- 성공 HTTP: 200
 
 ### SEC-028 · GET /api/v1/securities/{id}/positions
 
@@ -997,7 +1007,7 @@ SEC-012는 DRAFT 또는 기존 FILING_PENDING에서 FILING_APPROVED로 전환한
 
 - `GET /api/v1/distributions`: 활성 증권사 직원용. status?(회차 상태), productName?·companyName?(대소문자 구분 없이 부분 일치), confirmedDate?(YYYY-MM-DD, Asia/Seoul), page?(기본 0), size?(기본 20, 최대 100). recordAt 내림차순·roundId 오름차순. 응답 {items, page, size, totalCount, counts}. counts는 검색 조건 적용 후 상태 필터 적용 전의 {total, calculated, confirmed, completed}다.
 - 목록 항목: roundId(분배번호), securityId, companyId?, productName, companyName?, status, version, recordAt, confirmedAt?, payoutRequestId?, recipientCount(지급 예정액이 양수인 계좌 수), totalPayableAmount, totalPaidAmount, outstandingAmount.
-- `GET /api/v1/distributions/{id}`: 목록 항목에 rightsHolderCount, eligibleQuantity, distributableAmount, issuerAmount?, history[{action, at}]를 추가한다. 이력 action은 CONFIRMED, PAYOUT_REQUESTED, COMPLETED다. 이미 생성된 회차의 시각이 없으면 해당 이력을 생략한다. 금액·좌수는 정수 문자열이다.
+- `GET /api/v1/distributions/{id}`: 목록 항목에 rightsHolderCount, eligibleQuantity, distributableAmount, issuerAmount?, history[{action, at}], _links를 추가한다. 서버 상태에 따라 확정 또는 지급 링크를 반환한다. 이력 action은 CONFIRMED, PAYOUT_REQUESTED, COMPLETED다. 이미 생성된 회차의 시각이 없으면 해당 이력을 생략한다. 금액·좌수는 정수 문자열이다.
 - `POST /api/v1/distributions/{id}/confirmations`: {expectedVersion(0 이상 JSON 정수)}, Idempotency-Key 필수. CALCULATED인 양수 지급 회차를 잠그고 버전을 확인해 CONFIRMED로 전환한다. 200 {roundId, status, version, confirmedAt}. 상태·버전 불일치는 409다.
 - 투자자 지급 예정액이 0원인 회차는 산정 시 COMPLETED가 된다. 화면에는 지급 대상 없음으로 표시하고 확정·지급 버튼을 표시하지 않는다.
 
@@ -1017,7 +1027,7 @@ SEC-012는 DRAFT 또는 기존 FILING_PENDING에서 FILING_APPROVED로 전환한
 - 서비스/담당: Broker / Broker + 팀원 2 · P1 · v1
 - 목적: 이전 정지, 소각 명세, 미결 사유와 종료 진행을 확인합니다.
 - 요청: —
-- 응답: closeoutId, status, blockers[], statementHash?, operations[]
+- 응답: closeoutId, status, blockers[], statementHash?, operations[], _links. 상태에 따라 승인 명세서 조회와 Owner 승인 등록 링크를 반환합니다.
 - 성공 HTTP: 200
 - 처리: `BLOCKED`이면 `blockers`에서 미체결 주문(`OPEN_ORDERS`)이나 활성 예약(`ACTIVE_RESERVATIONS`) 등 보류 사유를 확인한다. 보류 사유가 해소되면 같은 `closeoutId`로 진행 상태를 다시 조회한다.
 - 오류: 공통 + COMMON 해당 코드 (04 참조)
@@ -1037,10 +1047,16 @@ SEC-012는 DRAFT 또는 기존 FILING_PENDING에서 FILING_APPROVED로 전환한
 - 서비스/담당: Broker / Broker + 팀원 3 · P1 · v1
 - 목적: 원장 실패, 장부 불일치와 복구 대기 사례를 조회합니다.
 - 요청: status?, txHash?, page?, size?
-- 응답: caseId, status, mismatchDetails, operationId, action(최근 조치, 없으면 null)
+- 응답: caseId, status, mismatchDetails, operationId, action, differenceCode, operationType, securityId, securityCode, _links
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 수동 재처리·감사 이력, 원장 성공 시 DB만 복구 · SEC-031
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
+
+### SEC-062 · GET /api/v1/reconciliation-cases/{id}
+
+- 대상: 활성 Broker STAFF
+- 응답: SEC-037의 처리 건 한 건. 재처리 요건이 충족되고 처리 대기 작업이 없을 때만 `_links.retry`를 반환합니다.
+- 성공 HTTP: 200
 
 ### SEC-038 · POST /api/v1/reconciliation-cases/{id}/retries
 
@@ -1173,8 +1189,8 @@ SEC-044·046의 `Location`은 활성 Broker 직원용 `GET /api/v1/securities/{i
 
 - 서비스/담당: Broker / Broker + 팀원 1 · P1 · v2 추가
 - 목적: 종목 목록
-- 요청: lifecycleStatus?, page?(기본 0), size?(기본 20, 1~100)
-- 응답: items, page, size, totalCount. items 요소는 securityId, securityCode, name, lifecycleStatus, tradingStatus, version.
+- 요청: lifecycleStatus?, tradingStatus?, securityCode?, name?, from?(거래 개시 시각 포함), until?(미포함), page?(기본 0), size?(기본 20, 1~100)
+- 응답: items, page, size, totalCount. 각 항목은 SEC-051과 동일합니다.
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 활성 Broker 직원. 종목 코드 오름차순으로 정렬한다.
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
@@ -1184,9 +1200,9 @@ SEC-044·046의 `Location`은 활성 Broker 직원용 `GET /api/v1/securities/{i
 - 서비스/담당: Broker / Broker + 팀원 1 · P1 · v2 추가
 - 목적: 종목 상세
 - 요청: —
-- 응답: securityId, securityCode, name, lifecycleStatus, tradingStatus, version
+- 응답: securityId, securityCode, name, lifecycleStatus, tradingStatus, version, tradingOpenedAt?, closeoutId?, closeoutStatus?, issuedQuantity?, activeQuantity?, extinguishedQuantity?, holderCount, _links
 - 성공 HTTP: 200
-- 처리/요구사항 근거: 활성 Broker 직원. 종목을 찾을 수 없으면 404.
+- 처리/요구사항 근거: 활성 Broker 직원. 좌수는 원장 기준 정수 문자열입니다. 거래 개시·정지·재개·종료 요청의 가능한 전이를 `_links`로 안내하고, 실제 요청에서 버전과 업무 조건을 다시 확인합니다. 종목을 찾을 수 없으면 404.
 - 오류: 공통 + TOKEN/IDENTITY 해당 코드 (04 참조)
 
 ### SEC-052 · GET /api/v1/securities/{id}/chain-registration
@@ -1264,7 +1280,7 @@ SEC-044·046의 `Location`은 활성 Broker 직원용 `GET /api/v1/securities/{i
 - 서비스/담당: Broker / Broker · P2 · v2 추가
 - 목적: 실적 목록
 - 요청: status?, page?(기본 0), size?(기본 20, 최대 100)
-- 응답: items[{reportId, projectId, companyId?, securityId?, reviewStatus, periodStart, periodEnd, submittedAt, decidedAt?, reason?}], page, size, totalCount. 제출 시각 내림차순·ID 오름차순.
+- 응답: items[{reportId, projectId, companyId?, securityId?, reviewStatus, periodStart, periodEnd, submittedAt, decidedAt?, reason?, productName?}], page, size, totalCount. 제출 시각 내림차순·ID 오름차순.
 - 성공 HTTP: 200
 - 처리/요구사항 근거: Broker
 - 오류: 공통 + COMMON 해당 코드 (04 참조)
@@ -1274,7 +1290,7 @@ SEC-044·046의 `Location`은 활성 Broker 직원용 `GET /api/v1/securities/{i
 - 서비스/담당: Broker / Broker · P2 · v2 추가
 - 목적: 실적 상세
 - 요청: —
-- 응답: 목록 항목의 필드와 summary, documentIds[]. 증빙 파일은 Issuer가 보관한다.
+- 응답: 목록 항목의 필드와 summary, documentIds[], _links. 실적 상태와 산정 회차 존재 여부에 따라 검토나 산정 링크를 반환합니다. 증빙 파일은 Issuer가 보관합니다.
 - 성공 HTTP: 200
 - 처리/요구사항 근거: Broker
 - 오류: 공통 + COMMON 해당 코드 (04 참조)

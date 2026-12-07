@@ -5,12 +5,16 @@ import com.woncoin.broker.trading.dto.OrderApi.Create;
 import com.woncoin.broker.trading.dto.OrderApi.InvestorOrder;
 import com.woncoin.broker.trading.dto.OrderApi.OrderStatus;
 import com.woncoin.broker.trading.dto.OrderApi.Side;
+import com.woncoin.broker.trading.dto.OrderApi.StaffFilter;
 import com.woncoin.broker.trading.dto.OrderApi.StaffOrder;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -25,13 +29,14 @@ public class OrderRepository {
       FROM broker.trade_orders o
       JOIN broker.securities_accounts a ON a.id=o.account_id
       JOIN broker.investors i ON i.id=a.investor_id
+      JOIN broker.securities sec ON sec.id=o.security_id
       WHERE (CAST(:actor AS bigint) IS NULL OR (i.mts_user_id=:actor AND i.status='ACTIVE'))
         AND (CAST(:security AS uuid) IS NULL OR o.security_id=:security)
         AND (CAST(:status AS text) IS NULL OR o.status=:status)
       """;
   private static final String PROJECTION =
       """
-      SELECT o.*,COALESCE((SELECT SUM(r.reserved_quantity) FROM broker.order_reservations r
+      SELECT o.*,sec.security_code,sec.name AS product_name,COALESCE((SELECT SUM(r.reserved_quantity) FROM broker.order_reservations r
           WHERE r.order_id=o.id AND r.status IN ('RESERVED','PARTIALLY_CONSUMED')),0) AS active_quantity,
         COALESCE((SELECT SUM(r.reserved_amount) FROM broker.order_reservations r
           WHERE r.order_id=o.id AND r.status IN ('RESERVED','PARTIALLY_CONSUMED')),0) AS active_cash
@@ -219,9 +224,43 @@ public class OrderRepository {
     return new Page<>(rows, page, size, count(actor, null, status));
   }
 
-  public Page<StaffOrder> staffOrders(UUID security, OrderStatus status, int page, int size) {
-    var rows = paged(null, security, status, page, size).query((r, i) -> staff(r)).list();
-    return new Page<>(rows, page, size, count(null, security, status));
+  public Page<StaffOrder> staffOrders(StaffFilter filter) {
+    String where =
+        FILTER
+            + """
+              AND (CAST(:orderId AS uuid) IS NULL OR o.id=:orderId)
+              AND (CAST(:side AS text) IS NULL OR o.side=:side)
+              AND (CAST(:code AS text) IS NULL OR strpos(lower(sec.security_code),lower(:code))>0)
+              AND (CAST(:name AS text) IS NULL OR strpos(lower(sec.name),lower(:name))>0)
+              AND (CAST(:from AS timestamptz) IS NULL OR o.created_at>=:from)
+              AND (CAST(:until AS timestamptz) IS NULL OR o.created_at<:until)
+            """;
+    long count = staffQuery("SELECT count(*) " + where, filter).query(Long.class).single();
+    var rows =
+        staffQuery(
+                PROJECTION
+                    + where
+                    + " ORDER BY o.created_at DESC,o.id DESC LIMIT :size OFFSET :offset",
+                filter)
+            .param("size", filter.size())
+            .param("offset", (long) filter.page() * filter.size())
+            .query((r, i) -> staff(r))
+            .list();
+    return new Page<>(rows, filter.page(), filter.size(), count);
+  }
+
+  private JdbcClient.StatementSpec staffQuery(String sql, StaffFilter filter) {
+    return filtered(sql, null, filter.securityId(), filter.status())
+        .param("orderId", filter.orderId(), Types.OTHER)
+        .param("side", filter.side() == null ? null : filter.side().name(), Types.VARCHAR)
+        .param("code", filter.securityCode(), Types.VARCHAR)
+        .param("name", filter.productName(), Types.VARCHAR)
+        .param("from", timestamp(filter.from()), Types.TIMESTAMP_WITH_TIMEZONE)
+        .param("until", timestamp(filter.until()), Types.TIMESTAMP_WITH_TIMEZONE);
+  }
+
+  private OffsetDateTime timestamp(Instant value) {
+    return value == null ? null : value.atOffset(ZoneOffset.UTC);
   }
 
   private JdbcClient.StatementSpec paged(
@@ -274,7 +313,18 @@ public class OrderRepository {
         integer(r, "quantity").toString(),
         integer(r, "filled_quantity").toString(),
         integer(r, "active_quantity").toString(),
-        OrderStatus.valueOf(r.getString("status")));
+        OrderStatus.valueOf(r.getString("status")),
+        r.getObject("security_id", UUID.class),
+        r.getString("security_code"),
+        r.getString("product_name"),
+        r.getObject("account_id", UUID.class),
+        integer(r, "limit_price").toString(),
+        integer(r, "quantity")
+            .subtract(integer(r, "filled_quantity"))
+            .subtract(integer(r, "canceled_quantity"))
+            .toString(),
+        integer(r, "canceled_quantity").toString(),
+        r.getObject("created_at", OffsetDateTime.class).toInstant());
   }
 
   private BigInteger integer(ResultSet row, String field) throws SQLException {

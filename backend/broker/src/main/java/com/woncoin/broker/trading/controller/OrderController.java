@@ -6,6 +6,7 @@ import com.woncoin.broker.trading.dto.OrderApi.Cancellation;
 import com.woncoin.broker.trading.dto.OrderApi.Create;
 import com.woncoin.broker.trading.dto.OrderApi.InvestorOrder;
 import com.woncoin.broker.trading.dto.OrderApi.OrderStatus;
+import com.woncoin.broker.trading.dto.OrderApi.StaffFilter;
 import com.woncoin.broker.trading.dto.OrderApi.StaffOrder;
 import com.woncoin.broker.trading.service.OrderService;
 import jakarta.validation.Valid;
@@ -18,6 +19,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.ModelAttribute;
 
 @RestController
 @RequiredArgsConstructor
@@ -65,12 +67,8 @@ public class OrderController {
 
   @GetMapping(STAFF)
   public Page<StaffOrder> staffOrders(
-      @AuthenticationPrincipal Jwt jwt,
-      @RequestParam(required = false) UUID securityId,
-      @RequestParam(required = false) OrderStatus status,
-      @RequestParam(defaultValue = "0") @Min(0) int page,
-      @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
-    return service.staffOrders(jwt.getSubject(), securityId, status, page, size);
+      @AuthenticationPrincipal Jwt jwt, @Valid @ModelAttribute StaffFilter filter) {
+    return service.staffOrders(jwt.getSubject(), filter);
   }
 
   @GetMapping(STAFF + "/{id}")

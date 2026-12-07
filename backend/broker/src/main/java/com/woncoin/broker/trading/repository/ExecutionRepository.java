@@ -9,6 +9,8 @@ import com.woncoin.broker.trading.dto.ExecutionApi.PageFilter;
 import com.woncoin.broker.trading.dto.ExecutionApi.Position;
 import com.woncoin.broker.trading.dto.ExecutionApi.Request;
 import com.woncoin.broker.trading.dto.ExecutionApi.RightsEvent;
+import com.woncoin.broker.trading.dto.ExecutionApi.StaffExecution;
+import com.woncoin.broker.trading.dto.ExecutionApi.StaffFilter;
 import com.woncoin.broker.trading.dto.ExecutionApi.Status;
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -46,7 +48,7 @@ public class ExecutionRepository {
       LEFT JOIN broker.cash_settlements c ON c.execution_id=e.id
       LEFT JOIN broker.chain_operations o ON o.business_id=e.id AND o.operation_type='EXECUTION'
       LEFT JOIN LATERAL (
-          SELECT at.submission_status,at.tx_hash FROM broker.chain_attempts at
+          SELECT at.submission_status,at.tx_hash,at.finalized_at FROM broker.chain_attempts at
           JOIN broker.chain_operation_steps s ON s.id=at.step_id
           WHERE at.operation_id=o.id AND s.step_type='TRANSFER'
           ORDER BY at.signed_at DESC NULLS LAST,at.id DESC LIMIT 1
@@ -295,6 +297,83 @@ public class ExecutionRepository {
         .optional();
   }
 
+  public Page<StaffExecution> staffExecutions(StaffFilter filter) {
+    int page = filter.page();
+    int size = filter.size();
+    String securities = " FROM broker.executions e JOIN broker.securities s ON s.id=e.security_id ";
+    String where =
+        """
+        WHERE (CAST(:orderId AS uuid) IS NULL OR :orderId IN (e.buy_order_id,e.sell_order_id))
+          AND (CAST(:tradeId AS text) IS NULL OR e.trade_id=:tradeId)
+          AND (CAST(:securityCode AS text) IS NULL OR strpos(lower(s.security_code),lower(:securityCode))>0)
+          AND (CAST(:productName AS text) IS NULL OR strpos(lower(s.name),lower(:productName))>0)
+          AND (CAST(:from AS timestamptz) IS NULL OR e.executed_at>=:from)
+          AND (CAST(:until AS timestamptz) IS NULL OR e.executed_at<:until)
+        """;
+    long count =
+        staffQuery("SELECT count(*)" + securities + where, filter).query(Long.class).single();
+    String projection =
+        """
+        SELECT e.trade_id,e.security_id,s.security_code,s.name,b.account_id,d.account_id,o.id,
+               e.quantity,e.price,e.executed_at,c.settled_at,c.gross_amount,c.buy_fee,c.sell_fee,
+               c.gross_amount+c.buy_fee,c.gross_amount-c.sell_fee,e.status,
+        """;
+    String joins =
+        """
+        JOIN broker.trade_orders b ON b.id=e.buy_order_id
+        JOIN broker.trade_orders d ON d.id=e.sell_order_id
+        """;
+    var items =
+        staffQuery(
+                projection
+                    + STATUS_COLUMNS
+                    + ", a.finalized_at "
+                    + securities
+                    + joins
+                    + STATUS_JOINS
+                    + where
+                    + "ORDER BY e.executed_at DESC,e.id DESC LIMIT :size OFFSET :offset",
+                filter)
+            .param("size", size)
+            .param("offset", (long) page * size)
+            .query((row, index) ->
+                new StaffExecution(
+                    row.getString(1),
+                    row.getObject(2, UUID.class),
+                    row.getString(3),
+                    row.getString(4),
+                    row.getObject(5, UUID.class),
+                    row.getObject(6, UUID.class),
+                    row.getObject(7, UUID.class),
+                    text(row, 8),
+                    text(row, 9),
+                    instant(row, 10),
+                    instant(row, 11),
+                    text(row, 12),
+                    text(row, 13),
+                    text(row, 14),
+                    text(row, 15),
+                    text(row, 16),
+                    row.getString(17),
+                    row.getString(18),
+                    row.getString(19),
+                    row.getString(20),
+                    row.getString(21),
+                    instant(row, 22)))
+            .list();
+    return new Page<>(items, page, size, count);
+  }
+
+  private JdbcClient.StatementSpec staffQuery(String sql, StaffFilter filter) {
+    return jdbc.sql(sql)
+        .param("orderId", filter.orderId(), Types.OTHER)
+        .param("tradeId", filter.tradeId(), Types.VARCHAR)
+        .param("securityCode", filter.securityCode(), Types.VARCHAR)
+        .param("productName", filter.productName(), Types.VARCHAR)
+        .param("from", timestamp(filter.from()), Types.TIMESTAMP_WITH_TIMEZONE)
+        .param("until", timestamp(filter.until()), Types.TIMESTAMP_WITH_TIMEZONE);
+  }
+
   public Page<InvestorExecution> investorExecutions(
       long actor, UUID order, UUID security, ExecutionStatus status, int page, int size) {
     long count =
@@ -421,11 +500,13 @@ public class ExecutionRepository {
   }
 
   private String text(ResultSet row, int index) throws SQLException {
-    return row.getBigDecimal(index).toBigIntegerExact().toString();
+    var value = row.getBigDecimal(index);
+    return value == null ? null : value.toBigIntegerExact().toString();
   }
 
   private Instant instant(ResultSet row, int index) throws SQLException {
-    return row.getObject(index, OffsetDateTime.class).toInstant();
+    var value = row.getObject(index, OffsetDateTime.class);
+    return value == null ? null : value.toInstant();
   }
 
   private OffsetDateTime timestamp(Instant value) {

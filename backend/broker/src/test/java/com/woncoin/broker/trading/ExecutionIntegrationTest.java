@@ -144,6 +144,47 @@ class ExecutionIntegrationTest extends IntegrationTestSupport {
     var pending = settlements.request("LOOKUP");
 
     // then
+    mvc.perform(get("/api/v1/executions")).andExpect(status().isUnauthorized());
+    mvc.perform(
+            get("/api/v1/executions")
+                .param("orderId", sell.toString())
+                .param("tradeId", "LOOKUP")
+                .header(
+                    HttpHeaders.AUTHORIZATION, "Bearer " + tokens.issue(staff, "STAFF").value()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalCount").value(1))
+        .andExpect(jsonPath("$.items[0].tradeId").value("LOOKUP"))
+        .andExpect(jsonPath("$.items[0].quantity").value("3"))
+        .andExpect(jsonPath("$.items[0].price").value("900"))
+        .andExpect(jsonPath("$.items[0].grossAmount").value("2700"))
+        .andExpect(jsonPath("$.items[0].sellAccountId").value(SELLER.toString()))
+        .andExpect(jsonPath("$.items[0].operationId").value(pending.operationId().toString()));
+    mvc.perform(
+            get("/api/v1/orders/{id}", sell)
+                .header(
+                    HttpHeaders.AUTHORIZATION, "Bearer " + tokens.issue(staff, "STAFF").value()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.securityId").value(SECURITY.toString()))
+        .andExpect(jsonPath("$.accountId").value(SELLER.toString()))
+        .andExpect(jsonPath("$.remainingQuantity").value("2"));
+    mvc.perform(
+            get("/api/v1/orders")
+                .param("orderId", sell.toString())
+                .param("side", "SELL")
+                .param("from", "2020-01-01T00:00:00Z")
+                .header(
+                    HttpHeaders.AUTHORIZATION, "Bearer " + tokens.issue(staff, "STAFF").value()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalCount").value(1))
+        .andExpect(jsonPath("$.items[0].orderId").value(sell.toString()));
+    mvc.perform(
+            get("/api/v1/securities")
+                .param("tradingStatus", "OPEN")
+                .header(
+                    HttpHeaders.AUTHORIZATION, "Bearer " + tokens.issue(staff, "STAFF").value()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items[0].securityId").value(SECURITY.toString()))
+        .andExpect(jsonPath("$.items[0]._links.suspend").exists());
     assertThat(approval.operationId()).isNotNull();
     assertThat(approvals.request(sell, BigInteger.TWO)).isEqualTo(approval);
     assertThat(settlements.request("LOOKUP")).isEqualTo(pending);
@@ -397,6 +438,12 @@ class ExecutionIntegrationTest extends IntegrationTestSupport {
                 .header(HttpHeaders.AUTHORIZATION, authorization))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.items[0].caseId").value(caseId.toString()));
+    mvc.perform(
+            get("/api/v1/reconciliation-cases/{id}", caseId)
+                .header(HttpHeaders.AUTHORIZATION, authorization))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.differenceCode").value("BC-007"))
+        .andExpect(jsonPath("$._links.retry").exists());
     for (String key : new String[] {"retry-first", "retry-duplicate"}) {
       mvc.perform(
               post("/api/v1/reconciliation-cases/{id}/retries", caseId)
@@ -412,6 +459,12 @@ class ExecutionIntegrationTest extends IntegrationTestSupport {
 
     // then
     assertThat(reconciliation.find(caseId).orElseThrow().status().name()).isEqualTo("RESOLVED");
+    mvc.perform(
+            get("/api/v1/reconciliation-cases/{id}", caseId)
+                .header(HttpHeaders.AUTHORIZATION, authorization))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("RESOLVED"))
+        .andExpect(jsonPath("$._links.retry").doesNotExist());
     assertThat(
             jdbc.queryForList(
                 "SELECT action FROM broker.reconciliation_actions WHERE case_id=? ORDER BY action",

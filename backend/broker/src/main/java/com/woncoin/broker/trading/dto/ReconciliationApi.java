@@ -1,11 +1,13 @@
 package com.woncoin.broker.trading.dto;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.woncoin.broker.global.web.StrictJsonString;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.util.Map;
 import java.util.UUID;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.annotation.JsonDeserialize;
@@ -33,7 +35,16 @@ public final class ReconciliationApi {
   }
 
   public record Case(
-      UUID caseId, CaseStatus status, JsonNode mismatchDetails, UUID operationId, String action) {}
+      UUID caseId,
+      CaseStatus status,
+      JsonNode mismatchDetails,
+      UUID operationId,
+      String action,
+      String differenceCode,
+      String operationType,
+      UUID securityId,
+      String securityCode,
+      @JsonProperty("_links") Map<String, String> links) {}
 
   public record Retry(
       @NotBlank @Size(max = 1000) @JsonDeserialize(using = StrictJsonString.class) String reason) {}

@@ -1,17 +1,5 @@
-import { Suspense } from "react";
-import {
-  ClosureWorkspace,
-  ClosureWorkspaceSkeleton,
-} from "@/features/business-closure/components/ClosurePage";
+import { SecuritiesScreen } from "@/features/trading-operations/securities";
 
-export default function ClosuresPage({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
-  return (
-    <Suspense fallback={<ClosureWorkspaceSkeleton />}>
-      <ClosureWorkspace searchParams={searchParams} />
-    </Suspense>
-  );
+export default function Page() {
+  return <SecuritiesScreen mode="closure" />;
 }

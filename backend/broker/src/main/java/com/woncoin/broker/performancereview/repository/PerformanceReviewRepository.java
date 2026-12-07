@@ -21,6 +21,11 @@ import org.springframework.stereotype.Repository;
 @RequiredArgsConstructor
 public class PerformanceReviewRepository {
   private static final String TABLE = " FROM broker.performance_reports ";
+  private static final String PROJECTION =
+      """
+      SELECT performance_reports.*,
+        (SELECT s.name FROM broker.securities s WHERE s.id=performance_reports.security_id) AS product_name
+      """;
   private static final String FILTER =
       " WHERE CAST(:status AS text) IS NULL OR review_status=:status ";
 
@@ -74,7 +79,7 @@ public class PerformanceReviewRepository {
 
   public List<Item> list(Status status, int page, int size) {
     return jdbc.sql(
-            "SELECT *"
+            PROJECTION
                 + TABLE
                 + FILTER
                 + "ORDER BY submitted_at DESC, id LIMIT :size OFFSET :offset")
@@ -94,10 +99,19 @@ public class PerformanceReviewRepository {
 
   public Optional<Detail> detail(UUID id) {
     var report =
-        jdbc.sql("SELECT *" + TABLE + "WHERE id=:id")
+        jdbc.sql(
+                PROJECTION
+                    + ", EXISTS (SELECT 1 FROM broker.distribution_rounds d "
+                    + "WHERE d.report_id=performance_reports.id) AS distribution_created"
+                    + TABLE
+                    + "WHERE id=:id")
             .param("id", id)
-            .query(
-                (row, index) -> new Detail(item(row, index), row.getString("summary"), List.of()))
+            .query((row, index) ->
+                new Detail(
+                    item(row, index),
+                    row.getString("summary"),
+                    List.of(),
+                    row.getBoolean("distribution_created")))
             .optional();
     return report.map(detail ->
         new Detail(
@@ -110,7 +124,8 @@ public class PerformanceReviewRepository {
                     """)
                 .param("id", id)
                 .query(UUID.class)
-                .list()));
+                .list(),
+            detail.distributionCreated()));
   }
 
   public Optional<Status> lock(UUID id) {
@@ -147,7 +162,8 @@ public class PerformanceReviewRepository {
         row.getObject("period_end", LocalDate.class),
         row.getObject("submitted_at", OffsetDateTime.class).toInstant(),
         decided == null ? null : decided.toInstant(),
-        row.getString("reason"));
+        row.getString("reason"),
+        row.getString("product_name"));
   }
 
   private static OffsetDateTime utc(Instant at) {

@@ -9,6 +9,7 @@ import java.sql.SQLException;
 import java.sql.Types;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -25,22 +26,48 @@ public class ReconciliationRepository {
        ORDER BY a.occurred_at DESC,a.id DESC LIMIT 1) AS action
       """;
 
+  private static final String VIEW =
+      """
+      SELECT c.*,o.operation_type,o.security_id,s.security_code,
+          (c.status <> 'RESOLVED' AND c.difference_code='BC-007'
+           AND e.id IS NOT NULL AND NOT EXISTS (
+              SELECT 1 FROM broker.integration_outboxes event WHERE event.aggregate_id=c.id::text
+                AND event.event_type='TRADE_LEDGER_RETRY' AND event.status='PENDING'
+           ) AND EXISTS (
+              SELECT 1 FROM broker.chain_attempts a
+              JOIN broker.chain_operation_steps step ON step.id=a.step_id
+              WHERE a.operation_id=o.id AND step.step_type='TRANSFER'
+                AND a.submission_status='FINALIZED' AND a.receipt_status=1
+                AND a.block_hash=snap.block_hash)) AS can_retry,
+      """
+          + ACTION;
+  private static final String VIEW_FROM =
+      """
+      FROM broker.reconciliation_cases c
+      JOIN broker.chain_operations o ON o.id=c.operation_id
+      JOIN broker.securities s ON s.id=o.security_id
+      LEFT JOIN broker.ledger_snapshots snap ON snap.id=c.snapshot_id AND snap.security_id=o.security_id
+      LEFT JOIN broker.executions e ON o.operation_type='EXECUTION'
+           AND e.id=o.business_id AND e.security_id=o.security_id
+      """;
+
   private final JdbcClient jdbc;
   private final ObjectMapper mapper;
 
   public Page<Case> list(Filter filter) {
     String from =
         """
-         FROM broker.reconciliation_cases c
          WHERE (CAST(:status AS text) IS NULL OR c.status=:status)
            AND (CAST(:hash AS text) IS NULL OR EXISTS (
                SELECT 1 FROM broker.chain_attempts a WHERE a.operation_id=c.operation_id
                  AND a.tx_hash=:hash))
         """;
-    long count = filterQuery("SELECT count(*)" + from, filter).query(Long.class).single();
+    long count =
+        filterQuery("SELECT count(*) FROM broker.reconciliation_cases c " + from, filter)
+            .query(Long.class)
+            .single();
     var items =
-        filterQuery(
-                "SELECT c.*," + ACTION + from + " ORDER BY c.id LIMIT :size OFFSET :offset", filter)
+        filterQuery(VIEW + VIEW_FROM + from + " ORDER BY c.id LIMIT :size OFFSET :offset", filter)
             .param("size", filter.size())
             .param("offset", (long) filter.page() * filter.size())
             .query((row, index) -> view(row))
@@ -49,7 +76,7 @@ public class ReconciliationRepository {
   }
 
   public Optional<Case> find(UUID id) {
-    return jdbc.sql("SELECT c.*," + ACTION + "FROM broker.reconciliation_cases c WHERE c.id=?")
+    return jdbc.sql(VIEW + VIEW_FROM + "WHERE c.id=?")
         .param(id)
         .query((row, index) -> view(row))
         .optional();
@@ -182,12 +209,20 @@ public class ReconciliationRepository {
   }
 
   private Case view(ResultSet row) throws SQLException {
+    UUID id = row.getObject("id", UUID.class);
     return new Case(
-        row.getObject("id", UUID.class),
+        id,
         CaseStatus.valueOf(row.getString("status")),
         mapper.readTree(row.getString("mismatch_details")),
         row.getObject("operation_id", UUID.class),
-        row.getString("action"));
+        row.getString("action"),
+        row.getString("difference_code"),
+        row.getString("operation_type"),
+        row.getObject("security_id", UUID.class),
+        row.getString("security_code"),
+        row.getBoolean("can_retry")
+            ? Map.of("retry", "/api/v1/reconciliation-cases/" + id + "/retries")
+            : Map.of());
   }
 
   public record RetryTarget(

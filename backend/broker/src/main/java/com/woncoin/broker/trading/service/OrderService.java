@@ -9,6 +9,7 @@ import com.woncoin.broker.trading.dto.OrderApi.Create;
 import com.woncoin.broker.trading.dto.OrderApi.InvestorOrder;
 import com.woncoin.broker.trading.dto.OrderApi.OrderStatus;
 import com.woncoin.broker.trading.dto.OrderApi.Side;
+import com.woncoin.broker.trading.dto.OrderApi.StaffFilter;
 import com.woncoin.broker.trading.dto.OrderApi.StaffOrder;
 import com.woncoin.broker.trading.repository.ExecutionRepository;
 import com.woncoin.broker.trading.repository.OrderRepository;
@@ -136,10 +137,9 @@ public class OrderService {
   }
 
   @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-  public Page<StaffOrder> staffOrders(
-      String actor, UUID security, OrderStatus status, int page, int size) {
+  public Page<StaffOrder> staffOrders(String actor, StaffFilter filter) {
     staff.requireActiveStaff(actor);
-    return orders.staffOrders(security, status, page, size);
+    return orders.staffOrders(filter);
   }
 
   @Transactional(readOnly = true)

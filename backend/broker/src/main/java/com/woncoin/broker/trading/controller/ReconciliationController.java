@@ -32,6 +32,11 @@ public class ReconciliationController {
     return service.list(jwt.getSubject(), filter);
   }
 
+  @GetMapping("/{id}")
+  public Case get(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+    return service.get(jwt.getSubject(), id);
+  }
+
   @PostMapping("/{id}/retries")
   public ResponseEntity<Case> retry(
       @AuthenticationPrincipal Jwt jwt,
