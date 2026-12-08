@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { AlertCircleIcon } from "@/shared/ui/icons";
 import { BrokerAuthError, signInBroker } from "@/shared/api/browser-auth";
 
@@ -44,6 +44,7 @@ const EyeIcon = ({ className, off }: { className?: string; off: boolean }) => (
 /** glass: 영상 위에 뜨는 반투명 로그인 창에서 쓰는 모양. 아니면 흰 카드 안의 모양. */
 export function LoginForm({ glass = false }: { glass?: boolean }) {
   const navigate = useNavigate();
+  const { state } = useLocation();
   const [employeeId, setEmployeeId] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -57,7 +58,14 @@ export function LoginForm({ glass = false }: { glass?: boolean }) {
     setSubmitting(true);
     try {
       await signInBroker(employeeId.trim(), password);
-      navigate("/dashboard", { replace: true });
+      const target = state?.guideReturn;
+      navigate(
+        typeof target === "string" &&
+          /^\/(offerings|distribution-payouts)\?/.test(target)
+          ? target
+          : "/dashboard",
+        { replace: true },
+      );
     } catch (error) {
       setError(
         error instanceof BrokerAuthError ? error.message : FALLBACK_ERROR,

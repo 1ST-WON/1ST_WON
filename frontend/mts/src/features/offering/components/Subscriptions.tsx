@@ -1,3 +1,4 @@
+import { presentationEnabled } from "@/shared/api/presentationOfferings";
 import { useSearchParams } from "react-router-dom";
 import { useTokenList } from "@/features/trading/hooks/useTokenList";
 import { MySubscriptionList } from "./MySubscriptionHistory";
@@ -10,7 +11,7 @@ export default function Subscriptions() {
   const { navigate } = useTokenList();
   const [params, setParams] = useSearchParams();
   const tab = params.get("tab") === "mine" ? "mine" : "open";
-  const showPublic = params.get("catalog") === "public";
+  const showPublic = !presentationEnabled && params.get("catalog") === "public";
 
   function switchCatalog() {
     setParams((current) => {
@@ -64,11 +65,13 @@ export default function Subscriptions() {
       {tab === "open" && (
         <>
           {showPublic ? <PublicOfferingList /> : <DemoOfferingList />}
-          <div className="sub-actions">
-            <button className="small-action" onClick={switchCatalog}>
-              {showPublic ? "시연 상품 보기" : "실제 공모 보기"}
-            </button>
-          </div>
+          {!presentationEnabled && (
+            <div className="sub-actions">
+              <button className="small-action" onClick={switchCatalog}>
+                {showPublic ? "시연 상품 보기" : "실제 공모 보기"}
+              </button>
+            </div>
+          )}
         </>
       )}
 

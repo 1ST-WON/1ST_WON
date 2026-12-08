@@ -20,8 +20,17 @@
 | MTS (8083) | `POST /api/v1/mts/auth/register` | 201 · `userId`, `investorId`, `status` |
 | MTS (8083) | `POST /api/v1/mts/auth/login` · `POST /api/v1/mts/auth/logout` | 로그인 200 · `accessToken`, `expiresAt`. 로그아웃 204 |
 | MTS (8083) | `GET /api/v1/auth/me` | 200 · `userId`(문자열), `role`, `status` |
+| MTS (8083) | `POST /api/v1/mts/auth/passkeys/registration/options` · `POST /api/v1/mts/auth/passkeys/registration/verify` | Bearer 필수 · 등록 옵션 200 · 등록 완료 204 |
+| MTS (8083) | `POST /api/v1/mts/auth/passkeys/authentication/options` · `POST /api/v1/mts/auth/passkeys/authentication/verify` | 공개 · 로그인 옵션 200 · 로그인 완료 200 |
 
 로그인 본문은 `loginId`, `password`다. 보호 API에는 `Authorization: Bearer <accessToken>`을 사용한다. [Issuer 컨트롤러](../../backend/issuer/src/main/java/com/woncoin/issuer/auth/controller/AuthController.java) · [Broker 컨트롤러](../../backend/broker/src/main/java/com/woncoin/broker/auth/controller/AuthController.java) · [현재 인증 오류와 v2 오류 코드](04_ERROR_CODE.md)
+
+## MTS 패스키
+
+- 옵션 요청에는 본문이 없다. 200 응답으로 `{ requestId, publicKey }`를 받는다. `requestId`는 일회용 UUID, `publicKey`는 WebAuthn 등록 또는 로그인 옵션이다. 요청 유효기간은 5분이다.
+- 검증 요청 본문은 `{ requestId, credential }`이다. `credential`은 브라우저 WebAuthn 자격증명 JSON이다. 등록은 같은 로그인 사용자가 요청한 옵션으로 진행한다. 로그인 성공 응답은 비밀번호 로그인과 같은 `accessToken`, `expiresAt`이다.
+- 기기 사용자 확인이 필요하다. 만료·재사용·검증 실패는 401 `PASSKEY-001`, 등록에 필요한 로그인 인증이 없으면 401, 비활성 계정은 403 `AUTH-002`다. 환경 설정이 꺼져 있으면 503 `PASSKEY-002`다.
+- 로컬 기본 Origin은 `http://localhost:3003`이다. 배포에서는 `MTS_PASSKEY_RP_ID`와 `MTS_PASSKEY_ORIGIN`으로 HTTPS 호스트와 Origin을 지정한다. 두 값이 모두 비어 있으면 배포 환경에서 패스키는 꺼진다.
 
 ## Broker 토큰 갱신 전환 (#174)
 
@@ -1001,12 +1010,13 @@ SEC-012는 DRAFT 또는 기존 FILING_PENDING에서 FILING_APPROVED로 전환한
 ### SEC-032 · POST /api/v1/distributions/{id}/payments
 
 - 서비스/담당: Broker / Broker · P2 · v1
-- 목적: 활성 증권사 직원이 접수된 요청을 사용해 투자자별 모의 지급을 기록한다.
+- 목적: 활성 증권사 직원이 접수된 요청을 사용해 투자자별 모의 지급을 기록하고 예수금에 입금한다.
 - 요청: payoutRequestId(UUID), Idempotency-Key 필수.
 - 응답: roundId, status, totalPaidAmount, lines[]
 - 성공 HTTP: 202. `Location` 헤더는 반환하지 않는다.
 - 후속 조회: 응답의 `roundId`로 SEC-033 지급 결과를 조회해 회차와 계좌별 지급 상태를 확인한다.
-- 처리: 회차를 잠그고 CONFIRMED 상태와 발행 기업의 REQUESTED 요청을 확인한다. 지급 예정액이 양수인 행만 지급 기록을 만들고 지급 행·요청·회차를 한 트랜잭션에서 완료한다. 원화 잔고·원장 반영은 시연 범위에서 보류한다. 같은 멱등 키와 요청은 최초 결과를 반환한다.
+- 처리: 회차를 잠그고 CONFIRMED 상태와 발행 기업의 REQUESTED 요청을 확인한다. 지급 예정액이 양수인 행만 지급 기록을 만들고, 지급 건별로 현금 원장에 기록해 해당 모의 계좌의 확정 예수금을 늘린다. 지급 행·요청·회차·원장·잔고를 한 트랜잭션에서 반영한다. 기존 예약 금액은 유지한다.
+- 기존 지급 보정: COMPLETED 회차에 같은 지급 요청 ID와 새 멱등 키를 보내면 현금 원장에 아직 기록되지 않은 PAID 건만 입금한다. 이미 모두 입금됐거나 지급 요청 ID가 다르면 409다. 이전 지급의 상태와 지급 기록은 유지한다. 이미 처리된 멱등 키와 같은 요청은 최초 결과를 반환한다.
 - 오류: 공통 + COMMON 해당 코드 (04 참조)
 
 ### SEC-033 · GET /api/v1/distributions/{id}/payments
@@ -1512,7 +1522,7 @@ MTS-007·022 목록 기본값은 `page=0`과 `size=20`이다. MTS-008은 경로 
 - 서비스/담당: MTS / MTS · P1 · v1
 - 목적: 본인 계좌로 매수·매도 주문을 접수합니다.
 - 요청: accountId, securityId, side, quantity, limitPrice
-- 응답: orderId, status, filledQuantity, remainingQuantity, reservedQuantity?, reservedCash?, version
+- 응답: orderId, status, filledQuantity, remainingQuantity, reservedQuantity?, reservedCash?, limitPrice?, estimatedFee?, version
 - 성공 HTTP: 202
 - 처리/요구사항 근거: 직원 수동 체결 데모에서는 Broker가 주문과 자산 예약을 함께 커밋하면 주문을 OPEN으로 처리합니다. 매수는 지정가 × 좌수에 매수 수수료를 더한 원화, 매도는 주문 좌수를 예약합니다. Idempotency-Key 필수 · MTS-014·015
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
@@ -1522,7 +1532,7 @@ MTS-007·022 목록 기본값은 `page=0`과 `size=20`이다. MTS-008은 경로 
 - 서비스/담당: MTS / MTS · P1 · v1
 - 목적: 본인의 주문 목록을 조회합니다.
 - 요청: status?, page?, size?
-- 응답: orderId, status, filledQuantity, remainingQuantity, reservedQuantity?, reservedCash?, version
+- 응답: orderId, status, filledQuantity, remainingQuantity, reservedQuantity?, reservedCash?, limitPrice?, estimatedFee?, version
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 잔고 예약과 모의 거래소 전달 · MTS-014·015
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
@@ -1530,11 +1540,12 @@ MTS-007·022 목록 기본값은 `page=0`과 `size=20`이다. MTS-008은 경로 
 ### MTS-016 · GET /api/v1/orders/{id}
 
 - 서비스/담당: MTS / MTS · P1 · v1
-- 목적: 개별 주문의 체결량, 미체결량과 예약 상태를 확인합니다.
+- 목적: 개별 주문의 지정가, 예상 수수료, 체결량, 미체결량과 예약 상태를 확인합니다.
 - 요청: —
-- 응답: orderId, status, filledQuantity, remainingQuantity, reservedQuantity?, reservedCash?, version
+- 응답: orderId, status, filledQuantity, remainingQuantity, reservedQuantity?, reservedCash?, limitPrice?, estimatedFee?, version
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 잔고 예약과 모의 거래소 전달 · MTS-014·015
+- `limitPrice`는 주문에 저장된 1좌당 원화 지정가다. `estimatedFee`는 최초 주문 수량 × 지정가 × 종목별 수수료율을 적용해 원 단위로 버린 값이다. 실제 체결 수수료와 구분한다. 구버전 응답 또는 이전 멱등 응답의 재전송에서는 두 필드가 없거나 null일 수 있다.
 - 오류: 공통 + TRADE/BC 해당 코드 (04 참조)
 
 ### MTS-017 · POST /api/v1/orders/{id}/cancellations

@@ -111,9 +111,14 @@ class OfferingSettlementIntegrationTest extends IntegrationTestSupport {
                 Long.class))
         .isEqualTo(4L);
     assertThat(
-            jdbc.queryForObject(
-                "SELECT sum(reserved_amount)::text FROM broker.cash_balances", String.class))
-        .isEqualTo("0");
+            jdbc.queryForList(
+                """
+                SELECT reserved_amount::text FROM broker.cash_balances
+                WHERE account_id IN (SELECT account_id FROM broker.subscriptions WHERE offering_id = ?)
+                """,
+                String.class,
+                OFFER))
+        .containsExactly("0", "0", "0", "0");
   }
 
   @Test

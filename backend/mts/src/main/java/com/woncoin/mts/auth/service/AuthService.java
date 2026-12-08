@@ -56,6 +56,10 @@ public class AuthService {
       throw new BusinessException(AuthErrorCode.INACTIVE_ACCOUNT);
     }
 
+    return issueToken(user);
+  }
+
+  LoginResponse issueToken(User user) {
     IssuedToken token = jwtTokenProvider.issue(user.getId(), user.getRole().name());
     return new LoginResponse(token.value(), token.expiresAt());
   }

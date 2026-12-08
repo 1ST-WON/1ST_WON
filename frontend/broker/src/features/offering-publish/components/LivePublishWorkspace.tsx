@@ -1,6 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { BrokerDemoGuide } from "@/shared/BrokerDemoGuide";
 import { formatUnits, formatWon } from "@/shared/lib/money";
+import { mtsHref } from "@/shared/lib/mts-href";
 import { Badge } from "@/shared/ui/Badge";
 import {
   WorkspaceDialog,
@@ -37,24 +40,82 @@ const labels: Record<PublicationStatus, string> = {
   COMPLETE: "공개 완료",
 };
 const filters: PublicationStatus[] = ["READY", "COMPLETE"];
+const subscriptionLabels = {
+  SCHEDULED: "청약 예정",
+  OPEN: "청약 중",
+  CLOSED: "청약 마감",
+  CANCELLED: "청약 취소",
+} as const;
+
+function subscriptionLabel(
+  offering: Pick<
+    PublicationDetail,
+    "settlement" | "status" | "publicationStatus" | "opensAt" | "closesAt"
+  >,
+  checkedAt: number,
+) {
+  const status = offering.settlement?.subscriptionStatus;
+  if (status && status in subscriptionLabels) {
+    return subscriptionLabels[status as keyof typeof subscriptionLabels];
+  }
+  if (offering.publicationStatus !== "COMPLETE") return "—";
+  switch (offering.status) {
+    case "CANCELLED":
+      return subscriptionLabels.CANCELLED;
+    case "CLOSED":
+    case "ALLOCATED":
+    case "PAYMENT_CONFIRMED":
+    case "COMPLETED":
+      return subscriptionLabels.CLOSED;
+    case "PUBLISHED":
+    case "OPEN":
+      if (offering.opensAt && offering.closesAt) {
+        if (checkedAt < Date.parse(offering.opensAt))
+          return subscriptionLabels.SCHEDULED;
+        return checkedAt < Date.parse(offering.closesAt)
+          ? subscriptionLabels.OPEN
+          : subscriptionLabels.CLOSED;
+      }
+      return "—";
+    default:
+      return "—";
+  }
+}
 
 function PublicationDetails({
   id,
   data,
+  checkedAt,
 }: {
   id: string;
   data: PublicationDetail;
+  checkedAt: number;
 }) {
   const { mutation, forbidden, retryInput } = useDocumentMutation(
     (key, version: number) => publishOffering(id, key, version),
   );
   const [dialog, setDialog] = useState<"preview" | "publish" | null>(null);
+  const [params, setParams] = useSearchParams();
+  const guideAvailable =
+    id === "ad010000-0000-4000-8000-000000000101" ||
+    id === "ad010000-0000-4000-8000-000000000102" ||
+    id === "ad110001-0000-4000-8000-000000000101" ||
+    id === "ad120001-0000-4000-8000-000000000101";
+  const guided = guideAvailable && params.get("guide") === "wo101";
   const version = data.version;
   const canPublish =
     version !== undefined &&
     data.status === "FILING_APPROVED" &&
     data.publicationStatus === "READY" &&
     Boolean(data.disclosureFileUrl);
+  const canSubscribeNow =
+    Boolean(data.opensAt && data.closesAt) &&
+    Date.parse(data.opensAt ?? "") <= checkedAt &&
+    checkedAt < Date.parse(data.closesAt ?? "");
+  const publishLabel = canSubscribeNow ? "청약 시작" : "상품 공개";
+  const publishedId =
+    mutation.data?.offeringId ??
+    (data.publicationStatus === "COMPLETE" ? data.offeringId : undefined);
 
   return (
     <>
@@ -73,6 +134,7 @@ function PublicationDetails({
                       (labels[data.publicationStatus as PublicationStatus] ??
                         data.publicationStatus),
                   ],
+                  ["모집 상태", subscriptionLabel(data, checkedAt)],
                   [
                     "모집금액",
                     data.offeringAmount ? formatWon(data.offeringAmount) : null,
@@ -163,7 +225,26 @@ function PublicationDetails({
       />
       {mutation.error && <p role="alert">{mutation.error.message}</p>}
       {mutation.data && <p role="status">공모상품이 공개됐습니다.</p>}
-      <div className="flex flex-wrap gap-3">
+      <div className="flex flex-wrap items-center gap-3">
+        {guideAvailable &&
+          !guided &&
+          canSubscribeNow &&
+          (canPublish || publishedId) && (
+            <button
+              type="button"
+              className="rounded-lg border border-line px-4 py-2 font-bold text-brand"
+              onClick={() => {
+                setParams((current) => {
+                  const next = new URLSearchParams(current);
+                  next.set("id", id);
+                  next.set("guide", "wo101");
+                  return next;
+                });
+              }}
+            >
+              시연 가이드 시작
+            </button>
+          )}
         <button
           type="button"
           className="rounded-lg border border-line px-4 py-2 font-bold text-brand"
@@ -185,8 +266,18 @@ function PublicationDetails({
               ? "공개 중…"
               : retryInput !== undefined
                 ? "같은 요청 다시 보내기"
-                : "상품 공개"}
+                : publishLabel}
           </button>
+        )}
+        {publishedId && (
+          <a
+            className={`ml-auto inline-flex items-center justify-center text-center ${primaryButtonClass}`}
+            href={mtsHref(
+              `subscriptions/${encodeURIComponent(publishedId)}${guided ? "?guide=wo101" : ""}`,
+            )}
+          >
+            {canSubscribeNow ? "MTS에서 청약해보기" : "MTS에서 상품 보기"}
+          </a>
         )}
       </div>
       {dialog === "preview" && (
@@ -221,10 +312,11 @@ function PublicationDetails({
               mutation.mutate(version);
             }}
           >
-            상품 공개
+            {publishLabel}
           </button>
         </WorkspaceDialog>
       )}
+      {guided && <BrokerDemoGuide step="wo101" />}
     </>
   );
 }
@@ -235,12 +327,15 @@ export function LivePublishWorkspace() {
   const list = useQuery({
     queryKey: [...publicationKey, "list", status, page],
     queryFn: ({ signal }) =>
-      listPublications({ status, page, size: pageSize }, signal),
+      listPublications(
+        { status, page, size: pageSize, includeSettlement: true },
+        signal,
+      ),
   });
   const id = selection.id || list.data?.items?.[0]?.offeringId || "";
   const detail = useQuery({
     queryKey: [...publicationKey, "detail", id],
-    queryFn: ({ signal }) => getPublication(id, signal),
+    queryFn: ({ signal }) => getPublication(id, signal, true),
     enabled: Boolean(id),
   });
   return (
@@ -275,7 +370,7 @@ export function LivePublishWorkspace() {
               "공모 모집금액",
               "청약 기간",
               "공개 상태",
-              "청약 상태",
+              "모집 상태",
             ],
             cells: (item) => [
               item.offeringId,
@@ -294,13 +389,7 @@ export function LivePublishWorkspace() {
               ) : (
                 ""
               ),
-              item.status === "OPEN"
-                ? "청약 중"
-                : item.status === "PUBLISHED"
-                  ? "청약 예정"
-                  : item.status === "CLOSED"
-                    ? "청약 마감"
-                    : "",
+              subscriptionLabel(item, list.dataUpdatedAt),
             ],
           }}
         />
@@ -312,7 +401,12 @@ export function LivePublishWorkspace() {
           )}
           {detail.error && <p role="alert">{detail.error.message}</p>}
           {detail.data && !detail.error && (
-            <PublicationDetails key={id} data={detail.data} id={id} />
+            <PublicationDetails
+              key={id}
+              data={detail.data}
+              id={id}
+              checkedAt={detail.dataUpdatedAt}
+            />
           )}
         </section>
       </div>

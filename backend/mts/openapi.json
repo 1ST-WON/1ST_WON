@@ -1065,6 +1065,14 @@
                         "null"
                       ]
                     },
+                    "limitPrice": {
+                      "type": ["string", "null"],
+                      "pattern": "^[1-9][0-9]*$"
+                    },
+                    "estimatedFee": {
+                      "type": ["string", "null"],
+                      "pattern": "^[0-9]+$"
+                    },
                     "version": {
                       "type": "integer",
                       "format": "int64",
@@ -1213,6 +1221,14 @@
                               "null"
                             ]
                           },
+                          "limitPrice": {
+                            "type": ["string", "null"],
+                            "pattern": "^[1-9][0-9]*$"
+                          },
+                          "estimatedFee": {
+                            "type": ["string", "null"],
+                            "pattern": "^[0-9]+$"
+                          },
                           "version": {
                             "type": "integer",
                             "format": "int64",
@@ -1323,6 +1339,14 @@
                         "string",
                         "null"
                       ]
+                    },
+                    "limitPrice": {
+                      "type": ["string", "null"],
+                      "pattern": "^[1-9][0-9]*$"
+                    },
+                    "estimatedFee": {
+                      "type": ["string", "null"],
+                      "pattern": "^[0-9]+$"
                     },
                     "version": {
                       "type": "integer",
@@ -5187,6 +5211,184 @@
           }
         },
         "security": []
+      }
+    },
+    "/api/v1/mts/auth/passkeys/registration/options": {
+      "post": {
+        "summary": "MTS 패스키 등록 옵션 발급",
+        "responses": {
+          "200": {
+            "description": "WebAuthn 옵션",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "requestId",
+                    "publicKey"
+                  ],
+                  "properties": {
+                    "requestId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "publicKey": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 필요 또는 패스키 검증 실패"
+          },
+          "503": {
+            "description": "패스키 사용 불가"
+          }
+        }
+      }
+    },
+    "/api/v1/mts/auth/passkeys/registration/verify": {
+      "post": {
+        "summary": "MTS 패스키 등록 검증",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "requestId",
+                  "credential"
+                ],
+                "properties": {
+                  "requestId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "credential": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "패스키 등록 완료"
+          },
+          "401": {
+            "description": "인증 필요 또는 패스키 검증 실패"
+          },
+          "503": {
+            "description": "패스키 사용 불가"
+          }
+        }
+      }
+    },
+    "/api/v1/mts/auth/passkeys/authentication/options": {
+      "post": {
+        "summary": "MTS 패스키 로그인 옵션 발급",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "WebAuthn 옵션",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "requestId",
+                    "publicKey"
+                  ],
+                  "properties": {
+                    "requestId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "publicKey": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 필요 또는 패스키 검증 실패"
+          },
+          "503": {
+            "description": "패스키 사용 불가"
+          }
+        }
+      }
+    },
+    "/api/v1/mts/auth/passkeys/authentication/verify": {
+      "post": {
+        "summary": "MTS 패스키 로그인 검증",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "requestId",
+                  "credential"
+                ],
+                "properties": {
+                  "requestId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "credential": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "로그인 완료",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "accessToken": {
+                      "type": "string",
+                      "description": "JWT access token (HS256)"
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "만료 시각. ISO 8601 UTC, 발급 1시간 뒤"
+                    }
+                  },
+                  "required": [
+                    "accessToken",
+                    "expiresAt"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 필요 또는 패스키 검증 실패"
+          },
+          "503": {
+            "description": "패스키 사용 불가"
+          }
+        }
       }
     },
     "/api/v1/mts/auth/logout": {

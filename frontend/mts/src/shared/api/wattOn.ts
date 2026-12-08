@@ -1,6 +1,7 @@
 export const wattOn = {
   mockId: "WO101",
   name: "WattON Biz 1.0",
+  issuer: "㈜왓온",
   subscriptionLimit: BigInt(3000),
   offeringId:
     import.meta.env.VITE_MTS_WATTON_OFFERING_ID ||

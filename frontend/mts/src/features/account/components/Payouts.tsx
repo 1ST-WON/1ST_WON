@@ -1,4 +1,10 @@
+import {
+  presentationEnabled,
+  presentationOfferings,
+} from "@/shared/api/presentationOfferings";
+import LiveDistributions from "./LiveDistributions";
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { formatInteger, formatWon } from "@/shared/lib/money";
 import { useTokenList } from "@/features/trading/hooks/useTokenList";
 import { payoutDay } from "@/features/trading/mocks/payoutDemo";
@@ -23,6 +29,21 @@ const actionMessage: Record<PayoutAction, string> = {
 };
 
 export default function Payouts() {
+  const [params] = useSearchParams();
+  const securityId =
+    params.get("securityId") ||
+    (presentationEnabled
+      ? presentationOfferings.find((item) => item.action === "distribution")
+          ?.securityId
+      : null);
+  return securityId ? (
+    <LiveDistributions securityId={securityId} />
+  ) : (
+    <DemoPayouts />
+  );
+}
+
+function DemoPayouts() {
   const {
     navigate,
     notify,

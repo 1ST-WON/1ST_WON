@@ -602,7 +602,8 @@
         }
       },
       "post": {
-        "summary": "분배금 모의 지급 실행",
+        "summary": "분배금 모의 지급 및 예수금 반영",
+        "description": "새 지급은 지급 기록과 예수금을 함께 반영합니다. 이미 완료된 회차에 같은 지급 요청 ID와 새 멱등 키를 보내면 현금 원장에 기록되지 않은 지급 건만 입금합니다.",
         "x-api-id": "SEC-032",
         "parameters": [
           {
@@ -4357,6 +4358,14 @@
                         "null"
                       ]
                     },
+                    "limitPrice": {
+                      "type": ["string", "null"],
+                      "pattern": "^[1-9][0-9]*$"
+                    },
+                    "estimatedFee": {
+                      "type": ["string", "null"],
+                      "pattern": "^[0-9]+$"
+                    },
                     "version": {
                       "type": "integer",
                       "format": "int64",
@@ -4520,6 +4529,14 @@
                               "null"
                             ]
                           },
+                          "limitPrice": {
+                            "type": ["string", "null"],
+                            "pattern": "^[1-9][0-9]*$"
+                          },
+                          "estimatedFee": {
+                            "type": ["string", "null"],
+                            "pattern": "^[0-9]+$"
+                          },
                           "version": {
                             "type": "integer",
                             "format": "int64",
@@ -4645,6 +4662,14 @@
                         "string",
                         "null"
                       ]
+                    },
+                    "limitPrice": {
+                      "type": ["string", "null"],
+                      "pattern": "^[1-9][0-9]*$"
+                    },
+                    "estimatedFee": {
+                      "type": ["string", "null"],
+                      "pattern": "^[0-9]+$"
                     },
                     "version": {
                       "type": "integer",

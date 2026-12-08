@@ -15,6 +15,7 @@ export default function ReadinessPage({
   onBack: () => void;
   document?: {
     version: string;
+    termsSummary?: string;
     opened: boolean;
     details: ReactNode;
     onOpen: () => void;
@@ -120,10 +121,14 @@ export default function ReadinessPage({
       </footer>
       {sheet && (
         <InfoSheet title={d.prospectus.title} close={() => setSheet(false)}>
-          {d.docs.items.map(([title, body]) => (
+          {d.docs.items.map(([title, body], index) => (
             <section key={title} className="biz-prospectus">
               <h3>{title}</h3>
-              <p>{body}</p>
+              <p>
+                {index === 0 && document?.termsSummary
+                  ? document.termsSummary
+                  : body}
+              </p>
             </section>
           ))}
           {document?.details}

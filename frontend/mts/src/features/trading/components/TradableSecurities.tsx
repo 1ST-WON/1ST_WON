@@ -1,10 +1,13 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { details } from "@/features/offering/mocks/details";
+import { sourceTerms } from "@/features/offering/mocks/sourceContent";
 import {
   getTradableSecurity,
   listTradableSecurities,
 } from "../api/tradableSecurities";
 import { useTokenList } from "../hooks/useTokenList";
+import { presentationSecurity } from "@/shared/api/presentationOfferings";
 import { wattOn } from "@/shared/api/wattOn";
 import { useMtsRead } from "@/shared/api/useMtsRead";
 import {
@@ -20,6 +23,9 @@ import {
 } from "@/shared/lib/money";
 
 import OrderTicket from "./OrderTicket";
+import IssuerDetail from "./IssuerDetail";
+import { mockProduct } from "../mocks/productQuotes";
+import type { Period } from "../mocks/productQuotes";
 import type { OrderInput } from "../api/orders";
 
 const statusLabels = {
@@ -70,9 +76,10 @@ export function TradableSecurityList({ search = "" }: { search?: string }) {
               <b className="token-no">{page * query.data.size + index + 1}</b>
               <span className="token-name">
                 <strong>
-                  {item.securityId === wattOn.securityId
-                    ? wattOn.name
-                    : `종목 ${item.securityId.slice(0, 8)}…${item.securityId.slice(-4)}`}
+                  {presentationSecurity(item.securityId)?.name ??
+                    (item.securityId === wattOn.securityId
+                      ? wattOn.name
+                      : `종목 ${item.securityId.slice(0, 8)}…${item.securityId.slice(-4)}`)}
                 </strong>
                 <small>{statusLabels[item.tradingStatus]}</small>
               </span>
@@ -93,54 +100,85 @@ export function TradableSecurityList({ search = "" }: { search?: string }) {
   );
 }
 
+function securityPresentation(id: string, period: Period, asOf: number) {
+  const product =
+    presentationSecurity(id) ?? (id === wattOn.securityId ? wattOn : null);
+  const terms = sourceTerms.find((item) => item.id === product?.mockId);
+  const offering = terms && details[terms.id];
+  const sample =
+    terms?.id === "WO202" ? mockProduct("WC202", period, asOf) : undefined;
+
+  return {
+    id: terms?.id ?? `${id.slice(0, 8)}…${id.slice(-4)}`,
+    issuer: terms?.issuer ?? "투자계약증권",
+    name: terms?.name ?? `종목 ${id.slice(0, 8)}`,
+    category: sample?.category ?? terms?.category ?? "종목",
+    price: sample?.price ?? null,
+    change: sample?.change ?? BigInt(0),
+    rate: sample?.rate ?? BigInt(0),
+    asOf,
+    points: sample?.points ?? [],
+    updates: sample?.updates ?? [],
+    basis: sample?.basis ?? offering?.company.financialsUnit ?? "",
+    fields:
+      sample?.fields ??
+      (offering
+        ? [
+            {
+              section: "business_plan",
+              doc: "사업계획서 요약",
+              label: "사업목적",
+              value: offering.business.targetBody,
+            },
+            {
+              section: "business_plan",
+              doc: "사업계획서 요약",
+              label: "자금사용계획",
+              value: offering.deal.uses
+                .map(([label, amount]) => `${label} ${amount}`)
+                .join(" · "),
+            },
+            {
+              section: "business_plan",
+              doc: "사업계획서 요약",
+              label: "주요위험",
+              value: offering.risk.remember,
+            },
+            ...offering.company.financials.map(([year, sales, profit]) => ({
+              section: "financial_statements",
+              doc: "기업 실적 요약",
+              label: `${year}년`,
+              value: `매출 ${sales} · 영업이익 ${profit}`,
+            })),
+            {
+              section: "investment_draft",
+              doc: "투자계약 조건 요약",
+              label: "이익 배분",
+              value: offering.deal.shareBody,
+            },
+          ]
+        : []),
+  };
+}
+
 export function TradableSecurityDetail({ id }: { id: string }) {
-  const { navigate, backToList } = useTokenList();
+  const { navigate, backToList, asOf, favorites, toggleFavorite } =
+    useTokenList();
   const query = useMtsRead(["security", id], (token, signal) =>
     getTradableSecurity(token, id, signal),
   );
   const security = query.data;
   const [side, setSide] = useState<OrderInput["side"] | null>(null);
-  return (
-    <main className="products-page">
-      <div className="tall-bar">
-        <button aria-label="뒤로 가기" onClick={backToList}>
-          <Icon name="back" size={24} />
-        </button>
-      </div>
-      <div className="issue-heading">
-        <h1>투자계약증권 상세</h1>
-      </div>
-      {security ? (
-        <section className="biz-section" aria-label="거래 조건">
-          <h2 className="biz-heading">
-            {id === wattOn.securityId
-              ? wattOn.name
-              : `종목 ${security.securityId.slice(0, 8)}`}
-          </h2>
-          <dl>
-            <dt>종목 ID</dt>
-            <dd>{security.securityId}</dd>
-            <dt>거래 상태</dt>
-            <dd>{statusLabels[security.tradingStatus]}</dd>
-            <dt>최소 주문 수량</dt>
-            <dd>
-              {formatInteger(BigInt(security.orderConditions.minimumQuantity))}
-              좌
-            </dd>
-            <dt>최소 지정가</dt>
-            <dd>
-              {formatWon(BigInt(security.orderConditions.minimumLimitPrice))}
-            </dd>
-            <dt>수수료율</dt>
-            <dd>{formatBasisPoints(BigInt(security.feeRateBps))}</dd>
-          </dl>
-          <p>
-            {id === wattOn.securityId
-              ? "시세는 현재 조회할 수 없어요."
-              : "종목명과 시세는 현재 조회할 수 없어요."}
-          </p>
-        </section>
-      ) : (
+  const [period, setPeriod] = useState<Period>("1일");
+
+  if (!security || query.isError) {
+    return (
+      <main className="products-page">
+        <div className="tall-bar">
+          <button aria-label="뒤로 가기" onClick={backToList}>
+            <Icon name="back" size={24} />
+          </button>
+        </div>
         <ReadState
           pending={query.isPending}
           error={query.error}
@@ -148,22 +186,69 @@ export function TradableSecurityDetail({ id }: { id: string }) {
           onRetry={() => void query.refetch()}
           missing="거래 종목을 찾을 수 없어요."
         />
-      )}
-      {security?.tradingStatus === "OPEN" && (
-        <div className="issue-order">
-          <div className="order-sides">
-            <button onClick={() => setSide("BUY")}>매수</button>
-            <button onClick={() => setSide("SELL")}>매도</button>
-          </div>
-        </div>
-      )}
-      {security && side && (
+      </main>
+    );
+  }
+
+  const canTrade = security.tradingStatus === "OPEN";
+  const product = securityPresentation(id, period, asOf);
+  const favoriteId =
+    presentationSecurity(id)?.mockId ??
+    (id === wattOn.securityId ? wattOn.mockId : id);
+  return (
+    <>
+      <IssuerDetail
+        product={product}
+        period={period}
+        onPeriod={setPeriod}
+        onBack={backToList}
+        onOrder={(kind) => setSide(kind === "order" ? "BUY" : "SELL")}
+        ordersDisabled={!canTrade}
+        tradingStatus={
+          canTrade ? undefined : statusLabels[security.tradingStatus]
+        }
+        favorite={favorites.includes(favoriteId)}
+        onFavorite={() => toggleFavorite(favoriteId)}
+        tradingConditions={
+          <section className="issue-section" aria-label="거래 조건">
+            <h2>거래 조건</h2>
+            <dl className="source-fields">
+              <div>
+                <dt>거래 상태</dt>
+                <dd>{statusLabels[security.tradingStatus]}</dd>
+              </div>
+              <div>
+                <dt>최소 주문 수량</dt>
+                <dd>
+                  {formatInteger(
+                    BigInt(security.orderConditions.minimumQuantity),
+                  )}
+                  좌
+                </dd>
+              </div>
+              <div>
+                <dt>최소 지정가</dt>
+                <dd>
+                  {formatWon(
+                    BigInt(security.orderConditions.minimumLimitPrice),
+                  )}
+                </dd>
+              </div>
+              <div>
+                <dt>수수료율</dt>
+                <dd>{formatBasisPoints(BigInt(security.feeRateBps))}</dd>
+              </div>
+            </dl>
+          </section>
+        }
+      />
+      {canTrade && side && (
         <OrderTicket
           security={security}
           side={side}
           onClose={() => setSide(null)}
         />
       )}
-    </main>
+    </>
   );
 }

@@ -174,7 +174,7 @@ export default function QuoteChart({
   period,
   onPeriod,
 }: {
-  product: ProductDetail;
+  product: Pick<ProductDetail, "name" | "points">;
   period: Period;
   onPeriod: (period: Period) => void;
 }) {

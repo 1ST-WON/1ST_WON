@@ -360,9 +360,34 @@ export default function App() {
         <LoginPage />
       </Page>
     );
-  if (!signedIn) return <Navigate to="/login" replace />;
-  if (pathname === "/" || pathname === "/welcome" || pathname === "/login")
-    return <Navigate to="/dashboard" replace />;
+  if (!signedIn) {
+    const guide = new URLSearchParams(search).get("guide");
+    const guided =
+      (pathname === "/offerings" && guide === "wo101") ||
+      (pathname === "/distribution-payouts" && guide === "wo404");
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={guided ? { guideReturn: pathname + search } : undefined}
+      />
+    );
+  }
+  if (pathname === "/" || pathname === "/welcome" || pathname === "/login") {
+    const target = state?.guideReturn;
+    return (
+      <Navigate
+        to={
+          pathname === "/login" &&
+          typeof target === "string" &&
+          /^\/(offerings|distribution-payouts)\?/.test(target)
+            ? target
+            : "/dashboard"
+        }
+        replace
+      />
+    );
+  }
 
   return (
     <Routes>

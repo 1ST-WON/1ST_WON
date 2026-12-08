@@ -123,15 +123,16 @@ public class DistributionPaymentRepository {
         == 1;
   }
 
-  public boolean requestMatches(UUID round, UUID request, UUID company) {
+  public boolean requestMatches(UUID round, UUID request, UUID company, String status) {
     return jdbc.sql(
             """
             SELECT EXISTS (SELECT 1 FROM broker.payout_requests
-              WHERE id=:id AND round_id=:round AND requested_by=:company AND status='REQUESTED')
+              WHERE id=:id AND round_id=:round AND requested_by=:company AND status=:status)
             """)
         .param("id", request)
         .param("round", round)
         .param("company", company)
+        .param("status", status)
         .query(Boolean.class)
         .single();
   }
@@ -177,6 +178,32 @@ public class DistributionPaymentRepository {
             """)
         .param("id", id)
         .param("at", utc(at))
+        .update();
+  }
+
+  public int creditCash(UUID round) {
+    return jdbc.sql(
+            """
+            WITH credited AS (
+              INSERT INTO broker.cash_ledger_entries
+                (account_id, source_type, source_id, entry_type, signed_amount)
+              SELECT line.account_id, 'DISTRIBUTION_PAYMENT', payment.id,
+                     'DISTRIBUTION_CREDIT', payment.paid_amount
+              FROM broker.distribution_payments payment
+              JOIN broker.distribution_lines line ON line.id=payment.line_id
+              WHERE line.round_id=:round AND line.status='PAID'
+                AND payment.status='PAID' AND payment.paid_amount>0
+              ORDER BY line.account_id
+              ON CONFLICT (source_id) WHERE source_type='DISTRIBUTION_PAYMENT' DO NOTHING
+              RETURNING account_id, signed_amount
+            )
+            INSERT INTO broker.cash_balances (account_id, confirmed_amount, version)
+            SELECT account_id, SUM(signed_amount), 1 FROM credited GROUP BY account_id ORDER BY account_id
+            ON CONFLICT (account_id) DO UPDATE SET
+              confirmed_amount=cash_balances.confirmed_amount+EXCLUDED.confirmed_amount,
+              version=cash_balances.version+1
+            """)
+        .param("round", round)
         .update();
   }
 

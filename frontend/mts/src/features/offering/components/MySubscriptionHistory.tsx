@@ -1,4 +1,10 @@
 import { useNavigate, useSearchParams } from "react-router-dom";
+import {
+  presentationEnabled,
+  presentationOfferings,
+} from "@/shared/api/presentationOfferings";
+import { useOfferingDemo } from "../hooks/offeringContext";
+import { listPageSize } from "@/shared/api/useMtsRead";
 import { wattOn } from "@/shared/api/wattOn";
 import { useTokenList } from "@/features/trading/hooks/useTokenList";
 import { useMtsRead } from "@/shared/api/useMtsRead";
@@ -53,12 +59,44 @@ export function MySubscriptionList({
   const [params] = useSearchParams();
   const showWattOn = params.get("offering") === "watton";
   const offeringId = showWattOn ? wattOn.offeringId : undefined;
-  const query = useMtsRead(
+  const { items: catalog } = useOfferingDemo();
+  const generic = useMtsRead(
     ["subscriptions", offeringId ?? "all", page],
     (token, signal) => listSubscriptions(token, page, signal, offeringId),
-    true,
+    !presentationEnabled,
     settlementRefreshMs,
   );
+  const showcase = useMtsRead(
+    ["subscriptions", "showcase", page],
+    async (token, signal) => {
+      const results = await Promise.all(
+        presentationOfferings.map((product) =>
+          listSubscriptions(token, page, signal, product.offeringId),
+        ),
+      );
+      return {
+        page,
+        size: listPageSize,
+        totalCount: Math.max(...results.map((result) => result.totalCount)),
+        items: results.flatMap((result, index) =>
+          result.items.map((entry) => ({
+            entry,
+            mockId: presentationOfferings[index].mockId,
+          })),
+        ),
+      };
+    },
+    presentationEnabled,
+    settlementRefreshMs,
+  );
+  const query = presentationEnabled ? showcase : generic;
+  const rows = presentationEnabled
+    ? (showcase.data?.items ?? [])
+    : (generic.data?.items.map((entry) => ({
+        entry,
+        mockId: showWattOn ? wattOn.mockId : undefined,
+      })) ?? []);
+
   if (!query.data) {
     return (
       <ReadState
@@ -72,47 +110,57 @@ export function MySubscriptionList({
   }
   return (
     <>
-      {query.data.items.length ? (
+      {rows.length ? (
         <ul className="sub-grid">
-          {query.data.items.map((entry) => (
-            <li key={entry.subscriptionId} className="pcard status-접수">
-              <button
-                className="pcard-main"
-                onClick={() =>
-                  void router(
-                    `/subscriptions/history/${entry.subscriptionId}`,
-                    { state: { fromMySubscriptions: true } },
-                  )
-                }
-              >
-                <span className="pcard-photo">
-                  <img
-                    src={`${import.meta.env.BASE_URL}images/subscription-apply.png`}
-                    alt=""
-                  />
-                  <span className="pcard-chip">
-                    {subscriptionStatus(entry.status)}
+          {rows.map(({ entry, mockId }) => {
+            const product = catalog.find((row) => row.id === mockId);
+            return (
+              <li key={entry.subscriptionId} className="pcard status-접수">
+                <button
+                  className="pcard-main"
+                  onClick={() =>
+                    void router(
+                      `/subscriptions/history/${entry.subscriptionId}`,
+                      { state: { fromMySubscriptions: true } },
+                    )
+                  }
+                >
+                  <span className="pcard-photo">
+                    <img
+                      src={`${import.meta.env.BASE_URL}${product?.detail.image ?? "images/subscription-apply.png"}`}
+                      alt=""
+                    />
+                    <span className="pcard-chip">
+                      {subscriptionStatus(entry.status)}
+                    </span>
                   </span>
-                </span>
-                <strong>{showWattOn ? wattOn.name : "청약 내역"}</strong>
-                <small>{entry.subscriptionId}</small>
-                <span className="pcard-rate">
-                  <span className="pcard-rate-head">
-                    <small>신청 좌수</small>
-                    <b>{formatInteger(BigInt(entry.quantity))}좌</b>
-                  </span>
-                  {entry.allocatedQuantity !== null && (
-                    <small>
-                      배정 {formatInteger(BigInt(entry.allocatedQuantity))}좌
-                    </small>
+                  {product && <small>{product.category}</small>}
+                  <strong>{product?.name ?? "청약 내역"}</strong>
+                  {product ? (
+                    <span className="pcard-issuer">
+                      {product.issuer} <Icon name="chevron" size={13} />
+                    </span>
+                  ) : (
+                    <small>{entry.subscriptionId}</small>
                   )}
-                  <small>
-                    납입 · {subscriptionPaymentStatus(entry.paymentStatus)}
-                  </small>
-                </span>
-              </button>
-            </li>
-          ))}
+                  <span className="pcard-rate">
+                    <span className="pcard-rate-head">
+                      <small>신청 좌수</small>
+                      <b>{formatInteger(BigInt(entry.quantity))}좌</b>
+                    </span>
+                    {entry.allocatedQuantity !== null && (
+                      <small>
+                        배정 {formatInteger(BigInt(entry.allocatedQuantity))}좌
+                      </small>
+                    )}
+                    <small>
+                      납입 · {subscriptionPaymentStatus(entry.paymentStatus)}
+                    </small>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
         </ul>
       ) : (
         <div className="sub-empty">
@@ -122,7 +170,12 @@ export function MySubscriptionList({
           </button>
         </div>
       )}
-      <ReadPages {...query.data} setPage={setPage} />
+      <ReadPages
+        page={query.data.page}
+        size={query.data.size}
+        totalCount={query.data.totalCount}
+        setPage={setPage}
+      />
     </>
   );
 }
