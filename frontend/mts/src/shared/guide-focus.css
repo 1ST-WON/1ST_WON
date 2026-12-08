@@ -1,0 +1,123 @@
+.demo-guide {
+  pointer-events: none;
+}
+.demo-guide .demo-guide-hole,
+.demo-guide .demo-guide-tip {
+  position: fixed;
+  z-index: 1000;
+}
+.demo-guide .demo-guide-hole {
+  border-radius: 12px;
+  outline: 2px solid #76a3ff;
+  box-shadow: 0 0 0 200vmax rgb(25 34 57 / 19%);
+}
+.demo-guide .demo-guide-tip {
+  box-sizing: border-box;
+  padding: 11px 13px;
+  background: #182950;
+  color: white;
+  border-radius: 10px;
+  font:
+    13px/1.45 system-ui,
+    sans-serif;
+  box-shadow: 0 5px 18px rgb(16 30 62 / 24%);
+}
+.demo-guide-tip header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.demo-guide-step {
+  color: #b8d1ff;
+  font-size: 12px;
+  font-weight: 700;
+}
+.demo-guide-heading {
+  display: block;
+  margin-top: 3px;
+  font-size: 15px;
+  line-height: 1.35;
+}
+.demo-guide-tip p {
+  margin: 5px 0 0;
+  color: #eef3ff;
+}
+.demo-guide-scroll-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid rgb(184 209 255 / 30%);
+  color: #d8e7ff;
+  font-size: 12px;
+  font-weight: 700;
+  max-height: 40px;
+  overflow: hidden;
+  transition:
+    opacity 180ms ease,
+    max-height 220ms ease,
+    margin-top 220ms ease,
+    padding-top 220ms ease,
+    border-top-width 220ms ease;
+}
+.demo-guide-scroll-hint.is-dismissed {
+  opacity: 0;
+  max-height: 0;
+  margin-top: 0;
+  padding-top: 0;
+  border-top-width: 0;
+}
+.demo-guide-scroll-hint span {
+  display: inline-flex;
+  animation: demo-guide-scroll-arrow 1.3s ease-in-out 3;
+}
+.demo-guide-scroll-hint svg {
+  transform: rotate(90deg);
+}
+@keyframes demo-guide-scroll-arrow {
+  50% {
+    transform: translateY(3px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .demo-guide-scroll-hint {
+    transition: none;
+  }
+  .demo-guide-scroll-hint span {
+    animation: none;
+  }
+}
+.demo-guide-tip button {
+  pointer-events: auto;
+  color: white;
+  background: transparent;
+  border: 0;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.demo-guide-next {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #ecf2ff;
+  color: #203860;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.demo-guide-next p {
+  margin: 0 0 8px;
+}
+.demo-guide-next a {
+  display: block;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: #275ad9;
+  color: white;
+  text-decoration: none;
+  text-align: center;
+  font-weight: 700;
+}

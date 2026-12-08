@@ -143,14 +143,21 @@ public class DistributionPaymentService {
         () -> {
           var round =
               rounds.lock(id).orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
+          if (round.status() == RoundStatus.COMPLETED
+              && rounds.requestMatches(id, request.payoutRequestId(), round.company(), "COMPLETED")
+              && rounds.creditCash(id) > 0) {
+            return result(id, null);
+          }
           if (round.status() != RoundStatus.CONFIRMED
-              || !rounds.requestMatches(id, request.payoutRequestId(), round.company())) {
+              || !rounds.requestMatches(
+                  id, request.payoutRequestId(), round.company(), "REQUESTED")) {
             throw new BusinessException(CommonErrorCode.STATE_CONFLICT);
           }
           if (!rounds.payable(id)) {
             throw new BusinessException(CommonErrorCode.BUSINESS_RULE_VIOLATION);
           }
           rounds.pay(id, request.payoutRequestId(), now());
+          rounds.creditCash(id);
           return result(id, null);
         });
   }

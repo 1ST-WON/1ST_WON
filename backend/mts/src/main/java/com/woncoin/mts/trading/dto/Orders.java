@@ -31,6 +31,8 @@ public final class Orders {
       String remainingQuantity,
       String reservedQuantity,
       String reservedCash,
+      String limitPrice,
+      String estimatedFee,
       long version) {}
 
   public record Cancellation(

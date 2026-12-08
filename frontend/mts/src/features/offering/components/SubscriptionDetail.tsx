@@ -1,13 +1,22 @@
 import { useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
+import { GuideNext } from "@/shared/MtsDemoGuide";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { ReadState } from "@/shared/components/ReadState";
 import { useMtsRead } from "@/shared/api/useMtsRead";
+import {
+  presentationEnabled,
+  presentationOfferings,
+} from "@/shared/api/presentationOfferings";
+import { getTradableSecurity } from "@/features/trading/api/tradableSecurities";
 import { wattOn } from "@/shared/api/wattOn";
 import { getDisclosurePdf, getPublicOffering } from "../api/publicOfferings";
 import PdfPreview from "./PdfPreview";
-import { listSubscriptions } from "../api/subscriptions";
+import {
+  hasAcceptedSubscription,
+  listSubscriptions,
+} from "../api/subscriptions";
 import { Icon } from "@/shared/components/Icon";
 import { StatusBar } from "@/shared/components/MtsNavigation";
 import {
@@ -44,36 +53,50 @@ function Heading({ no, children }: { no: string; children: ReactNode }) {
   );
 }
 
-export default function SubscriptionDetail({ id }: { id: string }) {
+export default function SubscriptionDetail({
+  id,
+  liveOfferingId = "",
+}: {
+  id: string;
+  liveOfferingId?: string;
+}) {
   const { navigate, notify, favorites, toggleFavorite, asOf } = useTokenList();
   const demo = useOfferingDemo();
-  const actual = id === wattOn.mockId;
+  const actual = Boolean(liveOfferingId);
+  const presentation = presentationOfferings.find(
+    (entry) => entry.offeringId === liveOfferingId,
+  );
+  const securityId = presentation?.securityId ?? "";
+  const security = useMtsRead(
+    ["security", securityId],
+    (token, signal) => getTradableSecurity(token, securityId, signal),
+    presentation?.action === "trade",
+  );
+  const canTrade = security.data?.tradingStatus === "OPEN" && !security.isError;
   const router = useNavigate();
   const { session } = useAuth();
   const login = () => void router("/auth", { state: { fromMts: true } });
   const publicOffering = useMtsRead(
-    ["offering", wattOn.offeringId],
-    (token, signal) => getPublicOffering(token, wattOn.offeringId, signal),
+    ["offering", liveOfferingId],
+    (token, signal) => getPublicOffering(token, liveOfferingId, signal),
     actual,
   );
   const offering = publicOffering.isError ? undefined : publicOffering.data;
   const subscriptions = useMtsRead(
-    ["subscriptions", wattOn.offeringId, 0],
-    (token, signal) => listSubscriptions(token, 0, signal, wattOn.offeringId),
+    ["subscriptions", liveOfferingId, 0],
+    (token, signal) => listSubscriptions(token, 0, signal, liveOfferingId),
     actual,
   );
   const [pdfRequested, setPdfRequested] = useState(false);
   const pdf = useMtsRead(
-    ["offering", wattOn.offeringId, "pdf", offering?.disclosureVersion ?? ""],
-    (token, signal) => getDisclosurePdf(token, wattOn.offeringId, signal),
+    ["offering", liveOfferingId, "pdf", offering?.disclosureVersion ?? ""],
+    (token, signal) => getDisclosurePdf(token, liveOfferingId, signal),
     actual && pdfRequested && Boolean(offering),
   );
   const item = demo.items.find((entry) => entry.id === id);
   const liked = favorites.includes(id);
   const subscribed = actual
-    ? subscriptions.data?.items.some((record) =>
-        ["RECEIVED", "VALID", "ALLOCATED", "COMPLETED"].includes(record.status),
-      )
+    ? hasAcceptedSubscription(subscriptions.data?.items ?? [])
     : demo.applications.some((record) => record.productId === id);
   const [active, setActive] = useState<SectionKey>("biz");
   const [step, setStep] = useState<"confirm" | "ticket" | null>(null);
@@ -137,25 +160,44 @@ export default function SubscriptionDetail({ id }: { id: string }) {
         ? "진행중"
         : "마감"
     : item.status;
-  const open = status === "진행중";
-  const badge = offeringLabel(status);
-  const maxUnits = actual ? wattOn.subscriptionLimit : item.maxUnits;
+  const previewOnly = presentationEnabled && id === "WO303";
+  const open =
+    !previewOnly &&
+    status === "진행중" &&
+    (!presentation || presentation.action === "subscribe");
+  const badge = actual && offering && open ? "모집 중" : offeringLabel(status);
+  const maxUnits =
+    presentation?.subscriptionLimit ??
+    (actual ? wattOn.subscriptionLimit : item.maxUnits);
   const unitPrice = offering ? BigInt(offering.unitPrice) : item.unitPrice;
   const target = offering
     ? amountForUnits(unitPrice, BigInt(offering.targetQuantity))
     : item.totalAmount;
   const unit = item.unitLabel;
+  const termsSummary = offering
+    ? `목표 모집액은 ${won(target)}(${formatInteger(BigInt(offering.targetQuantity))}${unit})이고, 1${unit} 청약가는 ${won(unitPrice)}이에요. 청약 조건과 증거금은 공개된 투자설명서에서 확인해 주세요.`
+    : actual
+      ? "청약 조건과 증거금은 공개된 투자설명서에서 확인해 주세요."
+      : undefined;
   const sale = d.model.saleUnit || "세트";
   const maxChannel = d.business.channels
     .map((channel) => BigInt(channel[1]))
     .reduce((highest, amount) => (amount > highest ? amount : highest));
-  const cta = subscribed
-    ? "청약 완료"
-    : open
-      ? "설명서·위험 확인"
-      : status === "예정"
-        ? `${md(opens)} 청약 시작`
-        : "청약 마감";
+  const nextAction =
+    presentation?.action === "trade" && canTrade
+      ? { label: "매수·매도", path: `/products/${securityId}` }
+      : presentation?.action === "distribution" && offering
+        ? { label: "분배 내역 확인", path: `/payouts?securityId=${securityId}` }
+        : undefined;
+  const cta = nextAction
+    ? nextAction.label
+    : subscribed
+      ? "청약 완료"
+      : open
+        ? "설명서·위험 확인"
+        : status === "예정"
+          ? `${md(opens)} 청약 시작`
+          : "청약 마감";
 
   return (
     <div className="biz-detail">
@@ -463,14 +505,14 @@ export default function SubscriptionDetail({ id }: { id: string }) {
           <Heading no="05">{d.docs.title}</Heading>
           <p className="biz-note plain">{d.docs.note}</p>
           <ul className="biz-docs">
-            {d.docs.items.map(([title, body]) => (
+            {d.docs.items.map(([title, body], index) => (
               <li key={title}>
                 <details>
                   <summary>
                     {title}
                     <Icon name="down" size={20} />
                   </summary>
-                  <p>{body}</p>
+                  <p>{index === 0 && termsSummary ? termsSummary : body}</p>
                 </details>
               </li>
             ))}
@@ -478,6 +520,9 @@ export default function SubscriptionDetail({ id }: { id: string }) {
         </section>
       </div>
 
+      {actual && subscribed && step === null && (
+        <GuideNext after="subscription" />
+      )}
       <footer className="biz-cta" inert={step === "confirm"}>
         <button
           className={"biz-like" + (liked ? " on" : "")}
@@ -493,14 +538,31 @@ export default function SubscriptionDetail({ id }: { id: string }) {
         <button
           className="biz-go"
           disabled={
-            !open || subscribed || Boolean(actual && session && !offering)
+            !nextAction &&
+            ((session &&
+              (!open ||
+                subscribed ||
+                (actual &&
+                  (!offering ||
+                    !subscriptions.data ||
+                    subscriptions.isError)))) ||
+              (!session && !actual && (!open || subscribed)))
           }
           onClick={() => {
             if (actual && !session) login();
+            else if (nextAction)
+              void router(nextAction.path, {
+                state: { fromTradingList: true },
+              });
             else setStep("confirm");
           }}
         >
-          {cta}
+          {actual &&
+          !session &&
+          presentation?.action !== "subscribe" &&
+          presentation
+            ? "로그인하고 확인하기"
+            : cta}
         </button>
       </footer>
 
@@ -513,6 +575,7 @@ export default function SubscriptionDetail({ id }: { id: string }) {
             offering && actual
               ? {
                   version: String(offering.disclosureVersion),
+                  termsSummary,
                   opened: pdfRequested && Boolean(pdf.data) && !pdf.isError,
                   onOpen: () => setPdfRequested(true),
                   details:
@@ -545,6 +608,7 @@ export default function SubscriptionDetail({ id }: { id: string }) {
             actual && offering
               ? {
                   offering,
+                  onePerOffering: presentation?.action === "subscribe",
                   onLogin: login,
                   onRefreshDisclosure: () => {
                     setStep("confirm");

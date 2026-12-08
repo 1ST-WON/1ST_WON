@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { MtsApiError } from "@/shared/api/client";
 import { getCurrentUser, login, logout } from "../api/auth";
+import { loginWithPasskey } from "../api/passkeys";
 import type { LoginInput } from "../api/auth";
 import { AuthContext } from "../hooks/useAuth";
 import type { Session } from "../hooks/useAuth";
@@ -54,8 +55,8 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [session, endSession]);
 
-  async function signIn(input: LoginInput) {
-    const next = { ...(await login(input)), id: crypto.randomUUID() };
+  async function startSession(token: Omit<Session, "id">) {
+    const next = { ...token, id: crypto.randomUUID() };
     const expires = Date.parse(next.expiresAt);
     if (!Number.isFinite(expires) || expires <= Date.now()) {
       throw new MtsApiError(401, "AUTH-005", expiredMessage);
@@ -69,6 +70,14 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
     current.current = next;
     setSession(next);
     setSessionNotice("");
+  }
+
+  async function signIn(input: LoginInput) {
+    await startSession(await login(input));
+  }
+
+  async function signInWithPasskey() {
+    await startSession(await loginWithPasskey());
   }
 
   async function signOut() {
@@ -95,6 +104,7 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
         signedIn: session !== null && me.isSuccess,
         sessionNotice,
         signIn,
+        signInWithPasskey,
         signOut,
         handleSessionError,
       }}

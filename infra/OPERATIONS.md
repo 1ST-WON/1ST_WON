@@ -35,6 +35,10 @@
 
 전달기를 처음 켤 때의 보완 절차는 [backend/AGENTS.md](../backend/AGENTS.md)의 서비스 간 우편함 절을 따른다.
 
+## MTS 패스키
+
+MTS 패스키 Flyway 변경을 먼저 적용한다. MTS 서비스 환경에 `MTS_PASSKEY_RP_ID`를 배포 사이트의 호스트로, `MTS_PASSKEY_ORIGIN`을 경로 없는 HTTPS Origin으로 설정한다. 예를 들어 MTS가 `https://demo.example.com/mts/`에 있다면 값은 각각 `demo.example.com`과 `https://demo.example.com`이다. 배포 Origin에서 최초 등록한 뒤 로그인할 수 있다. 로컬 검수는 `http://localhost:3003/mts/`에서 진행한다.
+
 ## 체인 워커를 켜기 전 필수 설정
 
 `BLOCKCHAIN_DISPATCH_ENABLED=true` 전에 broker 컨테이너에 아래 값이 있어야 한다. 이름은 코드가 읽는 키 그대로다. 값은 AWS SSM Parameter Store(비밀값은 SecureString)에서 배포 때 주입하고, 저장소·이미지·compose 파일에 쓰지 않는다. 키스토어는 파일 경로를 읽으므로 키스토어 파일을 컨테이너에 읽기 전용으로 넣고 그 경로를 준다.

@@ -25,6 +25,7 @@ import SubscriptionDetailPage from "./pages/SubscriptionDetailPage";
 import MySubscriptionDetailPage from "./pages/MySubscriptionDetailPage";
 import SubscriptionsPage from "./pages/SubscriptionsPage";
 import MtsLayout from "./shared/components/MtsLayout";
+import { MtsDemoGuide } from "./shared/MtsDemoGuide";
 import "./globals.css";
 
 const queryClient = new QueryClient();
@@ -35,6 +36,7 @@ createRoot(document.getElementById("root")!).render(
       <AuthProvider>
         <DemoAuthProvider>
           <OfferingDemoProvider>
+            <MtsDemoGuide />
             <Routes>
               <Route element={<MtsLayout />}>
                 <Route element={<TradingLayout />}>

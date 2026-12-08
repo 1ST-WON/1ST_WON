@@ -32,6 +32,10 @@ public abstract class IntegrationTestSupport extends PostgresIntegrationSupport 
   // customer_code 시퀀스는 investors 컬럼 소유라 RESTART IDENTITY가 함께 1로 되돌린다.
   @BeforeEach
   void truncateTables() {
-    ADMIN_JDBC.execute("TRUNCATE mts.sessions, mts.investors, mts.users RESTART IDENTITY");
+    ADMIN_JDBC.execute(
+        """
+        TRUNCATE mts.passkey_challenges, mts.user_credentials, mts.user_entities,
+                 mts.sessions, mts.investors, mts.users RESTART IDENTITY
+        """);
   }
 }

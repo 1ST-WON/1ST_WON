@@ -41,6 +41,8 @@ public final class OrderApi {
       String remainingQuantity,
       String reservedQuantity,
       String reservedCash,
+      String limitPrice,
+      String estimatedFee,
       long version) {}
 
   public record StaffFilter(

@@ -6,6 +6,7 @@ import { StatusBar } from "@/shared/components/MtsNavigation";
 import { requestMessage } from "@/shared/api/client";
 import AccountStatus from "@/features/account/components/AccountStatus";
 import { register as registerInvestor } from "../api/auth";
+import { PasskeyUnavailable, registerPasskey } from "../api/passkeys";
 import { useAuth } from "../hooks/useAuth";
 import SimplePassword from "./SimplePassword";
 import "./auth-screen.css";
@@ -174,7 +175,14 @@ export default function AuthScreen({
   onDone: () => void;
   onStartInvesting: () => void;
 }) {
-  const { signedIn, signIn, signOut, sessionNotice } = useAuth();
+  const {
+    signedIn,
+    session,
+    signIn,
+    signInWithPasskey,
+    signOut,
+    sessionNotice,
+  } = useAuth();
   const [tab, setTab] = useState<LoginTab>(
     initialMethod === "signup" || initialMethod === "register-simple"
       ? "password"
@@ -186,6 +194,7 @@ export default function AuthScreen({
   const [signup, setSignup] = useState(initialMethod === "signup");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [usingPasskey, setUsingPasskey] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const {
     control,
@@ -201,8 +210,33 @@ export default function AuthScreen({
     name: ["username", "password"],
   });
 
-  function useMockPasskey() {
-    setNotice("패스키의 기기 인증은 추후 연동할 예정이에요.");
+  async function handlePasskey() {
+    setError("");
+    setNotice("");
+    setUsingPasskey(true);
+    try {
+      if (session) {
+        await registerPasskey(session.accessToken);
+        setNotice("패스키를 등록했어요.");
+      } else {
+        await signInWithPasskey();
+        onDone();
+      }
+    } catch (failure) {
+      if (failure instanceof DOMException) {
+        setError(
+          "기기 인증을 완료하지 못했어요. 다시 시도하거나 아이디로 로그인해 주세요.",
+        );
+      } else {
+        setError(
+          failure instanceof PasskeyUnavailable
+            ? failure.message
+            : requestMessage(failure),
+        );
+      }
+    } finally {
+      setUsingPasskey(false);
+    }
   }
 
   const submit = handleSubmit(async ({ username, password }) => {
@@ -317,6 +351,7 @@ export default function AuthScreen({
                   <button
                     key={method}
                     aria-pressed={tab === method}
+                    disabled={usingPasskey}
                     onClick={() => {
                       setTab(method);
                       setValue("password", "");
@@ -375,7 +410,8 @@ export default function AuthScreen({
                 <button
                   type="button"
                   className="auth-primary"
-                  onClick={useMockPasskey}
+                  disabled={usingPasskey}
+                  onClick={() => void handlePasskey()}
                 >
                   패스키로 로그인
                 </button>
@@ -422,13 +458,17 @@ export default function AuthScreen({
             <section className="auth-group">
               <h2>간편인증</h2>
               <p>기기에서 사용할 패스키를 등록하세요.</p>
-              <button className="auth-secondary" onClick={useMockPasskey}>
+              <button
+                className="auth-secondary"
+                disabled={usingPasskey}
+                onClick={() => void handlePasskey()}
+              >
                 패스키 등록
               </button>
             </section>
             <button
               className="auth-link"
-              disabled={signingOut}
+              disabled={signingOut || usingPasskey}
               onClick={() => void handleLogout()}
             >
               로그아웃

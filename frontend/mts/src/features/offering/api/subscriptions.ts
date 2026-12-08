@@ -102,6 +102,16 @@ const paymentStatuses: Record<string, string> = {
   FAILED: "납입 실패",
 };
 
+export function hasAcceptedSubscription(records: SubscriptionRecord[]) {
+  return records.some(
+    ({ status }) =>
+      status === "RECEIVED" ||
+      status === "VALID" ||
+      status === "ALLOCATED" ||
+      status === "COMPLETED",
+  );
+}
+
 export function subscriptionStatus(status: SubscriptionRecord["status"]) {
   return subscriptionStatuses[status];
 }

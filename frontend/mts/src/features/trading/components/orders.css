@@ -60,6 +60,7 @@
   text-align: right;
 }
 .order-main strong {
+  overflow-wrap: anywhere;
   font-size: 4.4cqw;
   font-weight: 700;
   letter-spacing: -0.03em;

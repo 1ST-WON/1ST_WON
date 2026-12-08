@@ -2,6 +2,7 @@ package com.woncoin.broker.trading.service;
 
 import com.woncoin.broker.global.idempotency.BrokerIdempotencyService;
 import com.woncoin.broker.global.web.BrokerStaffAccess;
+import com.woncoin.broker.trading.TradeAmounts;
 import com.woncoin.broker.trading.dto.ExecutionApi.Page;
 import com.woncoin.broker.trading.dto.OrderApi.Cancel;
 import com.woncoin.broker.trading.dto.OrderApi.Cancellation;

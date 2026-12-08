@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { formatInteger, formatWon } from "@/shared/lib/money";
 import {
@@ -7,9 +6,11 @@ import {
   useReadPage,
 } from "@/shared/components/ReadState";
 import { useMtsRead } from "@/shared/api/useMtsRead";
+import { GuideNext } from "@/shared/MtsDemoGuide";
 import { getOrder, listOrders } from "../api/orders";
 import type { InvestorOrder } from "../api/orders";
 import { useTokenList } from "../hooks/useTokenList";
+import { ExecutionDetail, ExecutionList } from "./Executions";
 import "@/features/account/components/assets.css";
 import "./orders.css";
 
@@ -28,9 +29,11 @@ const units = (value: string) => formatInteger(BigInt(value));
 
 export default function Orders() {
   const { navigate } = useTokenList();
-  const [tab, setTab] = useState<"orders" | "executions">("orders");
   const [params, setParams] = useSearchParams();
-  const id = params.get("order");
+  const tradeId = params.get("trade");
+  const tab =
+    tradeId || params.get("tab") === "executions" ? "executions" : "orders";
+  const id = tab === "orders" ? params.get("order") : null;
   const { page, setPage } = useReadPage();
   const list = useMtsRead(
     ["orders", page],
@@ -52,7 +55,34 @@ export default function Orders() {
     });
   }
 
+  function selectExecution(id?: string) {
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      next.delete("order");
+      next.set("tab", "executions");
+      if (id) next.set("trade", id);
+      else next.delete("trade");
+      return next;
+    });
+  }
+
+  function switchTab(nextTab: "orders" | "executions") {
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.delete("order");
+        next.delete("trade");
+        if (nextTab === "orders") next.delete("tab");
+        else next.set("tab", nextTab);
+        return next;
+      },
+      { replace: true },
+    );
+  }
+
   const onLogin = () => navigate("auth");
+  if (tradeId)
+    return <ExecutionDetail id={tradeId} onBack={() => selectExecution()} />;
   if (id)
     return (
       <main className="asset-page order-page" aria-label="주문 상세">
@@ -72,6 +102,18 @@ export default function Orders() {
               <dt>주문 상태</dt>
               <dd>{statusLabels[detail.data.status]}</dd>
             </div>
+            {detail.data.limitPrice != null && (
+              <div>
+                <dt>1토큰당 지정가</dt>
+                <dd>{formatWon(BigInt(detail.data.limitPrice))}</dd>
+              </div>
+            )}
+            {detail.data.estimatedFee != null && (
+              <div>
+                <dt>예상 수수료</dt>
+                <dd>{formatWon(BigInt(detail.data.estimatedFee))}</dd>
+              </div>
+            )}
             <div>
               <dt>체결 수량</dt>
               <dd>{units(detail.data.filledQuantity)}토큰</dd>
@@ -102,6 +144,11 @@ export default function Orders() {
             missing="주문을 찾을 수 없어요."
           />
         )}
+        {detail.data && !detail.isError && (
+          <GuideNext
+            after={params.get("guide") === "wo202-sell" ? "sell" : "buy"}
+          />
+        )}
       </main>
     );
 
@@ -122,7 +169,7 @@ export default function Orders() {
           role="tab"
           aria-selected={tab === "orders"}
           aria-pressed={tab === "orders"}
-          onClick={() => setTab("orders")}
+          onClick={() => switchTab("orders")}
         >
           주문
         </button>
@@ -130,13 +177,13 @@ export default function Orders() {
           role="tab"
           aria-selected={tab === "executions"}
           aria-pressed={tab === "executions"}
-          onClick={() => setTab("executions")}
+          onClick={() => switchTab("executions")}
         >
           체결
         </button>
       </div>
       {tab === "executions" ? (
-        <p className="asset-empty">체결 상세 내역 조회는 준비 중이에요.</p>
+        <ExecutionList onSelect={selectExecution} />
       ) : list.data && !list.isError ? (
         <>
           {list.data.items.length ? (

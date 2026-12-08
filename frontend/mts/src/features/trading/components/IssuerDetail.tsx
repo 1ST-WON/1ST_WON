@@ -2,6 +2,7 @@ import { formatChangeRate, formatWon } from "@/shared/lib/money";
 import type { Period, ProductDetail } from "../mocks/productQuotes";
 import type { SourceField } from "../mocks/sampleIssues";
 import { useState } from "react";
+import type { ReactNode } from "react";
 import { Icon } from "@/shared/components/Icon";
 import "./products.css";
 
@@ -64,18 +65,25 @@ export default function IssuerDetail({
   onPeriod,
   onBack,
   onOrder,
-  extinguished,
+  ordersDisabled,
   favorite,
   onFavorite,
+  tradingConditions,
+  tradingStatus,
 }: {
-  product: ProductDetail;
+  product: Omit<ProductDetail, "price" | "fields"> & {
+    price: bigint | null;
+    fields: SourceField[];
+  };
   period: Period;
   onPeriod: (period: Period) => void;
   onBack: () => void;
   onOrder: (side: "order" | "sell") => void;
-  extinguished: boolean;
+  ordersDisabled: boolean;
   favorite: boolean;
   onFavorite: () => void;
+  tradingConditions?: ReactNode;
+  tradingStatus?: string;
 }) {
   const [tab, setTab] = useState("홈");
   const [newsType, setNewsType] = useState("뉴스");
@@ -89,7 +97,9 @@ export default function IssuerDetail({
         <button onClick={onBack} aria-label="발행기업 목록">
           <Icon name="back" />
         </button>
-        <span>가상기업 · 모의 시세</span>
+        <span>
+          {price === null ? "투자자 공개 정보" : "가상기업 · 모의 시세"}
+        </span>
         <button
           aria-label="관심기업"
           aria-pressed={favorite}
@@ -104,17 +114,22 @@ export default function IssuerDetail({
         </span>
         <h1>{issuer}</h1>
         <p>{name}</p>
-        <strong className={tone}>{formatWon(price)}</strong>
-        <div className={tone}>
-          기준가 대비 {change > BigInt(0) ? "+" : ""}
-          {formatWon(change)} (
-          {formatChangeRate(product.rate).replace(/^\+/, "")})
-        </div>
+        <strong className={tone}>
+          {price === null ? "시세 미제공" : formatWon(price)}
+        </strong>
+        {price !== null && (
+          <div className={tone}>
+            기준가 대비 {change > BigInt(0) ? "+" : ""}
+            {formatWon(change)} (
+            {formatChangeRate(product.rate).replace(/^\+/, "")})
+          </div>
+        )}
         <small>
-          {new Date(product.asOf).toLocaleTimeString("ko-KR", {
-            timeZone: "Asia/Seoul",
-          })}{" "}
-          기준 · 1좌
+          {price === null
+            ? "시장 데이터 미연결"
+            : `${new Date(product.asOf).toLocaleTimeString("ko-KR", {
+                timeZone: "Asia/Seoul",
+              })} 기준 · 1좌`}
         </small>
       </header>
       <nav className="issue-tabs" aria-label="기업 상세 메뉴">
@@ -147,6 +162,7 @@ export default function IssuerDetail({
           />
         </section>
       )}
+      {tab === "홈" && tradingConditions}
       {tab === "뉴스·공시" && (
         <section className="issue-section">
           <h2>기업 뉴스·공시</h2>
@@ -190,11 +206,12 @@ export default function IssuerDetail({
         </section>
       )}
       <div className="issue-order">
+        {tradingStatus && <p className="issue-note">{tradingStatus}</p>}
         <div className="order-sides">
-          <button disabled={extinguished} onClick={() => onOrder("order")}>
+          <button disabled={ordersDisabled} onClick={() => onOrder("order")}>
             매수
           </button>
-          <button disabled={extinguished} onClick={() => onOrder("sell")}>
+          <button disabled={ordersDisabled} onClick={() => onOrder("sell")}>
             매도
           </button>
         </div>

@@ -12,6 +12,7 @@ type Auth = {
   signedIn: boolean;
   sessionNotice: string;
   signIn: (input: LoginInput) => Promise<void>;
+  signInWithPasskey: () => Promise<void>;
   signOut: () => Promise<void>;
   handleSessionError: (session: Session, error: unknown) => void;
 };

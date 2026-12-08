@@ -20,6 +20,7 @@ const listPaths = [
   "/tokenlist",
   "/favorites",
   "/discover",
+  "/assets",
 ];
 
 function quoteTime() {

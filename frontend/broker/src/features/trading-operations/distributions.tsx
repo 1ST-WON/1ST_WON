@@ -1,12 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 import { brokerApi } from "@/shared/api/browser-auth";
+import { BrokerDemoGuide } from "@/shared/BrokerDemoGuide";
 import { requireData } from "@/shared/api/require-data";
 import { kstLocalInputToIso } from "@/shared/lib/datetime";
+import { mtsHref } from "@/shared/lib/mts-href";
 import { WorkspaceTable } from "@/shared/ui/WorkspacePanels";
 import { inputClass } from "@/shared/ui/form";
 import {
   Action,
+  button,
   date,
   Detail,
   Fields,
@@ -241,6 +244,8 @@ export function PerformanceScreen() {
 }
 
 function RoundDetails({ id, payout }: { id: string; payout: boolean }) {
+  const { params } = useWorkspace();
+  const guided = payout && params.get("guide") === "wo404";
   const query = useQuery({
     queryKey: [...operationKey, "round", id],
     queryFn: async () =>
@@ -378,9 +383,26 @@ function RoundDetails({ id, payout }: { id: string; payout: boolean }) {
                 }))}
               />
             </Section>
+            {payout && round.status === "COMPLETED" && round.securityId && (
+              <div className="flex justify-end lg:col-span-2">
+                <a
+                  className={button}
+                  href={mtsHref(
+                    `payouts?${new URLSearchParams({
+                      distribution: id,
+                      securityId: round.securityId,
+                      ...(guided && { guide: "wo404" }),
+                    })}`,
+                  )}
+                >
+                  MTS에서 분배 내역 확인
+                </a>
+              </div>
+            )}
           </div>
         )}
       </QueryContent>
+      {guided && <BrokerDemoGuide step="wo404" />}
     </Detail>
   );
 }
@@ -419,7 +441,17 @@ export function DistributionScreen({ payout }: { payout: boolean }) {
         }),
       ),
   });
-  const selectedId = workspace.id || query.data?.items?.[0]?.roundId || "";
+  const readyRound =
+    payout && workspace.params.get("guide") === "wo404"
+      ? query.data?.items?.find(
+          (item) => item.status === "CONFIRMED" && item.payoutRequestId,
+        )
+      : undefined;
+  const selectedId =
+    workspace.id ||
+    readyRound?.roundId ||
+    query.data?.items?.[0]?.roundId ||
+    "";
   return (
     <Workspace
       title={payout ? "분배금 지급 관리" : "이익분배 정산 내역"}

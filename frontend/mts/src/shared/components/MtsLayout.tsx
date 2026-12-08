@@ -108,9 +108,7 @@ export default function MtsLayout() {
       ? "discover"
       : ["/market", "/stocks", "/overseas"].includes(pathname)
         ? "market"
-        : (tokenPage && pathname !== "/issuers") ||
-            pathname === "/products" ||
-            pathname === "/guide"
+        : tokenPage || pathname === "/products" || pathname === "/guide"
           ? "products"
           : "my";
 

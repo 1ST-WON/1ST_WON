@@ -14,6 +14,8 @@ import {
   wonFromUsdCents,
 } from "@/shared/lib/money";
 import { useTokenList } from "@/features/trading/hooks/useTokenList";
+import { details } from "@/features/offering/mocks/details";
+import { presentationSecurity } from "@/shared/api/presentationOfferings";
 import { wattOn } from "@/shared/api/wattOn";
 import { useMtsRead } from "@/shared/api/useMtsRead";
 import {
@@ -176,7 +178,7 @@ export default function MyAssets() {
       : num(asWon(holding, absoluteAmount(amount))));
 
   return (
-    <main className="asset-page" aria-label="내 자산">
+    <main className="asset-page asset-account-page" aria-label="내 자산">
       <h1 className="asset-sr">내 자산</h1>
       <section className="asset-top">
         <p className="asset-label">
@@ -443,6 +445,10 @@ export default function MyAssets() {
             <ul>
               {held.map((holding) => {
                 const id = holding.securityId;
+                const product =
+                  presentationSecurity(id) ??
+                  (id === wattOn.securityId ? wattOn : null);
+                const image = product && details[product.mockId].image;
                 const expanded = selected === id;
                 return (
                   <li key={id}>
@@ -452,14 +458,25 @@ export default function MyAssets() {
                       onClick={() => setSelected(expanded ? null : id)}
                     >
                       <span className="asset-logo asset-sub-logo">
-                        <Icon name="token" size={22} />
+                        {image ? (
+                          <img
+                            src={`${import.meta.env.BASE_URL}${image}`}
+                            alt=""
+                          />
+                        ) : (
+                          <Icon name="token" size={22} />
+                        )}
                       </span>
                       <span className="asset-name">
                         <strong>
-                          {id === wattOn.securityId
-                            ? wattOn.name
-                            : `종목 ${id.slice(0, 8)}…${id.slice(-4)}`}
+                          {product?.name ??
+                            `종목 ${id.slice(0, 8)}…${id.slice(-4)}`}
                         </strong>
+                        {product && (
+                          <small className="asset-issuer">
+                            {product.issuer}
+                          </small>
+                        )}
                         <small>
                           확정 {num(BigInt(holding.confirmedQuantity))}토큰
                         </small>

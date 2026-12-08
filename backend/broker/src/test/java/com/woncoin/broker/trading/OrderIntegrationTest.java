@@ -137,6 +137,10 @@ class OrderIntegrationTest extends IntegrationTestSupport {
     assertThat(duplicate).isEqualTo(sell);
     assertThat(sell.reservedQuantity()).isEqualTo("10");
     assertThat(buy.reservedCash()).isEqualTo("10020");
+    assertThat(buyerOrder.limitPrice()).isEqualTo("1000");
+    assertThat(buyerOrder.estimatedFee()).isEqualTo("20");
+    assertThat(sellerOrder.limitPrice()).isEqualTo("900");
+    assertThat(sellerOrder.estimatedFee()).isEqualTo("18");
     assertThat(removed).isEqualTo(repeated);
     assertThat(removed.canceledQuantity()).isEqualTo("7");
     assertThat(removed.pendingSettlementQuantity()).isEqualTo("3");

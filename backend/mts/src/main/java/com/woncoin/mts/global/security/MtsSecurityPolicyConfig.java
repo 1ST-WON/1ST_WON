@@ -22,7 +22,11 @@ public class MtsSecurityPolicyConfig {
             PathPatternRequestMatcher.withDefaults()
                 .matcher(HttpMethod.POST, "/api/v1/mts/auth/login"),
             PathPatternRequestMatcher.withDefaults()
-                .matcher(HttpMethod.POST, "/api/v1/mts/auth/register")),
+                .matcher(HttpMethod.POST, "/api/v1/mts/auth/register"),
+            PathPatternRequestMatcher.withDefaults()
+                .matcher(HttpMethod.POST, "/api/v1/mts/auth/passkeys/authentication/options"),
+            PathPatternRequestMatcher.withDefaults()
+                .matcher(HttpMethod.POST, "/api/v1/mts/auth/passkeys/authentication/verify")),
         "/api/v1/mts/**",
         List.of(
             PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/api/v1/auth/me"),

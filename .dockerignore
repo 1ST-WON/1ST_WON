@@ -5,6 +5,7 @@
 !contracts/package.json
 !backend/broker/openapi.json
 !backend/issuer/openapi.json
+!backend/mts/openapi.json
 !frontend/*/package.json
 !frontend/*/index.html
 !frontend/*/tsconfig.json

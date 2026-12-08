@@ -6,8 +6,11 @@ import { getAccount, verifyAccountPin } from "@/features/account/api/account";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { useMtsRead } from "@/shared/api/useMtsRead";
 import { MtsApiError, requestMessage } from "@/shared/api/client";
+import { GuideNext } from "@/shared/MtsDemoGuide";
 import {
   acknowledgeDisclosure,
+  hasAcceptedSubscription,
+  listSubscriptions,
   applySubscription,
   reasonMessage,
   subscriptionError,
@@ -48,6 +51,7 @@ export default function SubscriptionTicket({
   live?: {
     offering: Awaited<ReturnType<typeof getPublicOffering>>;
     onLogin: () => void;
+    onePerOffering?: boolean;
     onRefreshDisclosure: () => void;
   };
 }) {
@@ -131,6 +135,21 @@ export default function SubscriptionTicket({
     lock.current = true;
     setBusy(true);
     try {
+      if (live.onePerOffering) {
+        const previous = await listSubscriptions(
+          session.accessToken,
+          0,
+          new AbortController().signal,
+          live.offering.offeringId,
+        );
+        if (hasAcceptedSubscription(previous.items)) {
+          setError("이미 청약한 상품이에요. 내 청약 내역을 확인해 주세요.");
+          void queryClient.invalidateQueries({
+            queryKey: ["mts", session.id, "subscriptions"],
+          });
+          return;
+        }
+      }
       if (proof.current?.accountId !== account.data.accountId) {
         const response = await acknowledgeDisclosure(
           session.accessToken,
@@ -189,7 +208,9 @@ export default function SubscriptionTicket({
     }
     const { accountId, acknowledgmentId } = proof.current;
     const quantity = String(intent);
-    const key = orderKeys.current.get(quantity);
+    const key = live.onePerOffering
+      ? `demo-subscription:${accountId}:${live.offering.offeringId}`
+      : orderKeys.current.get(quantity);
     if (!key) return;
     lock.current = true;
     setBusy(true);
@@ -207,11 +228,13 @@ export default function SubscriptionTicket({
           quantity: BigInt(response.quantity),
           margin: BigInt(response.requiredMargin),
         });
-        for (const query of ["subscriptions", "cash"]) {
-          void queryClient.invalidateQueries({
-            queryKey: ["mts", session.id, query],
-          });
-        }
+        await Promise.all(
+          ["subscriptions", "cash"].map((key) =>
+            queryClient.invalidateQueries({
+              queryKey: ["mts", session.id, key],
+            }),
+          ),
+        );
       } catch (failure) {
         handleFailure(failure, true);
       }
@@ -269,9 +292,10 @@ export default function SubscriptionTicket({
               모의 청약이 접수되었습니다. 접수 내용은 청약 화면의 내 청약
               내역에서 확인할 수 있어요.
             </p>
-            <button className="ticket-submit" onClick={onClose}>
+            <button className="ticket-submit" disabled={busy} onClick={onClose}>
               확인
             </button>
+            {live && <GuideNext after="subscription" />}
           </div>
         </>
       ) : intent !== null ? (

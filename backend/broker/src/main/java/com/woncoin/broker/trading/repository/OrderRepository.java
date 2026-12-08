@@ -1,5 +1,6 @@
 package com.woncoin.broker.trading.repository;
 
+import com.woncoin.broker.trading.TradeAmounts;
 import com.woncoin.broker.trading.dto.ExecutionApi.Page;
 import com.woncoin.broker.trading.dto.OrderApi.Create;
 import com.woncoin.broker.trading.dto.OrderApi.InvestorOrder;
@@ -36,7 +37,7 @@ public class OrderRepository {
       """;
   private static final String PROJECTION =
       """
-      SELECT o.*,sec.security_code,sec.name AS product_name,COALESCE((SELECT SUM(r.reserved_quantity) FROM broker.order_reservations r
+      SELECT o.*,sec.security_code,sec.name AS product_name,sec.fee_rate_bps,COALESCE((SELECT SUM(r.reserved_quantity) FROM broker.order_reservations r
           WHERE r.order_id=o.id AND r.status IN ('RESERVED','PARTIALLY_CONSUMED')),0) AS active_quantity,
         COALESCE((SELECT SUM(r.reserved_amount) FROM broker.order_reservations r
           WHERE r.order_id=o.id AND r.status IN ('RESERVED','PARTIALLY_CONSUMED')),0) AS active_cash
@@ -292,6 +293,9 @@ public class OrderRepository {
 
   private InvestorOrder investor(ResultSet r) throws SQLException {
     boolean buy = "BUY".equals(r.getString("side"));
+    var quantity = r.getBigDecimal("quantity");
+    var limitPrice = r.getBigDecimal("limit_price");
+    var estimatedFee = TradeAmounts.fee(quantity.multiply(limitPrice), r.getInt("fee_rate_bps"));
     var remaining =
         integer(r, "quantity")
             .subtract(integer(r, "filled_quantity"))
@@ -303,6 +307,8 @@ public class OrderRepository {
         remaining.toString(),
         buy ? null : integer(r, "active_quantity").toString(),
         buy ? integer(r, "active_cash").toString() : null,
+        limitPrice.toPlainString(),
+        estimatedFee.toPlainString(),
         r.getLong("version"));
   }
 

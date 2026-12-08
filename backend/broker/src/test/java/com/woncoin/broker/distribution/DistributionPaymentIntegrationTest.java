@@ -39,6 +39,7 @@ class DistributionPaymentIntegrationTest extends IntegrationTestSupport {
   @Autowired JdbcTemplate jdbc;
   @Autowired JwtTokenProvider tokens;
   @MockitoBean IssuerCompanyClient companies;
+  private UUID recipient;
 
   @Test
   void 금액을_확정하고_요청을_받아_분배금을_한_번만_기록한다() throws Exception {
@@ -52,10 +53,17 @@ class DistributionPaymentIntegrationTest extends IntegrationTestSupport {
     given(companies.get(company))
         .willReturn(new CompanyState(company, Status.APPROVED, Instant.EPOCH, "Demo Corp"));
     String staff = staff();
+    recipient = newAccount();
     UUID round = seed(10, "CALCULATED", 40);
     UUID zero = seed(11, "COMPLETED", 0);
     UUID request = UUID.randomUUID();
     String path = ROOT + "/" + round;
+    jdbc.update(
+        """
+        INSERT INTO broker.cash_balances(account_id,confirmed_amount,reserved_amount) VALUES (?,1000,10)
+        ON CONFLICT (account_id) DO UPDATE SET confirmed_amount=1000,reserved_amount=10
+        """,
+        recipient);
 
     // when
     mvc.perform(get(ROOT)).andExpect(status().isUnauthorized());
@@ -128,7 +136,62 @@ class DistributionPaymentIntegrationTest extends IntegrationTestSupport {
                 Long.class,
                 round))
         .isEqualTo(1);
+    assertThat(confirmedCash()).isEqualTo("1040");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT reserved_amount::text FROM broker.cash_balances WHERE account_id=?",
+                String.class,
+                recipient))
+        .isEqualTo("10");
+    assertHistoricalCredit(staff, company);
     assertPaymentRollback(staff, company);
+  }
+
+  private void assertHistoricalCredit(String staff, UUID company) throws Exception {
+    UUID round = seed(13, "COMPLETED", 40);
+    UUID request = UUID.randomUUID();
+    jdbc.update(
+        "INSERT INTO broker.payout_requests(id,round_id,requested_by,status) VALUES (?,?,?,'COMPLETED')",
+        request,
+        round,
+        company);
+    jdbc.update("UPDATE broker.distribution_lines SET status='PAID' WHERE round_id=?", round);
+    UUID payment =
+        jdbc.queryForObject(
+            """
+            INSERT INTO broker.distribution_payments(line_id,mock_payment_reference,paid_amount,status)
+            SELECT id,'legacy-payment',payable_amount,'PAID' FROM broker.distribution_lines WHERE round_id=?
+            RETURNING id
+            """,
+            UUID.class,
+            round);
+    String path = ROOT + "/" + round + "/payments";
+    post(staff, path, "legacy-wrong-request", payout(UUID.randomUUID()))
+        .andExpect(status().isConflict());
+    assertThat(confirmedCash()).isEqualTo("1040");
+    post(staff, path, "credit-legacy", payout(request)).andExpect(status().isAccepted());
+    post(staff, path, "credit-legacy", payout(request)).andExpect(status().isAccepted());
+    post(staff, path, "credit-legacy-again", payout(request)).andExpect(status().isConflict());
+    assertThat(confirmedCash()).isEqualTo("1080");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT signed_amount::text FROM broker.cash_ledger_entries WHERE source_id=? AND source_type='DISTRIBUTION_PAYMENT'",
+                String.class,
+                payment))
+        .isEqualTo("40");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT mock_payment_reference FROM broker.distribution_payments WHERE id=?",
+                String.class,
+                payment))
+        .isEqualTo("legacy-payment");
+  }
+
+  private String confirmedCash() {
+    return jdbc.queryForObject(
+        "SELECT confirmed_amount::text FROM broker.cash_balances WHERE account_id=?",
+        String.class,
+        recipient);
   }
 
   private String executeConcurrently(String staff, String path, UUID request) throws Exception {
@@ -161,16 +224,7 @@ class DistributionPaymentIntegrationTest extends IntegrationTestSupport {
   private void assertPaymentRollback(String staff, UUID company) throws Exception {
     UUID round = seed(12, "CONFIRMED", 10);
     UUID request = UUID.randomUUID();
-    UUID account =
-        jdbc.queryForObject(
-            """
-            INSERT INTO broker.securities_accounts (investor_id, institution_id)
-            SELECT CAST(? AS uuid), institution_id FROM broker.securities_accounts WHERE id=? RETURNING id
-            """,
-            UUID.class,
-            jdbc.queryForObject(
-                "INSERT INTO broker.investors DEFAULT VALUES RETURNING id", UUID.class),
-            ACCOUNT);
+    UUID account = newAccount();
     UUID line =
         jdbc.queryForObject(
             """
@@ -206,6 +260,17 @@ class DistributionPaymentIntegrationTest extends IntegrationTestSupport {
                 Long.class,
                 round))
         .isEqualTo(1);
+  }
+
+  private UUID newAccount() {
+    return jdbc.queryForObject(
+        """
+        INSERT INTO broker.securities_accounts (investor_id, institution_id)
+        SELECT CAST(? AS uuid), institution_id FROM broker.securities_accounts WHERE id=? RETURNING id
+        """,
+        UUID.class,
+        jdbc.queryForObject("INSERT INTO broker.investors DEFAULT VALUES RETURNING id", UUID.class),
+        ACCOUNT);
   }
 
   private UUID seed(int day, String status, int amount) {
@@ -247,7 +312,7 @@ class DistributionPaymentIntegrationTest extends IntegrationTestSupport {
         VALUES (?,?,2500,?,?)
         """,
         round,
-        ACCOUNT,
+        recipient,
         amount,
         amount == 0 ? "ZERO_AMOUNT" : "PENDING");
     return round;

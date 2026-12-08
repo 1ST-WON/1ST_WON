@@ -4,7 +4,7 @@ import com.woncoin.broker.account.repository.InvestorReadinessRepository;
 import com.woncoin.broker.account.repository.InvestorReadinessRepository.OwnedAccount;
 import com.woncoin.broker.global.idempotency.BrokerIdempotencyService;
 import com.woncoin.broker.subscription.repository.InvestorSubscriptionRepository;
-import com.woncoin.broker.trading.service.TradeAmounts;
+import com.woncoin.broker.trading.TradeAmounts;
 import com.woncoin.common.exception.BusinessException;
 import com.woncoin.common.exception.CommonErrorCode;
 import com.woncoin.common.exception.ErrorCode;

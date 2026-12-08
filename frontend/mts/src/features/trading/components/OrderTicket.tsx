@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { getAccount, verifyAccountPin } from "@/features/account/api/account";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import "@/features/auth/components/demo-account-confirmation.css";
 import { requestMessage } from "@/shared/api/client";
+import { presentationSecurity } from "@/shared/api/presentationOfferings";
 import { wattOn } from "@/shared/api/wattOn";
 import { useMtsRead } from "@/shared/api/useMtsRead";
 import { Icon } from "@/shared/components/Icon";
@@ -25,6 +26,7 @@ import type { getTradableSecurity } from "../api/tradableSecurities";
 
 const zero = BigInt(0);
 const limit = BigInt(999999);
+const wo202DefaultLimitPrice = BigInt(10_000);
 const shortcuts = [BigInt(1), BigInt(5), BigInt(10)];
 const orderFields = z.object({
   quantity: z.string().regex(/^\d{1,6}$/),
@@ -56,6 +58,7 @@ export default function OrderTicket({
   const { session, handleSessionError } = useAuth();
   const queryClient = useQueryClient();
   const router = useNavigate();
+  const [params] = useSearchParams();
   const account = useMtsRead(["account"], getAccount);
   const dialog = useRef<HTMLDialogElement>(null);
   const inFlight = useRef(false);
@@ -65,10 +68,16 @@ export default function OrderTicket({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [pin, setPin] = useState("");
+  const product = presentationSecurity(security.securityId);
+  const minimumPrice = BigInt(security.orderConditions.minimumLimitPrice);
+  const defaultLimitPrice =
+    product?.mockId === "WO202" && wo202DefaultLimitPrice > minimumPrice
+      ? wo202DefaultLimitPrice.toString()
+      : security.orderConditions.minimumLimitPrice;
   const { control, setValue, register, handleSubmit } = useForm({
     defaultValues: {
       quantity: "",
-      limitPrice: security.orderConditions.minimumLimitPrice,
+      limitPrice: defaultLimitPrice,
     },
   });
   const [units, limitPrice] = useWatch({
@@ -76,15 +85,15 @@ export default function OrderTicket({
     name: ["quantity", "limitPrice"],
   });
   const quantity = BigInt(units || "0");
-  const minimumPrice = BigInt(security.orderConditions.minimumLimitPrice);
   const price = /^\d+$/.test(limitPrice) ? BigInt(limitPrice) : zero;
   const buy = side === "BUY";
   const direction = buy ? "매수" : "매도";
   const verb = buy ? "구매" : "판매";
   const name =
-    security.securityId === wattOn.securityId
+    product?.name ??
+    (security.securityId === wattOn.securityId
       ? wattOn.name
-      : "종목 " + security.securityId.slice(0, 8);
+      : "종목 " + security.securityId.slice(0, 8));
   const valid =
     quantity >= BigInt(security.orderConditions.minimumQuantity) &&
     quantity > zero &&
@@ -228,7 +237,18 @@ export default function OrderTicket({
           </dl>
           <button
             className="ticket-submit"
-            onClick={() => void router("/orders?order=" + receipt.orderId)}
+            onClick={() => {
+              const search = new URLSearchParams({ order: receipt.orderId });
+              const guide = buy ? "wo202-buy" : "wo202-sell";
+              if (
+                product?.mockId === "WO202" &&
+                params.get("guide") === guide
+              ) {
+                search.set("guide", guide);
+                search.set("securityId", security.securityId);
+              }
+              void router("/orders?" + search);
+            }}
           >
             주문 내역 보기
           </button>

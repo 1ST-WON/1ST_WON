@@ -31,7 +31,7 @@ export default function ProductDetailScreen({ id }: { id: string }) {
         onOrder={() =>
           notify("거래 가능 종목 목록에서 실제 주문을 접수할 수 있어요.")
         }
-        extinguished={orderDemo.account.extinguished.has(id)}
+        ordersDisabled={orderDemo.account.extinguished.has(id)}
         favorite={favorites.includes(id)}
         onFavorite={() => toggleFavorite(id)}
       />

@@ -18,6 +18,11 @@ spring:
     properties:
       hibernate.jdbc.time_zone: UTC
 
+mts:
+  passkey:
+    rp-id: ${MTS_PASSKEY_RP_ID:localhost}
+    origin: ${MTS_PASSKEY_ORIGIN:http://localhost:3003}
+
 jwt:
   secret: ${JWT_SECRET}
 
@@ -46,6 +51,11 @@ spring:
   config:
     activate:
       on-profile: deploy
+
+mts:
+  passkey:
+    rp-id: ${MTS_PASSKEY_RP_ID:}
+    origin: ${MTS_PASSKEY_ORIGIN:}
 
 logging:
   structured:
