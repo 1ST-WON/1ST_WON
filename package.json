@@ -58,6 +58,8 @@
     "ct:test": "pnpm --filter ./contracts test",
     "ct:lint": "pnpm --filter ./contracts lint",
     "ct:owner": "node scripts/sepolia-check.mjs --owner",
+    "ct:prepare": "node scripts/blockchain/sepolia-prepare.mjs",
+    "ct:evidence": "node scripts/blockchain/sepolia-evidence-cli.mjs",
     "ct:sign": "node scripts/sepolia-account.mjs sign",
     "ct:account": "node scripts/sepolia-account.mjs",
     "ct:rpc": "node scripts/sepolia-check.mjs",

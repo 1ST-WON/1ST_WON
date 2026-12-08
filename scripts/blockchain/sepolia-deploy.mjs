@@ -1,6 +1,16 @@
-import { ContractFactory, Interface, getAddress, ZeroAddress } from "ethers";
+import {
+  AbiCoder,
+  ContractFactory,
+  Interface,
+  getAddress,
+  keccak256,
+  ZeroAddress,
+} from "ethers";
 
-import { loadTREXArtifact } from "./trex-artifacts.mjs";
+import {
+  loadBusinessDeploymentArtifact,
+  loadTREXArtifact,
+} from "./trex-artifacts.mjs";
 
 import { buildUnsignedTransaction } from "./sepolia-transaction.mjs";
 
@@ -28,11 +38,11 @@ function isVersion(version, major, minor, patch) {
 
 async function requireContract(provider, address) {
   const normalized = getAddress(address);
-
-  if (
-    normalized === ZeroAddress ||
-    (await provider.getCode(normalized)) === "0x"
-  ) {
+  if (normalized === ZeroAddress) {
+    throw new Error("Required contract not found.");
+  }
+  const code = await provider.getCode(normalized);
+  if (typeof code !== "string" || !/^0x(?:[0-9a-fA-F]{2})+$/.test(code)) {
     throw new Error("Required contract not found.");
   }
 
@@ -46,10 +56,11 @@ async function readContract(
   functionName,
   args = [],
 ) {
-  const artifact = loadTREXArtifact(contractName);
+  const iface = new Interface(loadTREXArtifact(contractName).abi);
+  return readCall(provider, iface, address, functionName, args);
+}
 
-  const iface = new Interface(artifact.abi);
-
+async function readCall(provider, iface, address, functionName, args = []) {
   const result = await provider.call({
     to: address,
     data: iface.encodeFunctionData(functionName, args),
@@ -59,8 +70,10 @@ async function readContract(
 }
 
 export async function buildDeploymentRequest(contractName, args = []) {
-  const artifact = loadTREXArtifact(contractName);
+  return deploymentRequest(loadTREXArtifact(contractName), args);
+}
 
+async function deploymentRequest(artifact, args) {
   const factory = new ContractFactory(artifact.abi, artifact.bytecode);
 
   const transaction = await factory.getDeployTransaction(...args);
@@ -69,6 +82,17 @@ export async function buildDeploymentRequest(contractName, args = []) {
     to: null,
     data: transaction.data,
   };
+}
+
+export function buildBusinessDeploymentRequest(
+  contractName,
+  tokenAddress,
+  operatorAddress,
+) {
+  return deploymentRequest(loadBusinessDeploymentArtifact(contractName), [
+    getAddress(tokenAddress),
+    getAddress(operatorAddress),
+  ]);
 }
 
 export function buildInitializationRequest(
@@ -261,4 +285,302 @@ export async function prepareInitializationTransaction(
   }
 
   return buildUnsignedTransaction(provider, owner, request);
+}
+
+function signerRoles(ownerAddress, operatorAddress) {
+  const owner = getAddress(ownerAddress);
+  const operator = getAddress(operatorAddress);
+  if (owner === ZeroAddress || operator === ZeroAddress || owner === operator) {
+    throw new Error(
+      "Distinct nonzero Owner and Operator addresses are required.",
+    );
+  }
+  return { owner, operator };
+}
+
+async function requireSepolia(provider) {
+  if ((await provider.getNetwork()).chainId !== 11155111n) {
+    throw new Error("Transaction requires the Sepolia network.");
+  }
+}
+
+function requireSalt(salt) {
+  if (
+    typeof salt !== "string" ||
+    salt.trim() === "" ||
+    Buffer.byteLength(salt, "utf8") > 256
+  ) {
+    throw new Error(
+      "Factory salt must be nonblank and at most 256 UTF-8 bytes.",
+    );
+  }
+}
+
+async function ownedFactory(provider, factoryAddress, owner) {
+  const factory = await requireContract(provider, factoryAddress);
+  const iface = new Interface(loadTREXArtifact("TREXFactory").abi);
+  const read = (name, args) => readCall(provider, iface, factory, name, args);
+
+  if ((await read("owner")) !== owner) {
+    throw new Error("Factory Owner mismatch.");
+  }
+  return { factory, iface, read };
+}
+
+async function ownedSuiteToken(provider, options, owner) {
+  requireSalt(options.salt);
+  const { read } = await ownedFactory(provider, options.factoryAddress, owner);
+  const token = await requireContract(provider, options.tokenAddress);
+  if ((await read("getToken", [options.salt])) !== token) {
+    throw new Error("Token does not match the Factory salt.");
+  }
+  const iface = new Interface(loadTREXArtifact("Token").abi);
+  if ((await readCall(provider, iface, token, "owner")) !== owner) {
+    throw new Error("Token Owner mismatch.");
+  }
+  return { token, iface };
+}
+
+export async function prepareBusinessDeploymentTransaction(provider, options) {
+  const { owner, operator } = signerRoles(
+    options.ownerAddress,
+    options.operatorAddress,
+  );
+  await requireSepolia(provider);
+  const artifact = loadBusinessDeploymentArtifact(options.contractName);
+  const { token } = await ownedSuiteToken(provider, options, owner);
+  const request = await deploymentRequest(artifact, [token, operator]);
+  return buildUnsignedTransaction(provider, owner, request);
+}
+
+export async function prepareSuiteDeploymentTransaction(provider, options) {
+  const { owner, operator } = signerRoles(
+    options.ownerAddress,
+    options.operatorAddress,
+  );
+  requireSalt(options.salt);
+  for (const value of [options.name, options.symbol]) {
+    if (typeof value !== "string" || value.trim() === "") {
+      throw new Error("Token name and symbol are required.");
+    }
+  }
+  await requireSepolia(provider);
+  const { factory, iface, read } = await ownedFactory(
+    provider,
+    options.factoryAddress,
+    owner,
+  );
+  if ((await read("getToken", [options.salt])) !== ZeroAddress) {
+    throw new Error("Factory salt is already in use.");
+  }
+
+  const authority = await requireContract(
+    provider,
+    await read("getImplementationAuthority"),
+  );
+  const authorityInterface = new Interface(
+    loadTREXArtifact("TREXImplementationAuthority").abi,
+  );
+  const readAuthority = (name) =>
+    readCall(provider, authorityInterface, authority, name);
+  if (!isVersion(await readAuthority("getCurrentVersion"), 4, 1, 3)) {
+    throw new Error("Unsupported TREX version.");
+  }
+  if ((await readAuthority("getTREXFactory")) !== factory) {
+    throw new Error("Authority Factory mismatch.");
+  }
+
+  const idFactory = await requireContract(provider, await read("getIdFactory"));
+  if (
+    !(await readContract(provider, "IdFactory", idFactory, "isTokenFactory", [
+      factory,
+    ]))
+  ) {
+    throw new Error("TREX Factory is not registered with IdFactory.");
+  }
+
+  const claimIssuer = await requireContract(
+    provider,
+    options.claimIssuerAddress,
+  );
+  const ownerKey = keccak256(
+    AbiCoder.defaultAbiCoder().encode(["address"], [owner]),
+  );
+  if (
+    !(await readContract(
+      provider,
+      "ClaimIssuer",
+      claimIssuer,
+      "keyHasPurpose",
+      [ownerKey, 1n],
+    ))
+  ) {
+    throw new Error("Owner is not a ClaimIssuer management key.");
+  }
+
+  return buildUnsignedTransaction(
+    provider,
+    owner,
+    encodeSuiteRequest(iface, factory, options, owner, operator, claimIssuer),
+  );
+}
+
+export function buildSuiteDeploymentRequest(options) {
+  const { owner, operator } = signerRoles(
+    options.ownerAddress,
+    options.operatorAddress,
+  );
+  requireSalt(options.salt);
+  return encodeSuiteRequest(
+    new Interface(loadTREXArtifact("TREXFactory").abi),
+    getAddress(options.factoryAddress),
+    options,
+    owner,
+    operator,
+    getAddress(options.claimIssuerAddress),
+  );
+}
+
+function encodeSuiteRequest(
+  iface,
+  factory,
+  options,
+  owner,
+  operator,
+  claimIssuer,
+) {
+  const tokenDetails = {
+    owner,
+    name: options.name,
+    symbol: options.symbol,
+    decimals: 0,
+    irs: ZeroAddress,
+    ONCHAINID: ZeroAddress,
+    irAgents: [operator],
+    tokenAgents: [],
+    complianceModules: [],
+    complianceSettings: [],
+  };
+  const claimDetails = {
+    claimTopics: [1n],
+    issuers: [claimIssuer],
+    issuerClaims: [[1n]],
+  };
+  return {
+    to: factory,
+    data: iface.encodeFunctionData("deployTREXSuite", [
+      options.salt,
+      tokenDetails,
+      claimDetails,
+    ]),
+  };
+}
+
+async function requireFinalizedBusinessDeployment(
+  provider,
+  hash,
+  candidate,
+  owner,
+  expectedInitcode,
+) {
+  if (typeof hash !== "string" || !/^0x[0-9a-fA-F]{64}$/.test(hash)) {
+    throw new Error("A deployment transaction hash is required.");
+  }
+  const expectedHash = hash.toLowerCase();
+  const receipt = await provider.getTransactionReceipt(hash);
+  if (
+    !receipt ||
+    receipt.hash?.toLowerCase() !== expectedHash ||
+    receipt.status !== 1 ||
+    receipt.to !== null ||
+    receipt.contractAddress !== candidate ||
+    receipt.from !== owner ||
+    !Number.isSafeInteger(receipt.blockNumber) ||
+    receipt.blockNumber < 0 ||
+    !receipt.blockHash
+  ) {
+    throw new Error("Invalid Owner deployment receipt.");
+  }
+
+  const finalized = await provider.getBlock("finalized");
+  if (
+    !Number.isSafeInteger(finalized?.number) ||
+    finalized.number < receipt.blockNumber
+  ) {
+    throw new Error("Business deployment is not finalized.");
+  }
+  const canonical = await provider.getBlock(receipt.blockNumber);
+  if (!canonical || canonical.hash !== receipt.blockHash) {
+    throw new Error("Business deployment block is not canonical.");
+  }
+
+  const transaction = await provider.getTransaction(hash);
+  if (
+    !transaction ||
+    transaction.hash?.toLowerCase() !== expectedHash ||
+    transaction.blockHash !== receipt.blockHash ||
+    transaction.from !== owner ||
+    transaction.to !== null ||
+    transaction.data?.toLowerCase() !== expectedInitcode.toLowerCase()
+  ) {
+    throw new Error(
+      "Business deployment does not match the approved initcode.",
+    );
+  }
+}
+
+export async function prepareTokenAgentTransaction(provider, options) {
+  if (!["InitialIssuance", "FinalRedemption"].includes(options.contractName)) {
+    throw new Error("Unsupported Token Agent contract.");
+  }
+  const { owner, operator } = signerRoles(
+    options.ownerAddress,
+    options.operatorAddress,
+  );
+  await requireSepolia(provider);
+  const { token, iface } = await ownedSuiteToken(provider, options, owner);
+  const candidate = await requireContract(provider, options.contractAddress);
+  if ([token, owner, operator].includes(candidate)) {
+    throw new Error("Invalid Token Agent address.");
+  }
+  const artifact = loadBusinessDeploymentArtifact(options.contractName);
+  const deployment = await deploymentRequest(artifact, [token, operator]);
+  await requireFinalizedBusinessDeployment(
+    provider,
+    options.deploymentTxHash,
+    candidate,
+    owner,
+    deployment.data,
+  );
+  const businessInterface = new Interface(artifact.abi);
+  if (
+    (await readCall(provider, businessInterface, candidate, "token")) !==
+      token ||
+    (await readCall(provider, businessInterface, candidate, "operator")) !==
+      operator
+  ) {
+    throw new Error("Business contract Token or Operator mismatch.");
+  }
+  if (await readCall(provider, iface, token, "isAgent", [candidate])) {
+    return { status: "already-configured" };
+  }
+
+  const transaction = await buildUnsignedTransaction(
+    provider,
+    owner,
+    encodeTokenAgentRequest(iface, token, candidate),
+  );
+  return { status: "prepared", transaction };
+}
+
+export function buildTokenAgentRequest(tokenAddress, contractAddress) {
+  return encodeTokenAgentRequest(
+    new Interface(loadTREXArtifact("Token").abi),
+    getAddress(tokenAddress),
+    getAddress(contractAddress),
+  );
+}
+
+function encodeTokenAgentRequest(iface, token, candidate) {
+  return { to: token, data: iface.encodeFunctionData("addAgent", [candidate]) };
 }
