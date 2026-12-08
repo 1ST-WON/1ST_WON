@@ -1,4 +1,7 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import { loadArtifact } from "./artifacts.mjs";
 
 const ERC3643 = "npm/@erc3643org/erc-3643@4.1.3/contracts";
@@ -34,6 +37,68 @@ const SOURCES = Object.freeze({
 
   ClaimIssuer: `${ONCHAINID}/ClaimIssuer.sol`,
 });
+
+const BUSINESS_SOURCES = Object.freeze({
+  InitialIssuance: "project/contracts/InitialIssuance.sol",
+  TradeSettlement: "project/contracts/TradeSettlement.sol",
+  FinalRedemption: "project/contracts/FinalRedemption.sol",
+});
+
+export function loadBusinessDeploymentArtifact(contractName) {
+  if (!Object.hasOwn(BUSINESS_SOURCES, contractName)) {
+    throw new Error(`Unsupported business contract: ${contractName}`);
+  }
+
+  const inputSourceName = BUSINESS_SOURCES[contractName];
+  const sourceName = inputSourceName.slice("project/".length);
+  const artifact = readJson(
+    new URL(
+      `../../contracts/artifacts/${sourceName}/${contractName}.json`,
+      import.meta.url,
+    ),
+  );
+  const buildInfoId = artifact.buildInfoId;
+  if (
+    artifact.contractName !== contractName ||
+    artifact.sourceName !== sourceName ||
+    artifact.inputSourceName !== inputSourceName ||
+    typeof buildInfoId !== "string" ||
+    !/^solc-0_8_17-[0-9a-f]{40}$/.test(buildInfoId)
+  ) {
+    throw new Error("Invalid business artifact provenance.");
+  }
+
+  const build = readJson(join(BUILD_INFO, `${buildInfoId}.json`));
+  const output = readJson(join(BUILD_INFO, `${buildInfoId}.output.json`));
+  const settings = build.input?.settings;
+  if (
+    build.id !== buildInfoId ||
+    output.id !== buildInfoId ||
+    build.solcVersion !== "0.8.17" ||
+    settings?.evmVersion !== "london" ||
+    settings.optimizer?.enabled !== true ||
+    settings.optimizer.runs !== 200
+  ) {
+    throw new Error("Invalid business artifact compilation settings.");
+  }
+
+  const contract = output.output?.contracts?.[inputSourceName]?.[contractName];
+  const bytecode = contract?.evm?.bytecode?.object;
+  if (
+    !Array.isArray(contract?.abi) ||
+    !isDeepStrictEqual(artifact.abi, contract.abi) ||
+    typeof bytecode !== "string" ||
+    !/^(?:[0-9a-fA-F]{2})+$/.test(bytecode) ||
+    artifact.bytecode !== `0x${bytecode}`
+  ) {
+    throw new Error("Business artifact does not match its build output.");
+  }
+  return { abi: artifact.abi, bytecode: artifact.bytecode };
+}
+
+function readJson(path) {
+  return JSON.parse(readFileSync(path, "utf8"));
+}
 
 export function loadTREXArtifact(contractName) {
   if (!Object.hasOwn(SOURCES, contractName)) {

@@ -1,15 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { Interface, ZeroAddress } from "ethers";
+import { AbiCoder, Interface, keccak256, ZeroAddress } from "ethers";
 
-import { loadTREXArtifact, loadTREXArtifacts } from "./trex-artifacts.mjs";
+import {
+  loadBusinessDeploymentArtifact,
+  loadTREXArtifact,
+  loadTREXArtifacts,
+} from "./trex-artifacts.mjs";
 
 import {
   buildDeploymentRequest,
   buildInitializationRequest,
+  prepareBusinessDeploymentTransaction,
   prepareDeploymentTransaction,
   prepareInitializationTransaction,
+  prepareSuiteDeploymentTransaction,
+  prepareTokenAgentTransaction,
 } from "./sepolia-deploy.mjs";
 
 const OWNER = "0x0000000000000000000000000000000000000001";
@@ -479,3 +486,383 @@ test("rejects initialization of a missing contract", async () => {
   // then
   await assert.rejects(prepareAuthorityInitialization(provider), /not found/i);
 });
+
+const OPERATOR = "0x0000000000000000000000000000000000000021";
+const TOKEN = "0x0000000000000000000000000000000000000022";
+const CLAIM_ISSUER = "0x0000000000000000000000000000000000000023";
+const CANDIDATE = "0x0000000000000000000000000000000000000024";
+const RECEIPT_HASH = "0x" + "a".repeat(64);
+const BLOCK_HASH = "0x" + "b".repeat(64);
+const SUITE_OPTIONS = {
+  ownerAddress: OWNER,
+  operatorAddress: OPERATOR,
+  factoryAddress: FACTORY,
+  claimIssuerAddress: CLAIM_ISSUER,
+  salt: "  watt-on-001  ",
+  name: "WattON Biz",
+  symbol: "WATT",
+};
+const BUSINESS_OPTIONS = {
+  ...SUITE_OPTIONS,
+  tokenAddress: TOKEN,
+  contractName: "InitialIssuance",
+};
+const AGENT_OPTIONS = {
+  ...BUSINESS_OPTIONS,
+  contractAddress: CANDIDATE,
+  deploymentTxHash: RECEIPT_HASH,
+};
+
+const interfacesByName = new Map();
+
+function officialInterface(contractName) {
+  if (!interfacesByName.has(contractName)) {
+    interfacesByName.set(
+      contractName,
+      new Interface(loadTREXArtifact(contractName).abi),
+    );
+  }
+  return interfacesByName.get(contractName);
+}
+
+function businessInitcode(contractName) {
+  const artifact = loadBusinessDeploymentArtifact(contractName);
+  const iface = new Interface(artifact.abi);
+  return artifact.bytecode + iface.encodeDeploy([TOKEN, OPERATOR]).slice(2);
+}
+
+function deploymentProvider(t, overrides = {}) {
+  const contractName = overrides.contractName ?? "InitialIssuance";
+  const targets = {
+    [FACTORY]: "TREXFactory",
+    [AUTHORITY]: "TREXImplementationAuthority",
+    [ID_FACTORY]: "IdFactory",
+    [TOKEN]: "Token",
+    [CLAIM_ISSUER]: "ClaimIssuer",
+    [CANDIDATE]: contractName,
+  };
+  const ownerKey = keccak256(
+    AbiCoder.defaultAbiCoder().encode(["address"], [OWNER]),
+  );
+  const deployment = {
+    hash: RECEIPT_HASH,
+    blockHash: BLOCK_HASH,
+    to: null,
+    from: OWNER,
+  };
+  const estimates = [];
+  const signing = t.mock.fn();
+  const sending = t.mock.fn();
+  const provider = {
+    getNetwork: async () => ({ chainId: overrides.chainId ?? 11155111n }),
+    getCode: async (address) =>
+      address !== overrides.missingAddress && Object.hasOwn(targets, address)
+        ? "0x6000"
+        : "0x",
+    getTransactionCount: async (sender, blockTag) => {
+      assert.equal(sender, OWNER);
+      assert.equal(blockTag, "pending");
+      return 3;
+    },
+    getFeeData: async () => ({ maxFeePerGas: 2n, maxPriorityFeePerGas: 1n }),
+    estimateGas: async (request) => {
+      estimates.push(request);
+      return 100000n;
+    },
+    call: async ({ to, data }) => {
+      const iface =
+        to === CANDIDATE
+          ? new Interface(loadBusinessDeploymentArtifact(contractName).abi)
+          : officialInterface(targets[to]);
+      const { name, args } = iface.parseTransaction({ data });
+      const answers = {
+        [FACTORY]: {
+          owner: overrides.factoryOwner ?? OWNER,
+          getToken: overrides.saltToken ?? TOKEN,
+          getImplementationAuthority: AUTHORITY,
+          getIdFactory: ID_FACTORY,
+        },
+        [AUTHORITY]: {
+          getCurrentVersion: overrides.version ?? APPROVED_VERSION,
+          getTREXFactory: overrides.linkedFactory ?? FACTORY,
+        },
+        [ID_FACTORY]: { isTokenFactory: overrides.factoryRegistered ?? true },
+        [CLAIM_ISSUER]: { keyHasPurpose: overrides.claimIssuerOwner ?? true },
+        [TOKEN]: {
+          owner: overrides.tokenOwner ?? OWNER,
+          isAgent: overrides.alreadyAgent ?? false,
+        },
+        [CANDIDATE]: {
+          token: overrides.candidateToken ?? TOKEN,
+          operator: overrides.candidateOperator ?? OPERATOR,
+        },
+      };
+      const expectedArgs = {
+        getToken: [SUITE_OPTIONS.salt],
+        isTokenFactory: [FACTORY],
+        keyHasPurpose: [ownerKey, 1n],
+        isAgent: [CANDIDATE],
+      };
+      assert.deepEqual(Array.from(args), expectedArgs[name] ?? []);
+      assert.ok(Object.hasOwn(answers[to], name));
+      return iface.encodeFunctionResult(name, [answers[to][name]]);
+    },
+    getTransactionReceipt: async (hash) => {
+      assert.equal(hash, RECEIPT_HASH);
+      return {
+        ...deployment,
+        contractAddress: CANDIDATE,
+        blockNumber: 9,
+        status: 1,
+        ...overrides.receipt,
+      };
+    },
+    getBlock: async (tag) =>
+      tag === "finalized"
+        ? { number: overrides.finalizedNumber ?? 10 }
+        : { number: 9, hash: overrides.canonicalHash ?? BLOCK_HASH },
+    getTransaction: async (hash) => {
+      assert.equal(hash, RECEIPT_HASH);
+      return {
+        ...deployment,
+        data: overrides.initcode ?? businessInitcode(contractName),
+      };
+    },
+    getSigner: signing,
+    signTransaction: signing,
+    send: sending,
+    broadcastTransaction: sending,
+  };
+
+  t.after(() => {
+    assert.equal(signing.mock.callCount(), 0);
+    assert.equal(sending.mock.callCount(), 0);
+  });
+  return { provider, estimates };
+}
+
+for (const contractName of [
+  "InitialIssuance",
+  "TradeSettlement",
+  "FinalRedemption",
+]) {
+  test(`prepares unsigned business deployment for ${contractName}`, async (t) => {
+    const { provider, estimates } = deploymentProvider(t);
+
+    const transaction = await prepareBusinessDeploymentTransaction(provider, {
+      ...BUSINESS_OPTIONS,
+      contractName,
+    });
+
+    assert.equal(transaction.to, null);
+    assert.equal(transaction.data, businessInitcode(contractName));
+    assert.equal(transaction.chainId, "11155111");
+    assert.equal(transaction.type, 2);
+    assert.equal(Object.hasOwn(transaction, "signature"), false);
+    assert.deepEqual(estimates, [
+      { from: OWNER, to: null, data: transaction.data, value: 0n },
+    ]);
+  });
+}
+
+test("preserves the official artifact list and rejects unapproved business artifacts", () => {
+  assert.deepEqual(
+    new Set(Object.keys(loadTREXArtifacts())),
+    new Set(Object.keys(CONSTRUCTOR_ARGS)),
+  );
+  assert.throws(() => loadTREXArtifact("InitialIssuance"), /unsupported/i);
+  for (const name of [
+    "TradingControls",
+    "TokenCreationOperator",
+    "UnknownContract",
+    "Token",
+  ]) {
+    assert.throws(
+      () => loadBusinessDeploymentArtifact(name),
+      /unsupported business/i,
+    );
+  }
+});
+
+test("encodes the approved Suite ABI and preserves the exact salt", async (t) => {
+  const { provider, estimates } = deploymentProvider(t, {
+    saltToken: ZeroAddress,
+  });
+
+  const transaction = await prepareSuiteDeploymentTransaction(
+    provider,
+    SUITE_OPTIONS,
+  );
+
+  assert.equal(transaction.to, FACTORY);
+  const { name, args } =
+    officialInterface("TREXFactory").parseTransaction(transaction);
+  assert.equal(name, "deployTREXSuite");
+  assert.equal(args[0], SUITE_OPTIONS.salt);
+  const tokenDetails = args[1];
+  assert.deepEqual(
+    {
+      ...tokenDetails.toObject(),
+      irAgents: Array.from(tokenDetails.irAgents),
+      tokenAgents: Array.from(tokenDetails.tokenAgents),
+      complianceModules: Array.from(tokenDetails.complianceModules),
+      complianceSettings: Array.from(tokenDetails.complianceSettings),
+    },
+    {
+      owner: OWNER,
+      name: SUITE_OPTIONS.name,
+      symbol: SUITE_OPTIONS.symbol,
+      decimals: 0n,
+      irs: ZeroAddress,
+      ONCHAINID: ZeroAddress,
+      irAgents: [OPERATOR],
+      tokenAgents: [],
+      complianceModules: [],
+      complianceSettings: [],
+    },
+  );
+  assert.deepEqual(args[2].toArray(true), [[1n], [CLAIM_ISSUER], [[1n]]]);
+  assert.equal(estimates.length, 1);
+});
+
+for (const [label, overrides, options, message] of [
+  ["non-Sepolia chain", { chainId: 1n }, {}, /Sepolia/],
+  ["same signer roles", {}, { operatorAddress: OWNER }, /Distinct/],
+  ["zero Owner", {}, { ownerAddress: ZeroAddress }, /nonzero/],
+  ["wrong Factory Owner", { factoryOwner: OPERATOR }, {}, /Factory Owner/],
+  ["missing Factory", { missingAddress: FACTORY }, {}, /not found/],
+  ["duplicate salt", { saltToken: TOKEN }, {}, /already in use/],
+  ["blank salt", {}, { salt: "   " }, /nonblank/],
+  ["salt beyond 256 UTF-8 bytes", {}, { salt: "가".repeat(86) }, /256 UTF-8/],
+  ["blank symbol", {}, { symbol: "" }, /name and symbol/],
+  ["wrong Authority version", { version: INITIAL_VERSION }, {}, /version/],
+  ["wrong Authority link", { linkedFactory: TOKEN }, {}, /Authority Factory/],
+  [
+    "missing IdFactory link",
+    { factoryRegistered: false },
+    {},
+    /not registered/,
+  ],
+  ["wrong ClaimIssuer key", { claimIssuerOwner: false }, {}, /management key/],
+]) {
+  test(`rejects Suite preparation for ${label} before estimating gas`, async (t) => {
+    const { provider, estimates } = deploymentProvider(t, {
+      saltToken: ZeroAddress,
+      ...overrides,
+    });
+    await assert.rejects(
+      prepareSuiteDeploymentTransaction(provider, {
+        ...SUITE_OPTIONS,
+        ...options,
+      }),
+      message,
+    );
+    assert.equal(estimates.length, 0);
+  });
+}
+
+test("rejects a business deployment for an unrelated Token or different Token Owner", async (t) => {
+  for (const [overrides, message] of [
+    [{ saltToken: CANDIDATE }, /Factory salt/],
+    [{ tokenOwner: OPERATOR }, /Token Owner/],
+  ]) {
+    const { provider, estimates } = deploymentProvider(t, overrides);
+    await assert.rejects(
+      prepareBusinessDeploymentTransaction(provider, BUSINESS_OPTIONS),
+      message,
+    );
+    assert.equal(estimates.length, 0);
+  }
+});
+
+for (const contractName of ["InitialIssuance", "FinalRedemption"]) {
+  test(`prepares the Token addAgent call for verified ${contractName}`, async (t) => {
+    const { provider, estimates } = deploymentProvider(t, { contractName });
+    const result = await prepareTokenAgentTransaction(provider, {
+      ...AGENT_OPTIONS,
+      contractName,
+    });
+    assert.equal(result.status, "prepared");
+    assert.equal(result.transaction.to, TOKEN);
+    const { name, args } = officialInterface("Token").parseTransaction(
+      result.transaction,
+    );
+    assert.equal(name, "addAgent");
+    assert.deepEqual(Array.from(args), [CANDIDATE]);
+    assert.equal(estimates.length, 1);
+  });
+}
+
+test("skips transaction creation for an already verified Token Agent", async (t) => {
+  const { provider, estimates } = deploymentProvider(t, { alreadyAgent: true });
+  provider.getTransactionCount = async () =>
+    assert.fail("Must not request a nonce");
+  provider.getFeeData = async () => assert.fail("Must not request fees");
+
+  const result = await prepareTokenAgentTransaction(provider, AGENT_OPTIONS);
+
+  assert.deepEqual(result, { status: "already-configured" });
+  assert.equal(estimates.length, 0);
+});
+
+for (const [label, overrides, options, message] of [
+  [
+    "TradeSettlement",
+    {},
+    { contractName: "TradeSettlement" },
+    /unsupported Token Agent/i,
+  ],
+  [
+    "Owner address",
+    {},
+    { contractAddress: OWNER },
+    /not found|invalid Token Agent/i,
+  ],
+  ["candidate without code", { missingAddress: CANDIDATE }, {}, /not found/],
+  [
+    "wrong receipt sender",
+    { receipt: { from: OPERATOR } },
+    {},
+    /Owner deployment receipt/,
+  ],
+  [
+    "wrong receipt address",
+    { receipt: { contractAddress: TOKEN } },
+    {},
+    /Owner deployment receipt/,
+  ],
+  ["nonfinal receipt", { finalizedNumber: 8 }, {}, /not finalized/],
+  [
+    "noncanonical receipt",
+    { canonicalHash: RECEIPT_HASH },
+    {},
+    /not canonical/,
+  ],
+  [
+    "wrong bytecode despite granted role",
+    { initcode: "0x6000", alreadyAgent: true },
+    {},
+    /approved initcode/,
+  ],
+  [
+    "mismatched Token getter",
+    { candidateToken: FACTORY },
+    {},
+    /Token or Operator mismatch/,
+  ],
+  [
+    "mismatched Operator getter",
+    { candidateOperator: OWNER },
+    {},
+    /Token or Operator mismatch/,
+  ],
+]) {
+  test(`rejects Agent preparation for ${label} before estimating gas`, async (t) => {
+    const { provider, estimates } = deploymentProvider(t, overrides);
+    await assert.rejects(
+      prepareTokenAgentTransaction(provider, { ...AGENT_OPTIONS, ...options }),
+      message,
+    );
+    assert.equal(estimates.length, 0);
+  });
+}

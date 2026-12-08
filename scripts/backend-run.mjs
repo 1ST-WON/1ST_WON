@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { parseEnv } from "node:util";
+import { debuglog, parseEnv } from "node:util";
 import { fileURLToPath } from "node:url";
 
 const service = process.argv[2];
@@ -57,6 +57,11 @@ const serviceKeys = {
     "BLOCKCHAIN_TREX_FACTORY_ADDRESS",
     "BLOCKCHAIN_OWNER_ADDRESS",
     "BLOCKCHAIN_OPERATOR_ADDRESS",
+    "BLOCKCHAIN_OPERATOR_KEYSTORE_PATH",
+    "BLOCKCHAIN_OPERATOR_KEYSTORE_PASSWORD",
+    "BLOCKCHAIN_DISPATCH_ENABLED",
+    "BLOCKCHAIN_DISPATCH_POLL_DELAY",
+    "BLOCKCHAIN_DISPATCH_LOCK_AT_MOST",
     "BLOCKCHAIN_REGISTRATION_POLL_INTERVAL_MS",
   ],
   mts: [
@@ -70,6 +75,13 @@ const serviceKeys = {
 
 if (!Object.hasOwn(serviceKeys, service)) {
   console.error("Usage: node scripts/backend-run.mjs <issuer|broker|mts>");
+  process.exit(1);
+}
+
+if (debuglog("child_process").enabled) {
+  console.error(
+    "Disable Node child_process debugging before starting a backend.",
+  );
   process.exit(1);
 }
 
