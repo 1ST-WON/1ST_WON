@@ -3246,6 +3246,50 @@
         }
       }
     },
+    "/api/v1/project-reviews/{id}/risk-diagnosis": {
+      "post": {
+        "x-api-id": "SEC-068",
+        "operationId": "diagnoseProjectRisk",
+        "summary": "사업 심사 AI 예비 위험도 진단",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "진단 완료 또는 자료 부족",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["riskPercent", "reasons", "followUps"],
+                  "properties": {
+                    "riskPercent": {
+                      "type": ["integer", "null"],
+                      "minimum": 0,
+                      "maximum": 100,
+                      "description": "세 항목 위험 점수의 산술평균을 내림한 값. 자료 부족이면 null."
+                    },
+                    "reasons": { "type": "array", "items": { "type": "string" } },
+                    "followUps": { "type": "array", "items": { "type": "string" } }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "심사 ID 형식 오류" },
+          "401": { "description": "Broker JWT 인증 실패" },
+          "403": { "description": "활성 직원 권한 없음" },
+          "404": { "description": "심사 또는 사업 없음" },
+          "503": { "description": "진단 서비스 사용 불가" }
+        }
+      }
+    },
     "/api/v1/internal/issuer/events": {
       "post": {
         "operationId": "receiveIssuerEvent",

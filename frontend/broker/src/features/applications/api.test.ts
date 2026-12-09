@@ -18,6 +18,7 @@ test("사업 심사 접수 후 상세 링크와 결정 재요청의 멱등 키�
     [];
   let received = false;
   let forbidden = false;
+  const projectLookups: string[] = [];
   t.mock.method(
     globalThis,
     "Request",
@@ -60,6 +61,10 @@ test("사업 심사 접수 후 상세 링크와 결정 재요청의 멱등 키�
         { status: 403 },
       );
     }
+    if (url.searchParams.get("includeProject") === "true") {
+      projectLookups.push(url.pathname);
+      return Response.json({ code: "COMMON-009" }, { status: 503 });
+    }
     if (url.pathname === "/api/v1/project-reviews") {
       assert.equal(url.searchParams.get("status"), "RECEIVED");
       return Response.json({
@@ -93,10 +98,10 @@ test("사업 심사 접수 후 상세 링크와 결정 재요청의 멱등 키�
 
   // when
   const list = await listReviews(
-    { status: "RECEIVED", page: 0, size: 20 },
+    { status: "RECEIVED", page: 0, size: 20, includeProject: true },
     signal,
   );
-  const before = await getReview(id, signal);
+  const before = await getReview(id, signal, true);
   await assert.rejects(submitReview(id, "first-key", decision), TypeError);
   const accepted = await submitReview(id, "first-key", decision);
   const after = await getReview(id, signal);
@@ -107,6 +112,7 @@ test("사업 심사 접수 후 상세 링크와 결정 재요청의 멱등 키�
   forbidden = true;
 
   // then
+  assert.deepEqual(projectLookups, ["/api/v1/project-reviews", reviewPath]);
   assert.equal(list.items[0].reviewId, id);
   assert.equal(canDecideReview(before), true);
   assert.equal(accepted.reviewId, id);

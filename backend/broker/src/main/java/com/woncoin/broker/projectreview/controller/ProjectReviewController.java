@@ -4,9 +4,11 @@ import com.woncoin.broker.projectreview.dto.ProjectReviews.DecisionRequest;
 import com.woncoin.broker.projectreview.dto.ProjectReviews.Page;
 import com.woncoin.broker.projectreview.dto.ProjectReviews.ReviewDetail;
 import com.woncoin.broker.projectreview.dto.ProjectReviews.ReviewUpdate;
+import com.woncoin.broker.projectreview.dto.ProjectReviews.RiskDiagnosis;
 import com.woncoin.broker.projectreview.dto.ProjectReviews.Status;
 import com.woncoin.broker.projectreview.dto.ProjectReviews.SupplementRequest;
 import com.woncoin.broker.projectreview.service.ProjectReviewService;
+import com.woncoin.broker.projectreview.service.ProjectRiskService;
 import jakarta.validation.Valid;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -28,6 +30,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class ProjectReviewController {
   private final ProjectReviewService reviews;
+  private final ProjectRiskService risk;
 
   @GetMapping
   public Page list(
@@ -45,6 +48,11 @@ public class ProjectReviewController {
       @PathVariable UUID id,
       @RequestParam(defaultValue = "false") boolean includeProject) {
     return reviews.detail(jwt.getSubject(), id, includeProject);
+  }
+
+  @PostMapping("/{id}/risk-diagnosis")
+  public RiskDiagnosis diagnoseRisk(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+    return risk.diagnose(jwt.getSubject(), id);
   }
 
   @PostMapping("/{id}/supplement-requests")

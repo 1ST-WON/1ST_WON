@@ -69,6 +69,8 @@ public final class ProjectReviews {
   public record ProjectInfo(
       String name, String summary, String fundingPurpose, String businessCost) {}
 
+  public record RiskDiagnosis(Integer riskPercent, List<String> reasons, List<String> followUps) {}
+
   public record ReviewAction(String action, String reason, Instant at) {}
 
   public record ReviewLinks(DecisionLink decide) {}

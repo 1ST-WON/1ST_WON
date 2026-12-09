@@ -29,6 +29,13 @@ server:
   port: ${BROKER_PORT:8082}
   shutdown: graceful
 
+broker:
+  project-risk:
+    enabled: ${BROKER_RISK_AI_ENABLED:false}
+    api-key: ${OPENAI_API_KEY:}
+    model: ${BROKER_RISK_AI_MODEL:gpt-4o-mini}
+    timeout: ${BROKER_RISK_AI_TIMEOUT:20s}
+
 blockchain:
   dispatch:
     enabled: ${BLOCKCHAIN_DISPATCH_ENABLED:false}

@@ -1,5 +1,6 @@
 [versions]
 spring-boot = "4.1.3"
+spring-ai = "2.0.2"
 java = "21"
 gradle = "9.8.2"
 spotless = "8.12.0"
@@ -11,6 +12,8 @@ shedlock = "6.10.0"
 [libraries]
 archunit = { module = "com.tngtech.archunit:archunit", version.ref = "archunit" }
 spring-boot-starter-actuator = { module = "org.springframework.boot:spring-boot-starter-actuator" }
+spring-ai-chat-client = { module = "org.springframework.ai:spring-ai-client-chat", version.ref = "spring-ai" }
+spring-ai-openai = { module = "org.springframework.ai:spring-ai-openai", version.ref = "spring-ai" }
 spring-security-webauthn = { module = "org.springframework.security:spring-security-webauthn" }
 aws-sdk-bom = { module = "software.amazon.awssdk:bom", version.ref = "aws-sdk" }
 aws-sdk-s3 = { module = "software.amazon.awssdk:s3" }
