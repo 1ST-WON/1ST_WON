@@ -1,14 +1,24 @@
 package com.woncoin.broker.projectreview;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.woncoin.broker.global.client.IssuerCompanyClient;
+import com.woncoin.broker.global.client.IssuerCompanyClient.Project;
 import com.woncoin.broker.global.support.IntegrationTestSupport;
+import com.woncoin.broker.projectreview.dto.ProjectReviews.DocumentType;
 import com.woncoin.broker.projectreview.repository.ProjectReviewRepository;
+import com.woncoin.broker.projectreview.service.ProjectRiskModel;
+import com.woncoin.broker.projectreview.service.ProjectRiskModel.Assessment;
+import com.woncoin.broker.projectreview.service.ProjectRiskModel.Material;
 import com.woncoin.common.security.JwtTokenProvider;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -18,6 +28,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 @TestPropertySource(
@@ -31,6 +42,79 @@ class ProjectReviewIntegrationTest extends IntegrationTestSupport {
   @Autowired JdbcTemplate jdbc;
   @Autowired JwtTokenProvider tokens;
   @Autowired ProjectReviewRepository reviews;
+  @MockitoBean IssuerCompanyClient issuer;
+  @MockitoBean ProjectRiskModel riskModel;
+
+  @Test
+  void 진단은_심사_상태와_이력을_바꾸지_않는다() throws Exception {
+    // given
+    UUID review = UUID.randomUUID();
+    UUID project = UUID.randomUUID();
+    String auth = staff();
+    var material =
+        new Material(
+            "신제품 출시\n[개인정보 생략]\n[개인정보 생략]",
+            "외주 생산",
+            "400000000",
+            List.of(DocumentType.BUSINESS_PLAN));
+    given(issuer.getProject(project))
+        .willReturn(
+            new Project(
+                project,
+                UUID.randomUUID(),
+                "사업명",
+                "신제품 출시\n담당자: 테스트\n010-0000-0000",
+                material.fundingPurpose(),
+                material.businessCost()));
+    given(riskModel.assess(material))
+        .willReturn(
+            new Assessment(true, 40, 60, 96, List.of("외주 견적이 확인되지 않습니다."), List.of("견적 확인")),
+            new Assessment(false, null, null, null, List.of(), List.of("납품 계획 확인")),
+            new Assessment(true, 40, 101, 96, List.of("범위 오류"), List.of()));
+    receive(event(UUID.randomUUID(), review, project, UUID.randomUUID()))
+        .andExpect(status().isOk());
+
+    // when
+    String path = REVIEWS + "/{id}/risk-diagnosis";
+    mvc.perform(post(path, review).header(HttpHeaders.AUTHORIZATION, auth))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.riskPercent").value(65))
+        .andExpect(jsonPath("$.reasons[0]").value("외주 견적이 확인되지 않습니다."));
+    mvc.perform(post(path, review).header(HttpHeaders.AUTHORIZATION, auth))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.riskPercent").value(nullValue()))
+        .andExpect(jsonPath("$.followUps[0]").value("납품 계획 확인"));
+    mvc.perform(post(path, review).header(HttpHeaders.AUTHORIZATION, auth))
+        .andExpect(status().isServiceUnavailable());
+
+    // then
+    mvc.perform(get(REVIEWS + "/{id}", review).header(HttpHeaders.AUTHORIZATION, auth))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("RECEIVED"))
+        .andExpect(jsonPath("$.history.length()").value(0))
+        .andExpect(jsonPath("$._links.decide").exists());
+  }
+
+  @Test
+  void 활성_직원이_아니면_모델을_호출하지_않는다() throws Exception {
+    // given
+    UUID review = UUID.randomUUID();
+    String auth = staff();
+    jdbc.update("UPDATE broker.users SET status='INACTIVE' WHERE login_id='review-test'");
+    receive(event(UUID.randomUUID(), review, UUID.randomUUID(), UUID.randomUUID()))
+        .andExpect(status().isOk());
+
+    // when
+    mvc.perform(post(REVIEWS + "/{id}/risk-diagnosis", review))
+        .andExpect(status().isUnauthorized());
+    mvc.perform(
+            post(REVIEWS + "/{id}/risk-diagnosis", review).header(HttpHeaders.AUTHORIZATION, auth))
+        .andExpect(status().isForbidden());
+
+    // then
+    then(issuer).shouldHaveNoInteractions();
+    then(riskModel).shouldHaveNoInteractions();
+  }
 
   @ParameterizedTest
   @ValueSource(strings = {"APPROVED", "REJECTED"})

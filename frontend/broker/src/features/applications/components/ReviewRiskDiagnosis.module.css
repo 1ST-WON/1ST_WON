@@ -1,0 +1,100 @@
+.header {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 90% 0%, rgb(73 183 255 / 32%), transparent 52%),
+    linear-gradient(110deg, #142d6b, #16489b 56%, #205fc1);
+}
+
+.gauge {
+  --risk-low: #116b63;
+  --risk-middle: #1f56a0;
+  --risk-high: #a31b47;
+}
+
+.scale {
+  position: relative;
+  background: #41658a;
+}
+
+.scoreFill {
+  position: absolute;
+  inset: 0;
+  background: #a5f3fc;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .header::before {
+    position: absolute;
+    z-index: -1;
+    inset: 0 auto 0 0;
+    width: 44%;
+    background: linear-gradient(
+      100deg,
+      transparent,
+      rgb(178 233 255 / 24%),
+      transparent
+    );
+    pointer-events: none;
+    content: "";
+    animation: diagnosis-sheen 3.6s linear infinite;
+  }
+
+  .step {
+    animation: diagnosis-step-focus 500ms ease-out 2 alternate;
+  }
+
+  .step:nth-child(2) {
+    animation-delay: 1s;
+  }
+
+  .step:last-child {
+    animation-delay: 2s;
+    animation-direction: normal;
+    animation-fill-mode: forwards;
+    animation-iteration-count: 1;
+  }
+
+  .result {
+    animation: diagnosis-reveal 280ms ease-out both;
+  }
+
+  .scoreFill {
+    animation: diagnosis-fill 550ms ease-out both;
+  }
+}
+
+@keyframes diagnosis-sheen {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(228%);
+  }
+}
+
+@keyframes diagnosis-step-focus {
+  to {
+    border-color: #70afd2;
+    background-color: #edf8fd;
+    box-shadow: inset 0 0 0 1px rgb(36 130 197 / 10%);
+  }
+}
+
+@keyframes diagnosis-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes diagnosis-fill {
+  from {
+    clip-path: inset(0 100% 0 0 round 999px);
+  }
+}

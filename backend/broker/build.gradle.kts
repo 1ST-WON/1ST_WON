@@ -10,6 +10,8 @@ dependencies {
     implementation("net.javacrumbs.shedlock:shedlock-provider-jdbc-template:6.10.0")
     implementation(project(":common"))
     implementation(libs.spring.boot.starter.actuator)
+    implementation(libs.spring.ai.chat.client)
+    implementation(libs.spring.ai.openai)
     implementation("org.springframework.boot:spring-boot-starter-security")
     implementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
 

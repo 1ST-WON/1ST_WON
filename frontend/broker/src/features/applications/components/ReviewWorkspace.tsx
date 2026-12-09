@@ -23,6 +23,7 @@ import {
   type ReviewStatus,
 } from "../api";
 import { ReviewActions } from "./ReviewActions";
+import { ReviewRiskDiagnosis } from "./ReviewRiskDiagnosis";
 
 const pageSize = 20;
 const refreshInterval = 5000;
@@ -51,7 +52,7 @@ export function ReviewWorkspace() {
 
   const detail = useQuery({
     queryKey: reviewDetailKey(id),
-    queryFn: ({ signal }) => getReview(id, signal),
+    queryFn: ({ signal }) => getReview(id, signal, true),
     enabled: Boolean(id),
     refetchInterval: ({ state }) =>
       !state.error &&
@@ -67,7 +68,10 @@ export function ReviewWorkspace() {
   const reviews = useQuery({
     queryKey: [...reviewListKey, status, page],
     queryFn: ({ signal }) =>
-      listReviews({ status, page, size: pageSize }, signal),
+      listReviews(
+        { status, page, size: pageSize, includeProject: true },
+        signal,
+      ),
     refetchInterval: pendingReview ? refreshInterval : false,
   });
 
@@ -164,9 +168,16 @@ export function ReviewWorkspace() {
           {detail.error && <p role="alert">{detail.error.message}</p>}
           {detailData && !detail.error && (
             <>
-              <Badge>{reviewStatusLabels[detailData.status]}</Badge>
+              <div className="flex flex-wrap items-center gap-2">
+                {project && <p className="font-semibold">{project.name}</p>}
+                <Badge>{reviewStatusLabels[detailData.status]}</Badge>
+              </div>
+              <ReviewRiskDiagnosis
+                key={`risk-${detailData.reviewId}`}
+                id={detailData.reviewId}
+              />
               <WorkspaceTabs
-                key={detailData.reviewId}
+                key={`tabs-${detailData.reviewId}`}
                 tabs={[
                   {
                     label: "사업 정보",
@@ -175,12 +186,12 @@ export function ReviewWorkspace() {
                         rows={[
                           ["심사 ID", detailData.reviewId],
                           ["사업 ID", detailData.projectId],
-                          ["사업명", project?.name ?? ""],
-                          ["사업 요약", project?.summary ?? ""],
-                          ["자금 사용 계획", project?.fundingPurpose ?? ""],
+                          ["사업명", project?.name],
+                          ["사업 요약", project?.summary],
+                          ["자금 사용 계획", project?.fundingPurpose],
                           [
                             "총사업비",
-                            project ? formatWon(project.businessCost) : "",
+                            project ? formatWon(project.businessCost) : null,
                           ],
                           ["접수 시각", formatTime(detailData.receivedAt)],
                           ["상태", reviewStatusLabels[detailData.status]],
@@ -239,7 +250,7 @@ export function ReviewWorkspace() {
                 <p role="status">처리 결과 반영을 기다리는 중입니다.</p>
               )}
               <ReviewActions
-                key={detailData.reviewId}
+                key={`actions-${detailData.reviewId}`}
                 id={detailData.reviewId}
                 available={available}
               />

@@ -540,6 +540,7 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 | SEC-002 | POST | /api/v1/companies/{id}/registration-decisions | 기업 등록을 승인하거나 반려하고 판단 사유를 기록합니다. | Broker | P2 |
 | SEC-003 | GET | /api/v1/project-reviews | 증권사에 접수된 사업 심사 작업을 목록으로 확인합니다. | Broker | P2 |
 | SEC-004 | GET | /api/v1/project-reviews/{id} | 개별 심사의 증빙과 처리 상태를 상세 조회합니다. | Broker | P2 |
+| SEC-068 | POST | /api/v1/project-reviews/{id}/risk-diagnosis | 제출 자료로 사업의 AI 예비 위험도를 진단합니다. | Broker | P2 |
 | SEC-005 | POST | /api/v1/project-reviews/{id}/decisions | 사업 심사 결과를 확정하고 사유를 남깁니다. | Broker | P2 |
 | SEC-006 | POST | /api/v1/project-reviews/{id}/supplement-requests | 누락된 증빙이나 정정할 항목을 발행인에게 | Broker | P2 |
 | SEC-007 | POST | /api/v1/project-reviews/{id}/valuations | 모의 외부 심사·가치평가 결과 기록 (이번 시연·개발 범위 제외) | Broker | P2 |
@@ -662,6 +663,13 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 성공 HTTP: 200
 - 처리: 활성 Broker 직원이 심사 상세를 조회한다. 증빙 참조는 documentId, documentType(기존 기록에 없으면 null), version, objectRef, checksum을 반환한다. 조회는 심사 상태를 변경하지 않는다. 심사가 없으면 404다.
 - 오류: 공통 + COMMON 해당 코드 (04 참조)
+
+### SEC-068 · POST /api/v1/project-reviews/{id}/risk-diagnosis
+
+- 요청: Broker JWT, 경로 `id`(심사 UUID). 요청 본문은 없다.
+- 처리: 활성 직원을 확인한 뒤 해당 사업의 사업 요약, 자금 용도, 총사업비 문자열과 증빙 종류를 진단에 사용한다. 심사 상태와 처리 이력은 유지된다.
+- 성공(200): `riskPercent`(0~100 정수 또는 자료 부족 시 null), `reasons`(평가 근거), `followUps`(추가 확인 항목). 점수는 사업 계획, 자금 계획, 증빙의 위험 점수를 같은 비중으로 평균한 뒤 내림한 값이다.
+- 오류: 인증·권한 오류는 401·403, 심사 또는 사업이 없으면 404, 모델 호출 실패·시간 초과·잘못된 응답은 503.
 
 ### SEC-005 · POST /api/v1/project-reviews/{id}/decisions
 

@@ -43,19 +43,39 @@ export function canDecideReview(review: ReviewDetailData) {
 }
 
 export async function listReviews(query: ReviewListQuery, signal: AbortSignal) {
-  return requireData(
-    await brokerApi.GET("/api/v1/project-reviews", {
-      params: { query },
-      signal,
-    }),
-  );
+  const list = (query: ReviewListQuery) =>
+    brokerApi.GET("/api/v1/project-reviews", { params: { query }, signal });
+  const result = await list(query);
+  if (query?.includeProject && result.response.status >= 500) {
+    return requireData(await list({ ...query, includeProject: false }));
+  }
+  return requireData(result);
 }
 
-export async function getReview(id: string, signal: AbortSignal) {
-  return requireData(
-    await brokerApi.GET("/api/v1/project-reviews/{id}", {
-      params: { path: { id } },
+export async function getReview(
+  id: string,
+  signal: AbortSignal,
+  includeProject = false,
+) {
+  const detail = (withProject: boolean) =>
+    brokerApi.GET("/api/v1/project-reviews/{id}", {
+      params: { path: { id }, query: { includeProject: withProject } },
       signal,
+    });
+  const result = await detail(includeProject);
+  if (
+    includeProject &&
+    (result.response.status === 404 || result.response.status >= 500)
+  ) {
+    return requireData(await detail(false));
+  }
+  return requireData(result);
+}
+
+export async function diagnoseProjectRisk(id: string) {
+  return requireData(
+    await brokerApi.POST("/api/v1/project-reviews/{id}/risk-diagnosis", {
+      params: { path: { id } },
     }),
   );
 }
