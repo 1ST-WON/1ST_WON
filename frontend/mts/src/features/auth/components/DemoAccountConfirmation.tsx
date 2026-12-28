@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import "./demo-account-confirmation.css";
@@ -12,12 +12,18 @@ export default function DemoAccountConfirmation({
   description,
   onConfirm,
   onVerify,
+  pinHint,
+  pinAction,
+  verifyDisabled = false,
   busy = false,
 }: {
   title: string;
   description: string;
   onConfirm?: () => string | undefined;
   onVerify?: (pin: string) => Promise<void>;
+  pinHint?: ReactNode;
+  pinAction?: ReactNode;
+  verifyDisabled?: boolean;
   busy?: boolean;
 }) {
   const { control, setValue, handleSubmit } = useForm({
@@ -25,8 +31,12 @@ export default function DemoAccountConfirmation({
   });
   const pin = useWatch({ control, name: "pin" });
   const [error, setError] = useState("");
+  const hintId = useId();
+  const hint =
+    pinHint ?? (!onVerify ? `로컬 데모 계좌비밀번호는 ${mockPin}입니다.` : "");
 
   const confirm = handleSubmit(async (form) => {
+    if (busy || verifyDisabled) return;
     setValue("pin", "");
     if (onVerify && realPinSchema.safeParse(form.pin).success) {
       await onVerify(form.pin);
@@ -54,6 +64,7 @@ export default function DemoAccountConfirmation({
             autoComplete="off"
             pattern="[0-9]{4}"
             maxLength={4}
+            aria-describedby={hint ? hintId : undefined}
             required
             value={pin}
             onChange={(event) =>
@@ -61,10 +72,16 @@ export default function DemoAccountConfirmation({
             }
           />
         </label>
-        {!onVerify && (
-          <p className="auth-hint">로컬 데모 계좌비밀번호는 {mockPin}입니다.</p>
+        {hint && (
+          <p className="auth-hint" id={hintId}>
+            {hint}
+          </p>
         )}
-        <button className="auth-primary" disabled={busy || pin.length !== 4}>
+        {pinAction}
+        <button
+          className="auth-primary"
+          disabled={busy || verifyDisabled || pin.length !== 4}
+        >
           인증하기
         </button>
       </form>

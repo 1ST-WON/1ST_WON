@@ -211,10 +211,12 @@ public class OfferingDocumentRepository {
         .optional();
   }
 
-  public Optional<String> publicDisclosureDocument(UUID id) {
+  public record PublicDisclosure(String key, int version) {}
+
+  public Optional<PublicDisclosure> publicDisclosureDocument(UUID id) {
     return jdbc.sql(
             """
-            SELECT o.disclosure_ref FROM broker.offerings o
+            SELECT o.disclosure_ref, o.disclosure_version FROM broker.offerings o
             WHERE o.id=:id AND o.disclosure_registered_at IS NOT NULL
               AND o.published_at IS NOT NULL
               AND EXISTS (
@@ -231,7 +233,7 @@ public class OfferingDocumentRepository {
               )
             """)
         .param("id", id)
-        .query(String.class)
+        .query((row, index) -> new PublicDisclosure(row.getString(1), row.getInt(2)))
         .optional();
   }
 

@@ -100,11 +100,8 @@ public class InvestorReadinessService {
           if (!disclosure.accepting()) {
             reasons.add("OFFER-002");
           }
-          if (subscriptions
-                  .activeQuantity(account.investorId(), offeringId)
-                  .compareTo(disclosure.limit())
-              >= 0) {
-            reasons.add("OFFER-003");
+          if (subscriptions.hasAcceptedSubscription(account.investorId(), offeringId)) {
+            reasons.add("OFFER-005");
           }
           UUID id =
               repository.acknowledge(request.accountId(), offeringId, disclosure.version(), now);

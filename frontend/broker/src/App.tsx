@@ -18,6 +18,7 @@ import {
 import LoginPage from "./app/login/page";
 import WelcomePage from "./app/welcome/page";
 import PortalLayout from "./app/(portal)/layout";
+import { reviewerGuideReturn } from "./features/portal/guide/reviewerTourState";
 import {
   restoreBrokerAccess,
   subscribeToBrokerAccess,
@@ -361,32 +362,21 @@ export default function App() {
       </Page>
     );
   if (!signedIn) {
-    const guide = new URLSearchParams(search).get("guide");
-    const guided =
-      (pathname === "/offerings" && guide === "wo101") ||
-      (pathname === "/distribution-payouts" && guide === "wo404");
+    const guideReturn = reviewerGuideReturn(pathname + search);
     return (
       <Navigate
         to="/login"
         replace
-        state={guided ? { guideReturn: pathname + search } : undefined}
+        state={guideReturn ? { guideReturn } : undefined}
       />
     );
   }
   if (pathname === "/" || pathname === "/welcome" || pathname === "/login") {
-    const target = state?.guideReturn;
-    return (
-      <Navigate
-        to={
-          pathname === "/login" &&
-          typeof target === "string" &&
-          /^\/(offerings|distribution-payouts)\?/.test(target)
-            ? target
-            : "/dashboard"
-        }
-        replace
-      />
-    );
+    const target =
+      pathname === "/login"
+        ? reviewerGuideReturn(state?.guideReturn)
+        : undefined;
+    return <Navigate to={target ?? "/dashboard"} replace />;
   }
 
   return (

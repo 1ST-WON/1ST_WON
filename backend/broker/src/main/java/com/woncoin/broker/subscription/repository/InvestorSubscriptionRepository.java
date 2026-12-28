@@ -16,6 +16,7 @@ public class InvestorSubscriptionRepository {
   private static final String SUBSCRIPTIONS =
       """
       FROM broker.subscriptions s
+      JOIN broker.offerings o ON o.id=s.offering_id
       JOIN broker.securities_accounts a ON a.id=s.account_id
       JOIN broker.investors i ON i.id=a.investor_id
       LEFT JOIN LATERAL (
@@ -35,7 +36,7 @@ public class InvestorSubscriptionRepository {
       """;
   private static final String FIELDS =
       """
-      SELECT s.id,s.quantity::text,l.allocated_quantity::text,p.status,p.refund::text,s.status
+      SELECT s.id,s.offering_id,o.title,s.quantity::text,l.allocated_quantity::text,p.status,p.refund::text,s.status
       """;
   private static final String FILTER =
       """
@@ -110,16 +111,18 @@ public class InvestorSubscriptionRepository {
         .single();
   }
 
-  public BigInteger activeQuantity(UUID investor, UUID offering) {
+  public boolean hasAcceptedSubscription(UUID investor, UUID offering) {
     return jdbc.sql(
             """
-            SELECT coalesce(sum(s.quantity),0) FROM broker.subscriptions s JOIN broker.securities_accounts a ON a.id=s.account_id
-            WHERE a.investor_id=? AND s.offering_id=? AND s.status NOT IN ('INVALID','NOT_ALLOCATED','CANCELLED')
+            SELECT EXISTS (
+              SELECT 1 FROM broker.subscriptions s JOIN broker.securities_accounts a ON a.id=s.account_id
+              WHERE a.investor_id=? AND s.offering_id=?
+                AND s.status IN ('RECEIVED','VALID','ALLOCATED','COMPLETED')
+            )
             """)
         .params(investor, offering)
-        .query(java.math.BigDecimal.class)
-        .single()
-        .toBigIntegerExact();
+        .query(Boolean.class)
+        .single();
   }
 
   public boolean reserve(UUID account, BigInteger margin) {
@@ -211,10 +214,12 @@ public class InvestorSubscriptionRepository {
       throws java.sql.SQLException {
     return new Subscription(
         row.getObject(1, UUID.class),
-        row.getString(2),
+        row.getObject(2, UUID.class),
         row.getString(3),
         row.getString(4),
         row.getString(5),
-        row.getString(6));
+        row.getString(6),
+        row.getString(7),
+        row.getString(8));
   }
 }

@@ -23,7 +23,21 @@ import org.springframework.stereotype.Repository;
 @Repository
 @RequiredArgsConstructor
 public class ProjectReviewRepository {
-  private static final String FILTER = " WHERE CAST(:status AS text) IS NULL OR status=:status";
+  private static final String FILTER =
+      """
+       WHERE (CAST(:status AS text) IS NULL OR status=:status)
+       AND CASE WHEN EXISTS (
+         SELECT 1 FROM broker.institutions WHERE institution_code = 'SHOWCASE-V1'
+       ) THEN
+         CASE (SELECT login_id FROM broker.users WHERE id = :staffId)
+           WHEN 'test01' THEN status = 'RECEIVED' AND pending_status IS NULL
+             AND external_project_id::text LIKE 'ad210004-0000-4000-8000-00000000%'
+           WHEN 'staff01' THEN status = 'RECEIVED' AND pending_status IS NULL
+             AND external_project_id::text LIKE 'ad220004-0000-4000-8000-00000000%'
+           ELSE TRUE
+         END
+       ELSE TRUE END
+      """;
   private final JdbcClient jdbc;
 
   public boolean insert(Submitted input, Instant receivedAt) {
@@ -144,13 +158,14 @@ public class ProjectReviewRepository {
         > 0;
   }
 
-  public List<Review> list(Status status, int page, int size) {
+  public List<Review> list(long staffId, Status status, int page, int size) {
     var rows =
         jdbc.sql(
                 "SELECT id, external_project_id, status, received_at FROM broker.project_reviews"
                     + FILTER
                     + " ORDER BY received_at DESC NULLS LAST, id LIMIT :size OFFSET :offset")
             .param("status", status == null ? null : status.name())
+            .param("staffId", staffId)
             .param("size", size)
             .param("offset", (long) page * size)
             .query(this::header)
@@ -162,9 +177,10 @@ public class ProjectReviewRepository {
         .toList();
   }
 
-  public long count(Status status) {
+  public long count(long staffId, Status status) {
     return jdbc.sql("SELECT count(*) FROM broker.project_reviews" + FILTER)
         .param("status", status == null ? null : status.name())
+        .param("staffId", staffId)
         .query(Long.class)
         .single();
   }

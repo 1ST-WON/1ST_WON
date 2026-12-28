@@ -12,6 +12,10 @@ const qaWattOnOfferingId = "21900000-0000-4000-8000-000000000004";
 export default function SubscriptionDetailPage() {
   const { offeringId = "" } = useParams();
   const [params] = useSearchParams();
+  if (params.get("guide") === "reviewer" && !/^WO\d+$/.test(offeringId)) {
+    return <PublicOfferingDetail key={offeringId} id={offeringId} />;
+  }
+
   const presentation = presentationOfferings.find(
     (item) =>
       (presentationEnabled ||

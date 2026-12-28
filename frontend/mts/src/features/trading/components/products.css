@@ -422,6 +422,12 @@
   font-size: 20px;
   text-align: right;
 }
+.ticket-unit output {
+  color: #25354b;
+  font-size: 20px;
+  font-weight: 700;
+  text-align: right;
+}
 .ticket-quantity {
   margin: 18px 0 20px;
 }

@@ -18,7 +18,7 @@
   color: white;
   border-radius: 10px;
   font:
-    13px/1.45 system-ui,
+    15px/1.45 system-ui,
     sans-serif;
   box-shadow: 0 5px 18px rgb(16 30 62 / 24%);
 }
@@ -30,13 +30,13 @@
 }
 .demo-guide-step {
   color: #b8d1ff;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 700;
 }
 .demo-guide-heading {
   display: block;
   margin-top: 3px;
-  font-size: 15px;
+  font-size: 17px;
   line-height: 1.35;
 }
 .demo-guide-tip p {
@@ -51,4 +51,27 @@
   font-size: 20px;
   line-height: 1;
   cursor: pointer;
+}
+
+.demo-guide-tip .demo-guide-confirm {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 12px;
+  padding: 9px 14px;
+  border-radius: 7px;
+  background: #f4f8ff;
+  color: #182950;
+  box-shadow: 0 0 0 2px #8bb8ff;
+  font-size: 17px;
+  font-weight: 800;
+}
+.demo-guide-tip .demo-guide-confirm:hover,
+.demo-guide-tip .demo-guide-confirm:focus-visible {
+  background: #d6e8ff;
+  outline: 2px solid white;
+  outline-offset: 3px;
 }

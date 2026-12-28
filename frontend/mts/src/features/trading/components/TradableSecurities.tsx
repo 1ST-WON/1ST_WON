@@ -1,7 +1,13 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { details } from "@/features/offering/mocks/details";
 import { sourceTerms } from "@/features/offering/mocks/sourceContent";
+import { showcaseSecurity } from "@/features/offering/mocks/showcase";
+import {
+  ReviewerLifecycleGuide,
+  reviewerBuy,
+  reviewerSell,
+} from "@/shared/ReviewerLifecycleGuide";
 import {
   getTradableSecurity,
   listTradableSecurities,
@@ -101,23 +107,31 @@ export function TradableSecurityList({ search = "" }: { search?: string }) {
 }
 
 function securityPresentation(id: string, period: Period, asOf: number) {
+  const showcase = showcaseSecurity(id);
   const product =
     presentationSecurity(id) ?? (id === wattOn.securityId ? wattOn : null);
   const terms = sourceTerms.find((item) => item.id === product?.mockId);
   const offering = terms && details[terms.id];
   const sample =
     terms?.id === "WO202" ? mockProduct("WC202", period, asOf) : undefined;
+  const quote =
+    sample ??
+    (showcase?.stage === "3"
+      ? (mockProduct(`WC${id.slice(-3)}`, period, asOf) ??
+        mockProduct("WC202", period, asOf))
+      : undefined);
 
   return {
     id: terms?.id ?? `${id.slice(0, 8)}…${id.slice(-4)}`,
-    issuer: terms?.issuer ?? "투자계약증권",
-    name: terms?.name ?? `종목 ${id.slice(0, 8)}`,
-    category: sample?.category ?? terms?.category ?? "종목",
-    price: sample?.price ?? null,
-    change: sample?.change ?? BigInt(0),
-    rate: sample?.rate ?? BigInt(0),
+    issuer: showcase?.company ?? terms?.issuer ?? "투자계약증권",
+    name: showcase?.title ?? terms?.name ?? `종목 ${id.slice(0, 8)}`,
+    category:
+      showcase?.category ?? sample?.category ?? terms?.category ?? "종목",
+    price: quote?.price ?? null,
+    change: quote?.change ?? BigInt(0),
+    rate: quote?.rate ?? BigInt(0),
     asOf,
-    points: sample?.points ?? [],
+    points: quote?.points ?? [],
     updates: sample?.updates ?? [],
     basis: sample?.basis ?? offering?.company.financialsUnit ?? "",
     fields:
@@ -164,6 +178,13 @@ function securityPresentation(id: string, period: Period, asOf: number) {
 export function TradableSecurityDetail({ id }: { id: string }) {
   const { navigate, backToList, asOf, favorites, toggleFavorite } =
     useTokenList();
+  const router = useNavigate();
+  const [params] = useSearchParams();
+  const guide = params.get("guide");
+  const guided = guide === reviewerSell || guide === reviewerBuy;
+  const goBack = guided
+    ? () => void router(`/assets?guide=${reviewerSell}`)
+    : backToList;
   const query = useMtsRead(["security", id], (token, signal) =>
     getTradableSecurity(token, id, signal),
   );
@@ -175,7 +196,7 @@ export function TradableSecurityDetail({ id }: { id: string }) {
     return (
       <main className="products-page">
         <div className="tall-bar">
-          <button aria-label="뒤로 가기" onClick={backToList}>
+          <button aria-label="뒤로 가기" onClick={goBack}>
             <Icon name="back" size={24} />
           </button>
         </div>
@@ -201,9 +222,10 @@ export function TradableSecurityDetail({ id }: { id: string }) {
         product={product}
         period={period}
         onPeriod={setPeriod}
-        onBack={backToList}
+        onBack={goBack}
         onOrder={(kind) => setSide(kind === "order" ? "BUY" : "SELL")}
         ordersDisabled={!canTrade}
+        guidedOrder={guided}
         tradingStatus={
           canTrade ? undefined : statusLabels[security.tradingStatus]
         }
@@ -247,6 +269,19 @@ export function TradableSecurityDetail({ id }: { id: string }) {
           security={security}
           side={side}
           onClose={() => setSide(null)}
+        />
+      )}
+      {guided && (
+        <ReviewerLifecycleGuide
+          step={
+            side
+              ? side === "SELL"
+                ? "sell"
+                : "buy"
+              : guide === reviewerSell
+                ? "sell"
+                : "buy"
+          }
         />
       )}
     </>

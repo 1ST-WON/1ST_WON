@@ -25,7 +25,13 @@ export function RequireAuth() {
 export function GuestOnly() {
   const authenticated = useIssuerAccess();
   const restoring = useIssuerAccessState() === "restoring";
-  const from = (useLocation().state as { from?: Location } | null)?.from;
+  const location = useLocation();
+  const from = (location.state as { from?: Location } | null)?.from;
+  if (
+    location.pathname === "/welcome" &&
+    new URLSearchParams(location.search).get("guide") === "reviewer"
+  )
+    return <Outlet />;
   if (authenticated) return <Navigate to={from ?? "/"} replace />;
   return restoring ? <Restoring /> : <Outlet />;
 }

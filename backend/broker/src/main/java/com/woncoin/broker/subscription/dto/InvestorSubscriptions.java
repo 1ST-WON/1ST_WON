@@ -19,6 +19,8 @@ public final class InvestorSubscriptions {
 
   public record Subscription(
       UUID subscriptionId,
+      UUID offeringId,
+      String offeringTitle,
       String quantity,
       String allocatedQuantity,
       String paymentStatus,

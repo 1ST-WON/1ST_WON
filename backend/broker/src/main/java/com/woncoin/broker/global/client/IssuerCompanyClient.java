@@ -3,6 +3,7 @@ package com.woncoin.broker.global.client;
 import com.woncoin.broker.company.dto.CompanyReviews.CompanyState;
 import com.woncoin.broker.company.dto.CompanyReviews.CompanyStates;
 import com.woncoin.broker.company.dto.CompanyReviews.Status;
+import com.woncoin.broker.global.storage.DocumentFile;
 import com.woncoin.broker.global.web.ProjectNames;
 import com.woncoin.broker.global.web.StrictJsonString;
 import com.woncoin.common.exception.BusinessException;
@@ -117,6 +118,20 @@ public class IssuerCompanyClient implements EventSender {
     return project;
   }
 
+  public byte[] getProjectDocumentPdf(UUID projectId, UUID documentId) {
+    String path = PROJECTS + "/{projectId}/documents/{documentId}/file";
+    return query(
+        uri -> uri.path(path).build(projectId, documentId),
+        path,
+        Math.toIntExact(DocumentFile.MAX_SIZE + 1),
+        contents -> {
+          if (!DocumentFile.isPdf(contents)) {
+            throw queryFailure(CommonErrorCode.INTERNAL_ERROR, path, "invalid-pdf");
+          }
+          return contents;
+        });
+  }
+
   public record Project(
       @NotNull UUID projectId,
       @NotNull UUID companyId,
@@ -148,6 +163,21 @@ public class IssuerCompanyClient implements EventSender {
   record ProjectNamesList(@NotNull List<@NotNull @Valid ProjectNames> items) {}
 
   private <T> T query(Function<UriBuilder, URI> uri, Class<T> type, String path) {
+    return query(
+        uri,
+        path,
+        0,
+        contents -> {
+          T body = mapper.readValue(contents, type);
+          if (body == null || !validator.validate(body).isEmpty()) {
+            throw queryFailure(CommonErrorCode.INTERNAL_ERROR, path, "invalid-response");
+          }
+          return body;
+        });
+  }
+
+  private <T> T query(
+      Function<UriBuilder, URI> uri, String path, int maxBytes, Function<byte[], T> decode) {
     if (!ready())
       throw queryFailure(CommonErrorCode.INTERNAL_ERROR, path, "unusable-service-token");
     try {
@@ -168,16 +198,15 @@ public class IssuerCompanyClient implements EventSender {
             }
             byte[] contents;
             try {
-              contents = response.getBody().readAllBytes();
+              contents =
+                  maxBytes == 0
+                      ? response.getBody().readAllBytes()
+                      : response.getBody().readNBytes(maxBytes);
             } catch (java.io.IOException e) {
               throw queryFailure(
                   CommonErrorCode.SERVICE_UNAVAILABLE, path, e.getClass().getSimpleName());
             }
-            T body = mapper.readValue(contents, type);
-            if (body == null || !validator.validate(body).isEmpty()) {
-              throw queryFailure(CommonErrorCode.INTERNAL_ERROR, path, "invalid-response");
-            }
-            return body;
+            return decode.apply(contents);
           });
     } catch (ResourceAccessException e) {
       throw queryFailure(

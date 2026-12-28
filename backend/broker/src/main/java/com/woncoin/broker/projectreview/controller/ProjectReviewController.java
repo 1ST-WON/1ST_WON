@@ -12,7 +12,10 @@ import com.woncoin.broker.projectreview.service.ProjectRiskService;
 import jakarta.validation.Valid;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -53,6 +56,17 @@ public class ProjectReviewController {
   @PostMapping("/{id}/risk-diagnosis")
   public RiskDiagnosis diagnoseRisk(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
     return risk.diagnose(jwt.getSubject(), id);
+  }
+
+  @GetMapping(
+      value = "/{id}/documents/{documentId}/file",
+      produces = MediaType.APPLICATION_PDF_VALUE)
+  public ResponseEntity<byte[]> document(
+      @AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @PathVariable UUID documentId) {
+    return ResponseEntity.ok()
+        .contentType(MediaType.APPLICATION_PDF)
+        .cacheControl(CacheControl.noStore())
+        .body(reviews.documentPdf(jwt.getSubject(), id, documentId));
   }
 
   @PostMapping("/{id}/supplement-requests")

@@ -70,6 +70,7 @@ export default function IssuerDetail({
   onFavorite,
   tradingConditions,
   tradingStatus,
+  guidedOrder = false,
 }: {
   product: Omit<ProductDetail, "price" | "fields"> & {
     price: bigint | null;
@@ -84,6 +85,7 @@ export default function IssuerDetail({
   onFavorite: () => void;
   tradingConditions?: ReactNode;
   tradingStatus?: string;
+  guidedOrder?: boolean;
 }) {
   const [tab, setTab] = useState("홈");
   const [newsType, setNewsType] = useState("뉴스");
@@ -206,6 +208,7 @@ export default function IssuerDetail({
         </section>
       )}
       <div className="issue-order">
+        {guidedOrder && <div className="demo-guide-inline" />}
         {tradingStatus && <p className="issue-note">{tradingStatus}</p>}
         <div className="order-sides">
           <button disabled={ordersDisabled} onClick={() => onOrder("order")}>

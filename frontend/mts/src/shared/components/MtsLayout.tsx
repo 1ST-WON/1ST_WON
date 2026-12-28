@@ -92,8 +92,12 @@ export default function MtsLayout() {
   }
 
   const favoritePage = pathname === "/favorites";
-  const accountPage = ["/assets", "/orders", "/payouts"].includes(pathname);
-  const subscriptionDetail = pathname.startsWith("/subscriptions/");
+  const subscriptionHistory = pathname.startsWith("/subscriptions/history/");
+  const accountPage =
+    subscriptionHistory ||
+    ["/assets", "/orders", "/payouts"].includes(pathname);
+  const subscriptionDetail =
+    pathname.startsWith("/subscriptions/") && !subscriptionHistory;
   const authPage = pathname === "/auth";
   const stockDetail = pathname === "/stock/005930";
   const wideContent = authPage || stockDetail;

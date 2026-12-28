@@ -12,6 +12,7 @@ RUN pnpm --filter mts... install --frozen-lockfile --ignore-scripts
 COPY frontend/mts frontend/mts
 COPY backend/mts/openapi.json backend/mts/
 ARG VITE_MTS_API_BASE_URL=/mts
+ARG VITE_MTS_PUBLIC_SHOWCASE_PINS=false
 RUN pnpm --filter mts build
 
 FROM scratch

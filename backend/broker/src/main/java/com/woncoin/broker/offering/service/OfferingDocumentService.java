@@ -136,6 +136,7 @@ public class OfferingDocumentService {
   private final BrokerIdempotencyService idempotency;
   private final DocumentUploader uploader;
   private final ObjectStorage storage;
+  private final ShowcaseDisclosures showcaseDisclosures;
   private final PlatformTransactionManager transactionManager;
   private final Clock clock;
   private final IssuerCompanyClient companies;
@@ -363,10 +364,13 @@ public class OfferingDocumentService {
     offerings
         .publicOffering(id)
         .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
-    return storage.get(
+    var document =
         documents
             .publicDisclosureDocument(id)
-            .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND)));
+            .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
+    return showcaseDisclosures
+        .read(id, document.version(), document.key())
+        .orElseGet(() -> storage.get(document.key()));
   }
 
   public byte[] download(String actor, UUID id, Kind kind) {

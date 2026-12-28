@@ -7,6 +7,12 @@ import {
 } from "@/shared/components/ReadState";
 import { useMtsRead } from "@/shared/api/useMtsRead";
 import { GuideNext } from "@/shared/MtsDemoGuide";
+import {
+  ReviewerLifecycleGuide,
+  ReviewerTradeNext,
+  reviewerBuy,
+  reviewerSell,
+} from "@/shared/ReviewerLifecycleGuide";
 import { getOrder, listOrders } from "../api/orders";
 import type { InvestorOrder } from "../api/orders";
 import { useTokenList } from "../hooks/useTokenList";
@@ -30,10 +36,15 @@ const units = (value: string) => formatInteger(BigInt(value));
 export default function Orders() {
   const { navigate } = useTokenList();
   const [params, setParams] = useSearchParams();
+  const guide = params.get("guide");
+  const reviewing = guide === reviewerSell || guide === reviewerBuy;
+  const receiptId = reviewing ? params.get("receipt") : null;
+  const securityId = params.get("securityId");
   const tradeId = params.get("trade");
   const tab =
     tradeId || params.get("tab") === "executions" ? "executions" : "orders";
   const id = tab === "orders" ? params.get("order") : null;
+  const reviewingReceipt = Boolean(receiptId && id === receiptId && securityId);
   const { page, setPage } = useReadPage();
   const list = useMtsRead(
     ["orders", page],
@@ -45,6 +56,8 @@ export default function Orders() {
     (token, signal) => getOrder(token, id ?? "", signal),
     Boolean(id),
   );
+  const canContinue =
+    detail.data?.status !== "REJECTED" && detail.data?.status !== "CANCELLED";
 
   function selectOrder(orderId?: string) {
     setParams((current) => {
@@ -92,13 +105,21 @@ export default function Orders() {
             주문 내역
           </button>
         </div>
+        {reviewingReceipt && <div className="demo-guide-inline" />}
         {detail.data && !detail.isError ? (
           <dl className="asset-sum">
             <div>
               <dt>주문 번호</dt>
               <dd>{detail.data.orderId}</dd>
             </div>
-            <div>
+            <div
+              data-reviewer-order-reservation={
+                detail.data.reservedCash == null &&
+                detail.data.reservedQuantity == null
+                  ? ""
+                  : undefined
+              }
+            >
               <dt>주문 상태</dt>
               <dd>{statusLabels[detail.data.status]}</dd>
             </div>
@@ -123,13 +144,21 @@ export default function Orders() {
               <dd>{units(detail.data.remainingQuantity)}토큰</dd>
             </div>
             {detail.data.reservedCash != null && (
-              <div>
+              <div
+                data-reviewer-order-reservation={
+                  guide === reviewerBuy ? "" : undefined
+                }
+              >
                 <dt>예약 금액</dt>
                 <dd>{formatWon(BigInt(detail.data.reservedCash))}</dd>
               </div>
             )}
             {detail.data.reservedQuantity != null && (
-              <div>
+              <div
+                data-reviewer-order-reservation={
+                  guide === reviewerSell ? "" : undefined
+                }
+              >
                 <dt>예약 수량</dt>
                 <dd>{units(detail.data.reservedQuantity)}토큰</dd>
               </div>
@@ -148,6 +177,20 @@ export default function Orders() {
           <GuideNext
             after={params.get("guide") === "wo202-sell" ? "sell" : "buy"}
           />
+        )}
+        {reviewingReceipt && securityId && detail.data && !detail.isError && (
+          <>
+            {canContinue && (
+              <ReviewerTradeNext
+                selling={guide === reviewerSell}
+                securityId={securityId}
+              />
+            )}
+            <ReviewerLifecycleGuide
+              step={guide === reviewerSell ? "sellDetail" : "buyDetail"}
+              canContinue={canContinue}
+            />
+          </>
         )}
       </main>
     );
@@ -186,12 +229,16 @@ export default function Orders() {
         <ExecutionList onSelect={selectExecution} />
       ) : list.data && !list.isError ? (
         <>
+          {receiptId && <div className="demo-guide-inline" />}
           {list.data.items.length ? (
             <ul className="order-list">
               {list.data.items.map((order) => (
                 <li key={order.orderId}>
                   <button
                     className="asset-row order-row"
+                    data-reviewer-order-receipt={
+                      receiptId === order.orderId ? "" : undefined
+                    }
                     onClick={() => selectOrder(order.orderId)}
                   >
                     <span className="order-main">
@@ -212,6 +259,7 @@ export default function Orders() {
             <p className="asset-empty">아직 주문 내역이 없어요.</p>
           )}
           <ReadPages {...list.data} setPage={setPage} />
+          {receiptId && <ReviewerLifecycleGuide step="orderList" />}
         </>
       ) : (
         <ReadState

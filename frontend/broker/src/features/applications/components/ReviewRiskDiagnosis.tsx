@@ -84,6 +84,7 @@ export function ReviewRiskDiagnosis({ id }: { id: string }) {
           type="button"
           className="group flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-white/30 bg-[#e3f5ff] px-4 text-body font-bold text-navy shadow-md motion-safe:transition-colors enabled:hover:bg-white disabled:cursor-not-allowed disabled:bg-white/15 disabled:text-white/90 @sm:w-auto"
           disabled={isPending || denied}
+          data-reviewer-risk
           onClick={diagnose}
         >
           {isPending && (
@@ -102,7 +103,10 @@ export function ReviewRiskDiagnosis({ id }: { id: string }) {
         </button>
       </header>
       {isPending && (
-        <div className="space-y-3 border-t border-line bg-brand-soft/45 px-4 py-4 @sm:px-5">
+        <div
+          data-reviewer-risk-pending
+          className="space-y-3 border-t border-line bg-brand-soft/45 px-4 py-4 @sm:px-5"
+        >
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
             <p role="status" className="text-small font-bold text-navy">
               사업 심사 AI 에이전트가 위험 요인을 분석하고 있습니다.
@@ -136,6 +140,7 @@ export function ReviewRiskDiagnosis({ id }: { id: string }) {
       {error && (
         <p
           role="alert"
+          data-reviewer-risk-error
           className="border-t border-line px-4 py-4 text-up @sm:px-5"
         >
           {error instanceof BrokerApiError
@@ -145,6 +150,7 @@ export function ReviewRiskDiagnosis({ id }: { id: string }) {
       )}
       {data && (
         <div
+          data-reviewer-risk-result
           className={`${styles.result} space-y-4 border-t border-line p-4 @sm:p-5`}
         >
           {data.riskPercent === null ? (

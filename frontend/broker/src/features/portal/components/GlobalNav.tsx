@@ -1,17 +1,39 @@
 import Link from "@/shared/ui/Link";
 import { usePathname } from "@/shared/lib/navigation";
 import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { ChevronDownIcon } from "@/shared/ui/icons";
 import { navMenus } from "../data";
+import {
+  reviewerPayoutGuide,
+  reviewerPayoutPath,
+} from "../guide/reviewerTourState";
 
 const activeUnderline =
   "after:absolute after:inset-x-3 after:bottom-0 after:h-[3px] after:rounded-full after:bg-accent";
 
 export function GlobalNav() {
-  return <GlobalNavView pathname={usePathname()} />;
+  const pathname = usePathname();
+  const [params] = useSearchParams();
+  return (
+    <GlobalNavView
+      pathname={pathname}
+      payoutGuideHref={
+        params.get("guide") === reviewerPayoutGuide
+          ? reviewerPayoutPath(params)
+          : undefined
+      }
+    />
+  );
 }
 
-export function GlobalNavView({ pathname }: { pathname: string | null }) {
+export function GlobalNavView({
+  pathname,
+  payoutGuideHref,
+}: {
+  pathname: string | null;
+  payoutGuideHref?: string;
+}) {
   const [openLabel, setOpenLabel] = useState<string | null>(null);
   const navRef = useRef<HTMLElement>(null);
 
@@ -50,6 +72,7 @@ export function GlobalNavView({ pathname }: { pathname: string | null }) {
                 type="button"
                 aria-expanded={open}
                 aria-haspopup="true"
+                data-reviewer-menu={menu.label}
                 onClick={() => setOpenLabel(open ? null : menu.label)}
                 className={`relative flex items-center gap-1 whitespace-nowrap px-3 text-body font-bold transition-colors ${
                   open || active
@@ -68,7 +91,13 @@ export function GlobalNavView({ pathname }: { pathname: string | null }) {
                     {menu.items.map((item) => (
                       <li key={item.id}>
                         <Link
-                          href={item.href ?? "#"}
+                          href={
+                            (item.href === "/distribution-payouts" &&
+                              payoutGuideHref) ||
+                            item.href ||
+                            "#"
+                          }
+                          data-reviewer-menu-link={item.href}
                           onClick={() => setOpenLabel(null)}
                           className="flex items-center justify-between px-4 py-2.5 text-body font-medium transition-colors hover:bg-brand-soft hover:text-accent"
                         >

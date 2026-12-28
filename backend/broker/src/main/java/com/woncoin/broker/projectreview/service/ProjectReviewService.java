@@ -26,6 +26,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
@@ -46,15 +47,32 @@ public class ProjectReviewService {
     if (page < 0 || size < 1 || size > 100) {
       throw new BusinessException(CommonErrorCode.INVALID_INPUT);
     }
-    var items = reviews.list(status, page, size);
+    long staffId = Long.parseLong(actor);
+    var items = reviews.list(staffId, status, page, size);
     return new Page(
         items,
         page,
         size,
-        reviews.count(status),
+        reviews.count(staffId, status),
         includeProject
             ? issuer.getProjectNames(items.stream().map(Review::projectId).toList())
             : null);
+  }
+
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  public byte[] documentPdf(String actor, UUID reviewId, UUID documentId) {
+    staff.requireActiveStaff(actor);
+    var review =
+        reviews
+            .find(reviewId)
+            .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND))
+            .review();
+    if (review.documentRefs().stream()
+        .noneMatch(document ->
+            documentId.equals(document.documentId()) && document.objectRef().endsWith(".pdf"))) {
+      throw new BusinessException(CommonErrorCode.NOT_FOUND);
+    }
+    return issuer.getProjectDocumentPdf(review.projectId(), documentId);
   }
 
   public ReviewDetail detail(String actor, UUID reviewId, boolean includeProject) {
