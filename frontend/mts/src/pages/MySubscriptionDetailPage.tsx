@@ -8,6 +8,7 @@ export default function MySubscriptionDetailPage() {
   return (
     <MySubscriptionDetail
       id={subscriptionId}
+      guided={state?.guided === true}
       back={() =>
         state?.fromMySubscriptions
           ? void navigate(-1)

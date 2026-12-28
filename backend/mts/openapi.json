@@ -2073,7 +2073,8 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "$ref": "#/components/responses/Conflict"
+            "$ref": "#/components/responses/Conflict",
+            "description": "청약 접수 기간 아님, 멱등 키 충돌 또는 이미 해당 공모에 유효한 청약이 있음 (OFFER-005)"
           },
           "422": {
             "description": "업무 조건 미충족"
@@ -2183,6 +2184,13 @@
                       "items": {
                         "type": "object",
                         "properties": {
+                          "offeringId": {
+                            "type": ["string", "null"],
+                            "format": "uuid"
+                          },
+                          "offeringTitle": {
+                            "type": ["string", "null"]
+                          },
                           "subscriptionId": {
                             "type": "string",
                             "format": "uuid"
@@ -2309,6 +2317,13 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "offeringId": {
+                      "type": ["string", "null"],
+                      "format": "uuid"
+                    },
+                    "offeringTitle": {
+                      "type": ["string", "null"]
+                    },
                     "subscriptionId": {
                       "type": "string",
                       "format": "uuid"

@@ -24,6 +24,23 @@ export async function openAccount(
   return data;
 }
 
+export async function registerAccountPin(
+  token: string,
+  id: string,
+  key: string,
+  accountPin: string,
+) {
+  const { error, response } = await mtsApi.POST(
+    "/api/v1/accounts/{id}/pin-registrations",
+    {
+      headers: bearer(token),
+      params: { path: { id }, header: { "Idempotency-Key": key } },
+      body: { accountPin },
+    },
+  );
+  if (response.status !== 204) throw apiError(response, error);
+}
+
 export async function verifyAccountPin(
   token: string,
   id: string,

@@ -11,14 +11,17 @@
   outline: 2px solid #76a3ff;
   box-shadow: 0 0 0 200vmax rgb(25 34 57 / 19%);
 }
-.demo-guide .demo-guide-tip {
+.demo-guide[data-inline-page-guide] .demo-guide-hole {
+  box-shadow: none;
+}
+.demo-guide-tip {
   box-sizing: border-box;
   padding: 11px 13px;
   background: #182950;
   color: white;
   border-radius: 10px;
   font:
-    13px/1.45 system-ui,
+    15px/1.45 system-ui,
     sans-serif;
   box-shadow: 0 5px 18px rgb(16 30 62 / 24%);
 }
@@ -30,13 +33,13 @@
 }
 .demo-guide-step {
   color: #b8d1ff;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 700;
 }
 .demo-guide-heading {
   display: block;
   margin-top: 3px;
-  font-size: 15px;
+  font-size: 17px;
   line-height: 1.35;
 }
 .demo-guide-tip p {
@@ -51,7 +54,7 @@
   padding-top: 7px;
   border-top: 1px solid rgb(184 209 255 / 30%);
   color: #d8e7ff;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 700;
   max-height: 40px;
   overflow: hidden;
@@ -98,6 +101,28 @@
   line-height: 1;
   cursor: pointer;
 }
+.demo-guide-tip .demo-guide-advance {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 12px;
+  padding: 9px 14px;
+  border-radius: 7px;
+  background: #f4f8ff;
+  color: #182950;
+  box-shadow: 0 0 0 2px #8bb8ff;
+  font-size: 17px;
+  font-weight: 800;
+}
+.demo-guide-tip .demo-guide-advance:hover,
+.demo-guide-tip .demo-guide-advance:focus-visible {
+  background: #d6e8ff;
+  outline: 2px solid white;
+  outline-offset: 3px;
+}
 
 .demo-guide-next {
   margin-top: 12px;
@@ -111,6 +136,10 @@
 .demo-guide-next p {
   margin: 0 0 8px;
 }
+.demo-guide-next > strong {
+  display: block;
+  margin-bottom: 4px;
+}
 .demo-guide-next a {
   display: block;
   padding: 9px 12px;
@@ -120,4 +149,15 @@
   text-decoration: none;
   text-align: center;
   font-weight: 700;
+}
+
+.demo-guide-inline:empty {
+  display: none;
+}
+.demo-guide-inline .demo-guide-tip {
+  width: min(100%, 272px);
+  margin-bottom: 12px;
+}
+.demo-guide-inline .demo-guide-tip[data-guide-side="right"] {
+  margin-left: auto;
 }

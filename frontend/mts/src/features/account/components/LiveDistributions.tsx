@@ -9,7 +9,14 @@ import {
 import { formatInteger, formatWon } from "@/shared/lib/money";
 import { useTokenList } from "@/features/trading/hooks/useTokenList";
 import { presentationSecurity } from "@/shared/api/presentationOfferings";
+import { showcaseSecurity } from "@/features/offering/mocks/showcase";
+import {
+  ReviewerLifecycleGuide,
+  ReviewerTourComplete,
+  reviewerPayout,
+} from "@/shared/ReviewerLifecycleGuide";
 import { GuideFinish } from "@/shared/MtsDemoGuide";
+import { getDistribution } from "../api/distributions";
 
 const payment = {
   PENDING: "지급 대기",
@@ -35,8 +42,11 @@ export default function LiveDistributions({
   const { navigate } = useTokenList();
   const router = useNavigate();
   const productName =
-    presentationSecurity(securityId)?.name ?? "투자계약증권 분배금";
+    showcaseSecurity(securityId)?.title ??
+    presentationSecurity(securityId)?.name ??
+    "투자계약증권 분배금";
   const [params, setParams] = useSearchParams();
+  const reviewing = params.get("guide") === reviewerPayout;
   const selected = params.get("distribution");
   const { page, setPage } = useReadPage();
   const list = useMtsRead(
@@ -57,18 +67,8 @@ export default function LiveDistributions({
   );
   const detail = useMtsRead(
     ["distribution", securityId, selected ?? ""],
-    async (token, signal) => {
-      const { data, error, response } = await mtsApi.GET(
-        "/api/v1/distributions/{id}",
-        {
-          headers: bearer(token),
-          params: { path: { id: selected ?? "" }, query: { securityId } },
-          signal,
-        },
-      );
-      if (!data) throw apiError(response, error);
-      return data;
-    },
+    (token, signal) =>
+      getDistribution(token, securityId, selected ?? "", signal),
     Boolean(selected),
   );
   const query = selected ? detail : list;
@@ -103,12 +103,13 @@ export default function LiveDistributions({
       ) : selected && detail.data ? (
         <section aria-label="분배 회차 정보">
           <h2 className="asset-head">{productName}</h2>
+          {reviewing && <div className="demo-guide-inline" />}
           <dl className="asset-sum">
             <div>
               <dt>지급 상태</dt>
               <dd>{payment[detail.data.paymentStatus]}</dd>
             </div>
-            <div>
+            <div data-reviewer-payout-detail={reviewing ? "" : undefined}>
               <dt>
                 {detail.data.paymentStatus === "PAID"
                   ? "지급액"
@@ -130,6 +131,12 @@ export default function LiveDistributions({
             </div>
           </dl>
           {detail.data.paymentStatus === "PAID" && <GuideFinish />}
+          {reviewing && detail.data.paymentStatus === "PAID" && (
+            <>
+              <ReviewerTourComplete />
+              <ReviewerLifecycleGuide step="payoutDetail" />
+            </>
+          )}
         </section>
       ) : items.length ? (
         <ul className="order-list">

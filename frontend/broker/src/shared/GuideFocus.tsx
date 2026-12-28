@@ -6,14 +6,41 @@ type GuideTarget = {
   heading: string;
   tip: string;
   label?: string;
+  reveal?: boolean;
+  firstColumn?: boolean;
+  preferBeside?: boolean;
+  confirm?: boolean;
 };
+
+function firstColumnBox(table: HTMLElement) {
+  const header = table.querySelector("thead th");
+  const viewport = table.parentElement?.getBoundingClientRect();
+  if (!header || !viewport) return null;
+
+  const column = header.getBoundingClientRect();
+  const left = Math.max(column.left, viewport.left, 0);
+  const right = Math.min(column.right, viewport.right, window.innerWidth);
+  const top = Math.max(viewport.top, 0);
+  const bottom = Math.min(
+    table.getBoundingClientRect().bottom,
+    viewport.bottom,
+    window.innerHeight,
+  );
+  return right > left && bottom > top
+    ? new DOMRect(left, top, right - left, bottom - top)
+    : null;
+}
 
 export function GuideFocus({
   title,
   targets,
+  onClose,
+  onConfirm,
 }: {
   title: string;
   targets: readonly GuideTarget[];
+  onClose?: () => void;
+  onConfirm?: () => void;
 }) {
   const [hidden, setHidden] = useState(false);
   const [focus, setFocus] = useState<{
@@ -63,8 +90,15 @@ export function GuideFocus({
           revealedAt = performance.now();
           scrollAttempts = 0;
         }
-        const box = element.getBoundingClientRect();
-        if (box.top < 0 || box.bottom > window.innerHeight) {
+        const box = target.firstColumn
+          ? firstColumnBox(element)
+          : element.getBoundingClientRect();
+        if (!box) continue;
+        if (
+          !target.firstColumn &&
+          (box.top < (target.reveal ? 75 : 0) ||
+            box.bottom > window.innerHeight)
+        ) {
           if (scrollAttempts < 4 && performance.now() - revealedAt < 1_500) {
             scrollAttempts++;
             element.scrollIntoView({ block: "center", behavior: "instant" });
@@ -96,7 +130,7 @@ export function GuideFocus({
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ["disabled", "open", "checked"],
+      attributeFilter: ["disabled", "open", "checked", "aria-expanded"],
     });
     window.addEventListener("scroll", schedule, true);
     window.addEventListener("resize", schedule);
@@ -115,7 +149,14 @@ export function GuideFocus({
   if (hidden || !focus) return null;
   const { box, parent, target } = focus;
   const width = Math.min(272, window.innerWidth - 24);
-  const left = Math.max(12, Math.min(box.left, window.innerWidth - width - 12));
+  const preferBeside = target.firstColumn || target.preferBeside;
+  const rightSide = preferBeside && box.right + width + 24 <= window.innerWidth;
+  const leftSide = preferBeside && box.left >= width + 24;
+  const left = rightSide
+    ? box.right + 12
+    : leftSide
+      ? box.left - width - 12
+      : Math.max(12, Math.min(box.left, window.innerWidth - width - 12));
   const above =
     box.bottom + 150 > window.innerHeight &&
     box.top > window.innerHeight - box.bottom;
@@ -137,9 +178,21 @@ export function GuideFocus({
         style={{
           left,
           width,
-          ...(above
-            ? { bottom: window.innerHeight - box.top + 12 }
-            : { top: box.bottom + 12 }),
+          ...(rightSide || leftSide
+            ? {
+                top: Math.max(
+                  12,
+                  Math.min(
+                    box.top + 12,
+                    window.innerHeight - (target.confirm ? 245 : 190),
+                  ),
+                ),
+              }
+            : preferBeside
+              ? { bottom: 12 }
+              : above
+                ? { bottom: window.innerHeight - box.top + 12 }
+                : { top: box.bottom + 12 }),
         }}
       >
         <header>
@@ -147,7 +200,7 @@ export function GuideFocus({
           <button
             type="button"
             aria-label="시연 안내 닫기"
-            onClick={() => setHidden(true)}
+            onClick={() => (onClose ? onClose() : setHidden(true))}
           >
             ×
           </button>
@@ -156,6 +209,16 @@ export function GuideFocus({
           <strong className="demo-guide-heading">{target.heading}</strong>
           <p>{target.tip}</p>
         </div>
+        {target.confirm && onConfirm && (
+          <button
+            type="button"
+            className="demo-guide-confirm"
+            onClick={onConfirm}
+          >
+            확인
+            <span aria-hidden="true">→</span>
+          </button>
+        )}
       </aside>
     </div>,
     parent,

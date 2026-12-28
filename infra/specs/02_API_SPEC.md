@@ -671,6 +671,11 @@ CEO-024의 지급 요청자는 발행 기업 ID(uuid)로 기록한다. 요청자
 - 성공(200): `riskPercent`(0~100 정수 또는 자료 부족 시 null), `reasons`(평가 근거), `followUps`(추가 확인 항목). 점수는 사업 계획, 자금 계획, 증빙의 위험 점수를 같은 비중으로 평균한 뒤 내림한 값이다.
 - 오류: 인증·권한 오류는 401·403, 심사 또는 사업이 없으면 404, 모델 호출 실패·시간 초과·잘못된 응답은 503.
 
+### GET /api/v1/project-reviews/{id}/documents/{documentId}/file
+
+- 활성 증권사 직원이 해당 심사 건에 첨부된 PDF를 조회한다.
+- 성공 시 `application/pdf`로 파일을 반환한다. 심사 건이나 그 건에 속하는 PDF를 찾지 못하면 404를 반환한다.
+
 ### SEC-005 · POST /api/v1/project-reviews/{id}/decisions
 
 - 서비스/담당: Broker / Broker · P2 · v1
@@ -1448,7 +1453,7 @@ MTS-007·022 목록 기본값은 `page=0`과 `size=20`이다. MTS-008은 경로 
 - 요청: accountId, quantity, acknowledgmentId
 - 응답: subscriptionId, status, quantity, requiredMargin
 - 성공 HTTP: 201
-- 처리/요구사항 근거: 청약 한도 재검사, 증거금 예약 · MTS-008
+- 처리/요구사항 근거: 같은 투자자·공모에 유효한 청약은 한 건만 접수합니다. 동일한 멱등 요청은 기존 결과를 반환합니다. 신청 수량 한도 확인 후 증거금을 예약합니다. · MTS-008
 - 오류: 공통 + OFFER 해당 코드 (04 참조)
 
 ### MTS-007 · GET /api/v1/subscriptions
@@ -1456,7 +1461,7 @@ MTS-007·022 목록 기본값은 `page=0`과 `size=20`이다. MTS-008은 경로 
 - 서비스/담당: MTS / MTS · P1 · v1
 - 목적: 본인의 청약 내역을 공모와 상태별로 조회합니다.
 - 요청: offeringId?, status?
-- 응답: subscriptionId, quantity, allocatedQuantity?, paymentStatus, refundAmount?, status
+- 응답: subscriptionId, offeringId?, offeringTitle?, quantity, allocatedQuantity?, paymentStatus, refundAmount?, status
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 본인 청약·배정·납입·환불 · MTS-009·010
 - 오류: 공통 + OFFER 해당 코드 (04 참조)
@@ -1466,7 +1471,7 @@ MTS-007·022 목록 기본값은 `page=0`과 `size=20`이다. MTS-008은 경로 
 - 서비스/담당: MTS / MTS · P1 · v1
 - 목적: 특정 청약의 배정 좌수, 납입 및 환불 결과를 확인합니다.
 - 요청: offeringId?, status?
-- 응답: subscriptionId, quantity, allocatedQuantity?, paymentStatus, refundAmount?, status
+- 응답: subscriptionId, offeringId?, offeringTitle?, quantity, allocatedQuantity?, paymentStatus, refundAmount?, status
 - 성공 HTTP: 200
 - 처리/요구사항 근거: 본인 청약·배정·납입·환불 · MTS-009·010
 - 오류: 공통 + OFFER 해당 코드 (04 참조)

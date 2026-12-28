@@ -29,6 +29,12 @@ dependencies {
 // 입력으로 등록해 두어야 마이그레이션만 바뀌었을 때도 Gradle이 테스트를 건너뛰지 않는다.
 val infraDir = rootProject.file("../infra").canonicalFile
 
+tasks.processResources {
+    from(layout.buildDirectory.dir("showcase-disclosures")) {
+        into("showcase-disclosures")
+    }
+}
+
 tasks.named<Test>("test") {
     systemProperty("woncoin.infra.dir", infraDir.path)
     inputs.dir(infraDir.resolve("flyway")).withPropertyName("flywayFiles").withPathSensitivity(PathSensitivity.RELATIVE)

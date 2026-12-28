@@ -121,3 +121,12 @@
 .order-page .asset-sum dd {
   overflow-wrap: anywhere;
 }
+.subscription-history-page .asset-sum div {
+  gap: 4cqw;
+}
+.subscription-history-page .asset-sum dt {
+  flex: none;
+}
+.subscription-history-page .asset-sum dd {
+  text-align: right;
+}

@@ -13,6 +13,11 @@ public record DocumentFile(byte[] content, DocumentFormat format, String checksu
 
   public static final long MAX_SIZE = 10L * 1024 * 1024;
 
+  public static boolean isPdf(byte[] content) {
+    return content.length <= MAX_SIZE
+        && DocumentFormat.detect(content).orElse(null) == DocumentFormat.PDF;
+  }
+
   public static boolean isAcceptable(MultipartFile file) {
     if (file == null || file.getSize() < 1 || file.getSize() > MAX_SIZE) {
       return false;

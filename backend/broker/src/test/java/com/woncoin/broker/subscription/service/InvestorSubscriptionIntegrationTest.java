@@ -29,20 +29,23 @@ class InvestorSubscriptionIntegrationTest extends IntegrationTestSupport {
   void 청약을_한_번만_예약하고_한도와_소유권을_검사한다() throws Exception {
     // given
     UUID ack = seed();
-    var request = new Apply(ACCOUNT, "3000", ack);
+    var request = new Apply(ACCOUNT, "5", ack);
     // when
+    assertThatThrownBy(() ->
+            subscriptions.apply(ACTOR, "over-limit", OFFERING, new Apply(ACCOUNT, "3001", ack)))
+        .isInstanceOf(BusinessException.class)
+        .hasMessage("OFFER-003");
     var result = subscriptions.apply(ACTOR, "first", OFFERING, request);
     // then
-    assertThat(result.requiredMargin()).isEqualTo("30000000");
+    assertThat(result.requiredMargin()).isEqualTo("50000");
     assertThat(subscriptions.apply(ACTOR, "first", OFFERING, request)).isEqualTo(result);
     assertThatThrownBy(
             () -> subscriptions.apply(ACTOR, "first", OFFERING, new Apply(ACCOUNT, "1", ack)))
         .isInstanceOf(BusinessException.class)
         .hasMessage("COMMON-006");
-    assertThatThrownBy(
-            () -> subscriptions.apply(ACTOR, "next", OFFERING, new Apply(ACCOUNT, "1", ack)))
+    assertThatThrownBy(() -> subscriptions.apply(ACTOR, "next", OFFERING, request))
         .isInstanceOf(BusinessException.class)
-        .hasMessage("OFFER-003");
+        .hasMessage("OFFER-005");
     assertThatThrownBy(() -> subscriptions.apply(ACTOR + 1, "foreign", OFFERING, request))
         .isInstanceOf(BusinessException.class)
         .hasMessage("COMMON-003");
@@ -51,8 +54,14 @@ class InvestorSubscriptionIntegrationTest extends IntegrationTestSupport {
                 "SELECT reserved_amount::text FROM broker.cash_balances WHERE account_id=?",
                 String.class,
                 ACCOUNT))
-        .isEqualTo("30000000");
+        .isEqualTo("50000");
     assertThat(subscriptions.list(ACTOR, OFFERING, null, 0, 10).totalCount()).isEqualTo(1);
+    assertThat(subscriptions.list(ACTOR, null, null, 0, 10).items())
+        .singleElement()
+        .satisfies(item -> {
+          assertThat(item.offeringId()).isEqualTo(OFFERING);
+          assertThat(item.offeringTitle()).isEqualTo("WattON Biz 1.0");
+        });
     assertThat(subscriptions.list(ACTOR + 1, OFFERING, null, 0, 10).items()).isEmpty();
     assertThat(subscriptions.find(ACTOR, result.subscriptionId()).allocatedQuantity()).isNull();
   }

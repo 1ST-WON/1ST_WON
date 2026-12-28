@@ -3246,6 +3246,62 @@
         }
       }
     },
+    "/api/v1/project-reviews/{id}/documents/{documentId}/file": {
+      "get": {
+        "operationId": "getProjectReviewDocumentPdf",
+        "summary": "사업 심사 제출 PDF 조회",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "path",
+            "name": "documentId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "사업 심사 제출 PDF",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 필요"
+          },
+          "403": {
+            "description": "직원 권한 필요"
+          },
+          "404": {
+            "description": "심사 건 또는 제출 PDF 없음"
+          },
+          "503": {
+            "description": "Issuer 조회 실패"
+          }
+        }
+      }
+    },
     "/api/v1/project-reviews/{id}/risk-diagnosis": {
       "post": {
         "x-api-id": "SEC-068",
@@ -9208,7 +9264,8 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "$ref": "#/components/responses/Conflict"
+            "$ref": "#/components/responses/Conflict",
+            "description": "청약 접수 기간 아님, 멱등 키 충돌 또는 이미 해당 공모에 유효한 청약이 있음 (OFFER-005)"
           },
           "422": {
             "description": "업무 조건 미충족"
@@ -9333,6 +9390,13 @@
                       "items": {
                         "type": "object",
                         "properties": {
+                          "offeringId": {
+                            "type": ["string", "null"],
+                            "format": "uuid"
+                          },
+                          "offeringTitle": {
+                            "type": ["string", "null"]
+                          },
                           "subscriptionId": {
                             "type": "string",
                             "format": "uuid"
@@ -9474,6 +9538,13 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "offeringId": {
+                      "type": ["string", "null"],
+                      "format": "uuid"
+                    },
+                    "offeringTitle": {
+                      "type": ["string", "null"]
+                    },
                     "subscriptionId": {
                       "type": "string",
                       "format": "uuid"

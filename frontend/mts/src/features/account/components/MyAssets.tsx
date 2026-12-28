@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { Artwork } from "@/shared/components/Artwork";
 import { Icon } from "@/shared/components/Icon";
 import {
@@ -15,9 +16,15 @@ import {
 } from "@/shared/lib/money";
 import { useTokenList } from "@/features/trading/hooks/useTokenList";
 import { details } from "@/features/offering/mocks/details";
+import { showcaseSecurity } from "@/features/offering/mocks/showcase";
 import { presentationSecurity } from "@/shared/api/presentationOfferings";
 import { wattOn } from "@/shared/api/wattOn";
 import { useMtsRead } from "@/shared/api/useMtsRead";
+import {
+  ReviewerLifecycleGuide,
+  reviewerPayout,
+  reviewerSell,
+} from "@/shared/ReviewerLifecycleGuide";
 import {
   ReadPages,
   ReadState,
@@ -25,6 +32,7 @@ import {
 } from "@/shared/components/ReadState";
 import { getAccount } from "../api/account";
 import { getCashBalance, getPosition, listPositions } from "../api/balances";
+import { getDistribution } from "../api/distributions";
 import "./assets.css";
 
 const zero = BigInt(0);
@@ -118,6 +126,21 @@ function Help({ onClick, label }: { onClick: () => void; label: string }) {
 
 export default function MyAssets() {
   const { navigate, notify } = useTokenList();
+  const [params] = useSearchParams();
+  const selling = params.get("guide") === reviewerSell;
+  const reviewingPayout = params.get("guide") === reviewerPayout;
+  const payoutSecurity = params.get("securityId") ?? "";
+  const payoutRound = params.get("distribution") ?? "";
+  const payout = useMtsRead(
+    ["distribution", payoutSecurity, payoutRound],
+    (token, signal) =>
+      getDistribution(token, payoutSecurity, payoutRound, signal),
+    reviewingPayout && Boolean(payoutSecurity && payoutRound),
+  );
+  const paid =
+    !payout.isError && payout.data?.paymentStatus === "PAID"
+      ? payout.data
+      : undefined;
   const { page, setPage } = useReadPage("positionPage");
   const [selected, setSelected] = useState<string | null>(null);
   const account = useMtsRead(["account"], getAccount);
@@ -180,22 +203,44 @@ export default function MyAssets() {
   return (
     <main className="asset-page asset-account-page" aria-label="내 자산">
       <h1 className="asset-sr">내 자산</h1>
+      {reviewingPayout && <div className="demo-guide-inline" />}
       <section className="asset-top">
-        <p className="asset-label">
-          내 자산{" "}
-          <Help
-            label="내 자산 설명"
-            onClick={() =>
-              notify(
-                "예수금은 주문 가능 금액과 예약 금액을 합산해서 표시해요. 아래 일반 주식 평가 정보는 화면 예시예요.",
-              )
-            }
+        <div
+          data-reviewer-payout-balance={
+            paid && totalCash !== undefined ? "" : undefined
+          }
+        >
+          <p className="asset-label">
+            내 자산{" "}
+            <Help
+              label="내 자산 설명"
+              onClick={() =>
+                notify(
+                  "예수금은 주문 가능 금액과 예약 금액을 합산해서 표시해요. 아래 일반 주식 평가 정보는 화면 예시예요.",
+                )
+              }
+            />
+          </p>
+          <strong className="asset-total">
+            {totalCash === undefined ? "—" : formatWon(totalCash)}
+          </strong>
+          <p className="asset-fee">모의 계좌 예수금</p>
+          {reviewingPayout && paid && (
+            <div className="demo-guide-next">
+              <p>지급된 분배금 {formatWon(BigInt(paid.payableAmount))}</p>
+              <Link to={`/payouts?${params}`}>분배금 상세 보기</Link>
+            </div>
+          )}
+        </div>
+        {reviewingPayout && payout.isError && (
+          <ReadState
+            pending={false}
+            error={payout.error}
+            onLogin={onLogin}
+            onRetry={() => void payout.refetch()}
+            missing="이 계좌의 분배금을 찾을 수 없어요."
           />
-        </p>
-        <strong className="asset-total">
-          {totalCash === undefined ? "—" : formatWon(totalCash)}
-        </strong>
-        <p className="asset-fee">모의 계좌 예수금</p>
+        )}
         {!account.data && account.data !== null && (
           <ReadState
             pending={account.isPending}
@@ -448,12 +493,22 @@ export default function MyAssets() {
                 const product =
                   presentationSecurity(id) ??
                   (id === wattOn.securityId ? wattOn : null);
-                const image = product && details[product.mockId].image;
+                const showcase = showcaseSecurity(id);
+                const image = showcase
+                  ? `images/${showcase.image}`
+                  : product && details[product.mockId].image;
+                const issuer = showcase?.company ?? product?.issuer;
+                const sellable =
+                  BigInt(holding.availableQuantity) > zero &&
+                  showcase?.stage !== "4";
                 const expanded = selected === id;
                 return (
                   <li key={id}>
                     <button
                       className="asset-row"
+                      data-reviewer-sellable-holding={
+                        selling && sellable ? "" : undefined
+                      }
                       aria-expanded={expanded}
                       onClick={() => setSelected(expanded ? null : id)}
                     >
@@ -469,13 +524,12 @@ export default function MyAssets() {
                       </span>
                       <span className="asset-name">
                         <strong>
-                          {product?.name ??
+                          {showcase?.title ??
+                            product?.name ??
                             `종목 ${id.slice(0, 8)}…${id.slice(-4)}`}
                         </strong>
-                        {product && (
-                          <small className="asset-issuer">
-                            {product.issuer}
-                          </small>
+                        {issuer && (
+                          <small className="asset-issuer">{issuer}</small>
                         )}
                         <small>
                           확정 {num(BigInt(holding.confirmedQuantity))}토큰
@@ -513,12 +567,24 @@ export default function MyAssets() {
                           </div>
                           <div>
                             <dd>
-                              <button
-                                className="asset-link"
-                                onClick={() => navigate("products/" + id)}
-                              >
-                                종목 상세
-                              </button>
+                              {selling ? (
+                                <Link
+                                  className="asset-link"
+                                  to={`/products/${id}?guide=${reviewerSell}`}
+                                  data-reviewer-security-detail={
+                                    sellable ? "" : undefined
+                                  }
+                                >
+                                  종목 상세
+                                </Link>
+                              ) : (
+                                <button
+                                  className="asset-link"
+                                  onClick={() => navigate("products/" + id)}
+                                >
+                                  종목 상세
+                                </button>
+                              )}
                             </dd>
                           </div>
                         </dl>
@@ -555,6 +621,10 @@ export default function MyAssets() {
           일반 주식은 화면 예시이며, 해외 종목은 1달러를 1,450원으로 계산했어요.
         </p>
       </section>
+      {selling && <ReviewerLifecycleGuide step="holdings" />}
+      {reviewingPayout && paid && (
+        <ReviewerLifecycleGuide step="payoutBalance" />
+      )}
     </main>
   );
 }

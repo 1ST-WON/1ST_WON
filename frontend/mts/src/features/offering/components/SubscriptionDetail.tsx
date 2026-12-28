@@ -1,6 +1,5 @@
-import { useRef, useState } from "react";
-import type { ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
+import { useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { GuideNext } from "@/shared/MtsDemoGuide";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { ReadState } from "@/shared/components/ReadState";
@@ -21,7 +20,6 @@ import { Icon } from "@/shared/components/Icon";
 import { StatusBar } from "@/shared/components/MtsNavigation";
 import {
   amountForUnits,
-  formatCompactWon as raised,
   formatInteger,
   formatWon as won,
   percentageText,
@@ -33,25 +31,13 @@ import { offeringDay as md, offeringLabel } from "../mocks/offerings";
 import ReadinessPage from "./ReadinessPage";
 import Simulator from "./Simulator";
 import SubscriptionTicket from "./SubscriptionTicket";
+import {
+  OfferingDetailHero,
+  OfferingDetailTabs,
+  OfferingHeading as Heading,
+  useOfferingDetailTabs,
+} from "./OfferingDetailLayout";
 import "./subscription-detail.css";
-
-const tabs = [
-  ["biz", "사업"],
-  ["company", "기업"],
-  ["deal", "수익·계약"],
-  ["risk", "투자 위험"],
-  ["docs", "공시"],
-] as const;
-type SectionKey = (typeof tabs)[number][0];
-
-function Heading({ no, children }: { no: string; children: ReactNode }) {
-  return (
-    <h2 className="biz-heading">
-      <span className="biz-num">{no}</span>
-      {children}
-    </h2>
-  );
-}
 
 export default function SubscriptionDetail({
   id,
@@ -74,6 +60,7 @@ export default function SubscriptionDetail({
   );
   const canTrade = security.data?.tradingStatus === "OPEN" && !security.isError;
   const router = useNavigate();
+  const [params] = useSearchParams();
   const { session } = useAuth();
   const login = () => void router("/auth", { state: { fromMts: true } });
   const publicOffering = useMtsRead(
@@ -98,33 +85,10 @@ export default function SubscriptionDetail({
   const subscribed = actual
     ? hasAcceptedSubscription(subscriptions.data?.items ?? [])
     : demo.applications.some((record) => record.productId === id);
-  const [active, setActive] = useState<SectionKey>("biz");
   const [step, setStep] = useState<"confirm" | "ticket" | null>(null);
   const [ack, setAck] = useState<Acknowledgement | null>(null);
-  const scroller = useRef<HTMLDivElement>(null);
-  const tabBar = useRef<HTMLElement>(null);
-  const sections = useRef<Partial<Record<SectionKey, HTMLElement | null>>>({});
-
-  function onScroll() {
-    const box = scroller.current;
-    if (!box) return;
-    const line = box.scrollTop + (tabBar.current?.offsetHeight ?? 0) + 24;
-    let current: SectionKey = tabs[0][0];
-    for (const [key] of tabs)
-      if ((sections.current[key]?.offsetTop ?? Infinity) <= line) current = key;
-    if (box.scrollTop + box.clientHeight >= box.scrollHeight - 4)
-      current = tabs[tabs.length - 1][0];
-    setActive(current);
-  }
-  function jump(key: SectionKey) {
-    const box = scroller.current;
-    const target = sections.current[key];
-    if (box && target)
-      box.scrollTo({
-        top: target.offsetTop - (tabBar.current?.offsetHeight ?? 0),
-        behavior: "smooth",
-      });
-  }
+  const { active, jump, onScroll, scroller, registerSection, tabBar } =
+    useOfferingDetailTabs();
 
   const bar = (
     <header className="biz-bar">
@@ -208,43 +172,19 @@ export default function SubscriptionDetail({
         onScroll={onScroll}
         inert={step === "confirm"}
       >
-        <section className="biz-hero">
-          <div className="biz-photo">
-            <img src={`${import.meta.env.BASE_URL}${d.image}`} alt="" />
-            <span className={"biz-badge " + status}>{badge}</span>
-          </div>
-          <div className="biz-intro">
-            <p className="biz-eyebrow">
-              {d.eyebrow} · {item.issuer}
-            </p>
-            <h2>
-              {d.headline.split("\n").map((line, i) => (
-                <span key={i}>
-                  {line}
-                  <br />
-                </span>
-              ))}
-            </h2>
-            <p className="biz-sub">
-              {item.name} · {item.months}개월
-            </p>
-            <p className="biz-tagline">{d.tagline}</p>
-            <div className="biz-stats">
-              <div>
-                <small>1{unit} 가격</small>
-                <strong>{won(unitPrice)}</strong>
-              </div>
-              <div>
-                <small>목표 모집액</small>
-                <strong>{raised(target)}</strong>
-              </div>
-            </div>
-            <p className="biz-period">
-              청약 기간 {md(opens)} ~ {md(closes)} · 1인{" "}
-              {formatInteger(item.minUnits)}~{formatInteger(maxUnits)}
-              {unit}
-            </p>
-          </div>
+        <OfferingDetailHero
+          image={d.image}
+          status={status}
+          badge={badge}
+          eyebrow={`${d.eyebrow} · ${item.issuer}`}
+          headline={d.headline}
+          subtitle={`${item.name} · ${item.months}개월`}
+          tagline={d.tagline}
+          unit={unit}
+          unitPrice={unitPrice}
+          target={target}
+          period={`청약 기간 ${md(opens)} ~ ${md(closes)} · 1인 ${formatInteger(item.minUnits)}~${formatInteger(maxUnits)}${unit}`}
+        >
           {actual && session && !offering && (
             <ReadState
               pending={publicOffering.isPending}
@@ -254,25 +194,13 @@ export default function SubscriptionDetail({
               missing="공개된 WattON 공모를 찾을 수 없어요."
             />
           )}
-        </section>
+        </OfferingDetailHero>
 
-        <nav className="biz-tabs" ref={tabBar} aria-label="사업 상세 목차">
-          {tabs.map(([key, label]) => (
-            <button
-              key={key}
-              aria-current={active === key ? "true" : undefined}
-              onClick={() => jump(key)}
-            >
-              {label}
-            </button>
-          ))}
-        </nav>
+        <OfferingDetailTabs active={active} jump={jump} tabBar={tabBar} />
 
         <section
           className="biz-section"
-          ref={(el) => {
-            sections.current.biz = el;
-          }}
+          ref={(el) => registerSection("biz", el)}
         >
           <Heading no="01">무엇으로 수익을 내나요?</Heading>
           <p className="biz-note">
@@ -321,9 +249,7 @@ export default function SubscriptionDetail({
 
         <section
           className="biz-section"
-          ref={(el) => {
-            sections.current.company = el;
-          }}
+          ref={(el) => registerSection("company", el)}
         >
           <Heading no="02">{d.company.title}</Heading>
           <h3 className="biz-company">{d.company.name}</h3>
@@ -356,9 +282,7 @@ export default function SubscriptionDetail({
 
         <section
           className="biz-section"
-          ref={(el) => {
-            sections.current.deal = el;
-          }}
+          ref={(el) => registerSection("deal", el)}
         >
           <Heading no="03">{d.deal.title}</Heading>
           <div className="biz-panel">
@@ -476,9 +400,7 @@ export default function SubscriptionDetail({
 
         <section
           className="biz-section"
-          ref={(el) => {
-            sections.current.risk = el;
-          }}
+          ref={(el) => registerSection("risk", el)}
         >
           <Heading no="04">{d.risk.title}</Heading>
           <p className="biz-text">{d.risk.intro}</p>
@@ -498,9 +420,7 @@ export default function SubscriptionDetail({
 
         <section
           className="biz-section biz-last"
-          ref={(el) => {
-            sections.current.docs = el;
-          }}
+          ref={(el) => registerSection("docs", el)}
         >
           <Heading no="05">{d.docs.title}</Heading>
           <p className="biz-note plain">{d.docs.note}</p>
@@ -569,30 +489,44 @@ export default function SubscriptionDetail({
       {step === "confirm" && (!actual || offering) && (
         <ReadinessPage
           key={offering?.disclosureVersion ?? "demo"}
-          item={item}
+          name={item.name}
+          round={d.prospectus.round}
+          prospectus={{
+            ...d.prospectus,
+            version: offering
+              ? String(offering.disclosureVersion)
+              : d.prospectus.version,
+          }}
+          risks={d.riskChecks}
+          guided={params.get("guide") === "reviewer"}
           onBack={() => setStep(null)}
-          document={
-            offering && actual
-              ? {
-                  version: String(offering.disclosureVersion),
-                  termsSummary,
-                  opened: pdfRequested && Boolean(pdf.data) && !pdf.isError,
-                  onOpen: () => setPdfRequested(true),
-                  details:
-                    pdf.data && !pdf.isError ? (
-                      <PdfPreview pdf={pdf.data} />
-                    ) : (
-                      <ReadState
-                        pending={pdf.isPending}
-                        error={pdf.error}
-                        onLogin={login}
-                        onRetry={() => void pdf.refetch()}
-                        missing="공개된 투자설명서 PDF가 없어요."
-                      />
-                    ),
-                }
-              : undefined
-          }
+          document={{
+            opened:
+              !actual || (pdfRequested && Boolean(pdf.data) && !pdf.isError),
+            onOpen: () => setPdfRequested(true),
+            details: (
+              <>
+                {d.docs.items.map(([title, body], index) => (
+                  <section key={title} className="biz-prospectus">
+                    <h3>{title}</h3>
+                    <p>{index === 0 && termsSummary ? termsSummary : body}</p>
+                  </section>
+                ))}
+                {actual &&
+                  (pdf.data && !pdf.isError ? (
+                    <PdfPreview pdf={pdf.data} />
+                  ) : (
+                    <ReadState
+                      pending={pdf.isPending}
+                      error={pdf.error}
+                      onLogin={login}
+                      onRetry={() => void pdf.refetch()}
+                      missing="공개된 투자설명서 PDF가 없어요."
+                    />
+                  ))}
+              </>
+            ),
+          }}
           onNext={(value) => {
             setAck(value);
             setStep("ticket");
@@ -603,6 +537,7 @@ export default function SubscriptionDetail({
         <SubscriptionTicket
           item={actual ? { ...item, unitPrice, maxUnits } : item}
           acknowledgement={ack}
+          guided={params.get("guide") === "reviewer"}
           onClose={() => setStep(null)}
           live={
             actual && offering

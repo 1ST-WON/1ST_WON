@@ -32,3 +32,6 @@ frontend/*/src/shared/api/schema.d.ts
 
 # 부하 테스트 결과(#223)
 infra/load/results/
+
+# 시연 패키지에서 복사한 프런트 PDF
+frontend/*/public/showcase-pdf/

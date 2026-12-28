@@ -133,17 +133,14 @@ public class InvestorReadinessRepository {
   public Optional<Disclosure> disclosure(UUID offeringId, Instant now) {
     return jdbc.sql(
             """
-            SELECT disclosure_version, subscription_limit,
+            SELECT disclosure_version,
                    status IN ('PUBLISHED', 'OPEN') AND opens_at <= :now AND closes_at > :now AS accepting
             FROM broker.offerings WHERE id = :id AND published_at IS NOT NULL FOR SHARE
             """)
         .param("id", offeringId)
         .param("now", Timestamp.from(now))
         .query((row, index) ->
-            new Disclosure(
-                row.getInt("disclosure_version"),
-                row.getBigDecimal("subscription_limit").toBigIntegerExact(),
-                row.getBoolean("accepting")))
+            new Disclosure(row.getInt("disclosure_version"), row.getBoolean("accepting")))
         .optional();
   }
 
@@ -208,7 +205,7 @@ public class InvestorReadinessRepository {
     }
   }
 
-  public record Disclosure(int version, BigInteger limit, boolean accepting) {}
+  public record Disclosure(int version, boolean accepting) {}
 
   public record TradingTerms(int feeBps, boolean open) {}
 }

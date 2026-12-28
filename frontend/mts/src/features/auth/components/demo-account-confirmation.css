@@ -23,6 +23,16 @@
 .auth-hint {
   color: #59677b;
 }
+.auth-pin-value {
+  display: inline-block;
+  padding-inline: 0.45em;
+  border-radius: 0.3em;
+  background: #e5efff;
+  color: #173f79;
+  font-size: inherit;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
 .auth-error {
   color: #a22c38;
   margin-top: 3cqw;

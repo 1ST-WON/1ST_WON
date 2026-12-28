@@ -41,6 +41,8 @@ public class InvestorSubscriptionService {
         repository.lockInvestor(actor).orElseThrow(() -> new BusinessException(Failure.ACCOUNT));
     if (!repository.eligible(investor, request.accountId()))
       throw new BusinessException(Failure.ACCOUNT);
+    if (repository.hasAcceptedSubscription(investor, offering))
+      throw new BusinessException(Failure.ALREADY_SUBSCRIBED);
     var terms =
         repository.offering(offering).orElseThrow(() -> new BusinessException(Failure.PERIOD));
     var now = clock.instant();
@@ -50,8 +52,7 @@ public class InvestorSubscriptionService {
         request.acknowledgmentId(), request.accountId(), offering, terms.version()))
       throw new BusinessException(Failure.DISCLOSURE);
     var quantity = new BigInteger(request.quantity());
-    if (repository.activeQuantity(investor, offering).add(quantity).compareTo(terms.limit()) > 0)
-      throw new BusinessException(Failure.LIMIT);
+    if (quantity.compareTo(terms.limit()) > 0) throw new BusinessException(Failure.LIMIT);
     var margin =
         terms
             .price()
@@ -87,6 +88,7 @@ public class InvestorSubscriptionService {
     PERIOD(HttpStatus.CONFLICT, "OFFER-002", "청약 접수 기간이 아닙니다."),
     LIMIT(HttpStatus.UNPROCESSABLE_CONTENT, "OFFER-003", "투자자별 청약 한도를 초과했습니다."),
     DISCLOSURE(HttpStatus.UNPROCESSABLE_CONTENT, "OFFER-004", "최신 공모 설명서 확인이 필요합니다."),
+    ALREADY_SUBSCRIBED(HttpStatus.CONFLICT, "OFFER-005", "이미 청약한 상품입니다."),
     FUNDS(HttpStatus.UNPROCESSABLE_CONTENT, "COMMON-007", "가용 예수금이 증거금에 미달합니다.");
     private final HttpStatus status;
     private final String code;

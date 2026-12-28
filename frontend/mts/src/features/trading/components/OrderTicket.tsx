@@ -4,7 +4,13 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { getAccount, verifyAccountPin } from "@/features/account/api/account";
+import { getPosition } from "@/features/account/api/balances";
+import { showcaseSecurity } from "@/features/offering/mocks/showcase";
 import { useAuth } from "@/features/auth/hooks/useAuth";
+import {
+  isShowcaseAccount,
+  publicShowcasePin,
+} from "@/features/auth/showcasePin";
 import "@/features/auth/components/demo-account-confirmation.css";
 import { requestMessage } from "@/shared/api/client";
 import { presentationSecurity } from "@/shared/api/presentationOfferings";
@@ -12,6 +18,7 @@ import { wattOn } from "@/shared/api/wattOn";
 import { useMtsRead } from "@/shared/api/useMtsRead";
 import { Icon } from "@/shared/components/Icon";
 import { ReadState } from "@/shared/components/ReadState";
+import { reviewerBuy, reviewerSell } from "@/shared/ReviewerLifecycleGuide";
 import {
   addUnits,
   amountForUnits,
@@ -26,7 +33,7 @@ import type { getTradableSecurity } from "../api/tradableSecurities";
 
 const zero = BigInt(0);
 const limit = BigInt(999999);
-const wo202DefaultLimitPrice = BigInt(10_000);
+const demoTradingPrice = BigInt(10_000);
 const shortcuts = [BigInt(1), BigInt(5), BigInt(10)];
 const orderFields = z.object({
   quantity: z.string().regex(/^\d{1,6}$/),
@@ -59,7 +66,17 @@ export default function OrderTicket({
   const queryClient = useQueryClient();
   const router = useNavigate();
   const [params] = useSearchParams();
+  const currentGuide = params.get("guide");
+  const reviewing =
+    currentGuide === reviewerSell || currentGuide === reviewerBuy;
   const account = useMtsRead(["account"], getAccount);
+  const accountId = account.data?.accountId ?? "";
+  const position = useMtsRead(
+    ["position", accountId, security.securityId],
+    (token, signal) =>
+      getPosition(token, accountId, security.securityId, signal),
+    side === "SELL" && Boolean(accountId),
+  );
   const dialog = useRef<HTMLDialogElement>(null);
   const inFlight = useRef(false);
   const orderKeys = useRef(new Map<string, string>());
@@ -69,15 +86,16 @@ export default function OrderTicket({
   const [error, setError] = useState("");
   const [pin, setPin] = useState("");
   const product = presentationSecurity(security.securityId);
+  const buy = side === "BUY";
   const minimumPrice = BigInt(security.orderConditions.minimumLimitPrice);
   const defaultLimitPrice =
-    product?.mockId === "WO202" && wo202DefaultLimitPrice > minimumPrice
-      ? wo202DefaultLimitPrice.toString()
-      : security.orderConditions.minimumLimitPrice;
+    (!buy || product?.mockId === "WO202") && demoTradingPrice > minimumPrice
+      ? demoTradingPrice
+      : minimumPrice;
   const { control, setValue, register, handleSubmit } = useForm({
     defaultValues: {
       quantity: "",
-      limitPrice: defaultLimitPrice,
+      limitPrice: defaultLimitPrice.toString(),
     },
   });
   const [units, limitPrice] = useWatch({
@@ -85,11 +103,15 @@ export default function OrderTicket({
     name: ["quantity", "limitPrice"],
   });
   const quantity = BigInt(units || "0");
-  const price = /^\d+$/.test(limitPrice) ? BigInt(limitPrice) : zero;
-  const buy = side === "BUY";
+  const price = buy
+    ? /^\d+$/.test(limitPrice)
+      ? BigInt(limitPrice)
+      : zero
+    : defaultLimitPrice;
   const direction = buy ? "매수" : "매도";
   const verb = buy ? "구매" : "판매";
   const name =
+    showcaseSecurity(security.securityId)?.title ??
     product?.name ??
     (security.securityId === wattOn.securityId
       ? wattOn.name
@@ -124,7 +146,7 @@ export default function OrderTicket({
       securityId: security.securityId,
       side,
       quantity: String(BigInt(parsed.data.quantity)),
-      limitPrice: String(BigInt(parsed.data.limitPrice)),
+      limitPrice: price.toString(),
     };
     const draft = JSON.stringify(input);
     const key = orderKeys.current.get(draft) ?? crypto.randomUUID();
@@ -201,9 +223,7 @@ export default function OrderTicket({
       }}
     >
       <div className="order-top">
-        <span>
-          모의 {direction} · {name}
-        </span>
+        <span>{buy ? `모의 매수 · ${name}` : "매도"}</span>
         <button aria-label="주문 창 닫기" disabled={busy} onClick={onClose}>
           <Icon name="close" />
         </button>
@@ -211,6 +231,7 @@ export default function OrderTicket({
       <h2 id="order-title">
         {receipt ? "모의 주문 접수 완료" : intent ? "계좌비밀번호 입력" : name}
       </h2>
+      {reviewing && <div className="demo-guide-inline" />}
       {!session || (!account.data && account.data !== null) ? (
         <ReadState
           pending={account.isPending}
@@ -240,9 +261,14 @@ export default function OrderTicket({
             onClick={() => {
               const search = new URLSearchParams({ order: receipt.orderId });
               const guide = buy ? "wo202-buy" : "wo202-sell";
-              if (
+              if (reviewing) {
+                search.delete("order");
+                search.set("receipt", receipt.orderId);
+                search.set("guide", buy ? reviewerBuy : reviewerSell);
+                search.set("securityId", security.securityId);
+              } else if (
                 product?.mockId === "WO202" &&
-                params.get("guide") === guide
+                currentGuide === guide
               ) {
                 search.set("guide", guide);
                 search.set("securityId", security.securityId);
@@ -306,6 +332,16 @@ export default function OrderTicket({
                   }
                 />
               </label>
+              {reviewing &&
+                account.data?.pinRegistered &&
+                isShowcaseAccount(accountId) && (
+                  <p className="auth-hint">
+                    계좌 비밀번호:{" "}
+                    <strong className="auth-pin-value">
+                      {publicShowcasePin}
+                    </strong>
+                  </p>
+                )}
               <button
                 className="auth-primary"
                 disabled={pin.length !== 4 || busy}
@@ -334,19 +370,29 @@ export default function OrderTicket({
           <p className="ticket-name">{name}</p>
           <div className="ticket-unit">
             <label htmlFor="ticket-price">1토큰당 지정가</label>
-            <input
-              id="ticket-price"
-              type="text"
-              inputMode="numeric"
-              pattern="[0-9]+"
-              maxLength={19}
-              required
-              disabled={busy}
-              {...register("limitPrice")}
-            />
+            {buy ? (
+              <input
+                id="ticket-price"
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]+"
+                maxLength={19}
+                required
+                disabled={busy}
+                {...register("limitPrice")}
+              />
+            ) : (
+              <output id="ticket-price">{formatWon(price)}</output>
+            )}
           </div>
           <div className="ticket-quantity">
             <label htmlFor="ticket-units">{verb} 수량</label>
+            {!buy && position.data && !position.isError && (
+              <p className="asset-note">
+                매도 가능{" "}
+                {formatInteger(BigInt(position.data.availableQuantity))}좌
+              </p>
+            )}
             <div className="quantity-input">
               <input
                 id="ticket-units"

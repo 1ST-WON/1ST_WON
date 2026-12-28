@@ -24,6 +24,9 @@
   align-items: center;
   justify-content: space-between;
 }
+.lp-header .brand-logo-audience {
+  font-size: calc(0.7rem + 1px);
+}
 .lp-logo {
   font-size: 1.45rem;
   font-weight: 700;
@@ -100,6 +103,86 @@
   color: #6a7684;
   line-height: 1.75;
   margin: 0;
+}
+.lp-scroll-guide {
+  position: absolute;
+  z-index: 3;
+  inset-inline: 0;
+  bottom: clamp(16px, 4vh, 40px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  width: 420px;
+  max-width: calc(100% - 32px);
+  min-height: 76px;
+  margin-inline: auto;
+  padding: 14px 22px;
+  border: 1px solid #bad5eb;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 6px 22px rgb(18 63 109 / 14%);
+  color: var(--lp-navy);
+  font: inherit;
+  font-size: 18px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+.lp-scroll-guide:hover,
+.lp-scroll-guide:focus-visible {
+  border-color: var(--lp-blue);
+  background: var(--lp-soft);
+}
+.lp-scroll-guide:focus-visible {
+  outline: 2px solid var(--lp-blue);
+  outline-offset: 4px;
+}
+.lp-scroll-guide-arrow {
+  display: grid;
+  flex: 0 0 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--lp-blue);
+  color: #fff;
+  font-size: 1.2rem;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lp-scroll-guide {
+    animation: lp-scroll-guide-enter 400ms ease-out;
+  }
+  .lp-scroll-guide[data-scroll-pending]::after {
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    content: "";
+    pointer-events: none;
+    animation: lp-scroll-guide-ring 1.3s ease-out 400ms infinite;
+  }
+  .lp-scroll-guide-arrow {
+    animation: lp-scroll-nudge 1.4s ease-in-out 3;
+  }
+  @keyframes lp-scroll-guide-enter {
+    from {
+      opacity: 0.6;
+      transform: translateY(8px);
+    }
+  }
+  @keyframes lp-scroll-guide-ring {
+    from {
+      box-shadow: 0 0 0 2px rgb(0 103 172 / 55%);
+    }
+    80%,
+    to {
+      box-shadow: 0 0 0 10px rgb(0 103 172 / 0%);
+    }
+  }
+  @keyframes lp-scroll-nudge {
+    50% {
+      transform: translateY(5px);
+    }
+  }
 }
 .lp-cta {
   display: flex;

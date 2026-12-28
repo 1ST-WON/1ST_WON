@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { BrandLogo } from "@/shared/components/BrandLogo";
 import "@/features/landing/landing.css";
 
@@ -21,7 +21,10 @@ const TOAST_MS = 2200;
 const asset = (path: string) => `${import.meta.env.BASE_URL}${path}`;
 
 export default function LandingPage() {
+  const [searchParams] = useSearchParams();
+  const showScrollGuide = searchParams.get("guide") === "reviewer";
   const [active, setActive] = useState(0);
+  const [hasScrolled, setHasScrolled] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
@@ -81,6 +84,7 @@ export default function LandingPage() {
       go(next);
     };
     const onScroll = () => {
+      if (window.scrollY > 0) setHasScrolled(true);
       window.clearTimeout(settleTimer);
       settleTimer = window.setTimeout(() => {
         if (!desktop.matches || Date.now() < lockUntil) return;
@@ -130,8 +134,8 @@ export default function LandingPage() {
       </svg>
       <header className="lp-header">
         <div className="lp-header-in">
-          <Link to="/welcome" aria-label="1ST WON 기업용 처음 화면">
-            <BrandLogo />
+          <Link to="/welcome" aria-label="1ST WON 사장님용 처음 화면">
+            <BrandLogo audience="사장님용" />
           </Link>
           <nav className="lp-nav" aria-label="메인 메뉴">
             <Link className="lp-login" to="/login">
@@ -174,9 +178,29 @@ export default function LandingPage() {
               aria-label="작업실에서 일하는 사업자들과 마스코트가 골목을 걷는 영상"
             />
           </div>
+          {showScrollGuide && (
+            <button
+              type="button"
+              className="lp-scroll-guide"
+              aria-controls="explore"
+              data-scroll-pending={!hasScrolled || undefined}
+              onClick={() => {
+                const section = document.getElementById("explore");
+                section?.focus({ preventScroll: true });
+                section?.scrollIntoView({
+                  behavior: reduceMotion ? "auto" : "smooth",
+                });
+              }}
+            >
+              <span className="lp-scroll-guide-arrow" aria-hidden="true">
+                ↓
+              </span>
+              아래로 스크롤해 사장님 웹 둘러보기
+            </button>
+          )}
         </section>
 
-        <section className="lp-panel lp-p-stats" id="explore">
+        <section className="lp-panel lp-p-stats" id="explore" tabIndex={-1}>
           <img
             className="lp-stats-wm"
             src={asset("img/wibee.png")}

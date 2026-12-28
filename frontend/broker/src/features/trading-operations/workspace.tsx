@@ -209,7 +209,7 @@ export function Workspace({
         />
       )}
       {filters}
-      <section className={panel}>
+      <section className={panel} data-operation-list>
         <div className="mb-3 flex items-center justify-between gap-3">
           <h2 className="text-title font-bold">{listTitle}</h2>
           <span className="text-small text-muted">총 {total}건</span>

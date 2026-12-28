@@ -1,7 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
+import type { MouseEvent } from "react";
 import { z } from "zod";
 import { brokerApi } from "@/shared/api/browser-auth";
-import { BrokerDemoGuide } from "@/shared/BrokerDemoGuide";
+import { BrokerDemoGuide, ReviewerPayoutGuide } from "@/shared/BrokerDemoGuide";
+import { reviewerPayoutGuide } from "@/features/portal/guide/reviewerTourState";
 import { requireData } from "@/shared/api/require-data";
 import { kstLocalInputToIso } from "@/shared/lib/datetime";
 import { mtsHref } from "@/shared/lib/mts-href";
@@ -243,9 +245,39 @@ export function PerformanceScreen() {
   );
 }
 
+function returnToMts(
+  event: MouseEvent<HTMLAnchorElement>,
+  distribution: string,
+  securityId: string,
+) {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  const opener = window.opener;
+  if (!opener || opener.closed) return;
+
+  const url = new URL(event.currentTarget.href);
+  const channel = new MessageChannel();
+  event.preventDefault();
+  const fallback = window.setTimeout(() => {
+    channel.port1.close();
+    window.location.assign(url.href);
+  }, 800);
+  channel.port1.onmessage = (message) => {
+    if (message.data !== "won:reviewer-payout-received") return;
+    window.clearTimeout(fallback);
+    channel.port1.close();
+    window.close();
+  };
+  opener.postMessage(
+    { type: "won:reviewer-payout", distribution, securityId },
+    url.origin,
+    [channel.port2],
+  );
+}
+
 function RoundDetails({ id, payout }: { id: string; payout: boolean }) {
   const { params } = useWorkspace();
   const guided = payout && params.get("guide") === "wo404";
+  const reviewing = payout && params.get("guide") === reviewerPayoutGuide;
   const query = useQuery({
     queryKey: [...operationKey, "round", id],
     queryFn: async () =>
@@ -265,6 +297,7 @@ function RoundDetails({ id, payout }: { id: string; payout: boolean }) {
       ),
   });
   const round = query.data;
+  const securityId = round?.securityId;
   return (
     <Detail
       title={payout ? "분배금 지급 상세" : "이익분배 정산 상세"}
@@ -383,19 +416,26 @@ function RoundDetails({ id, payout }: { id: string; payout: boolean }) {
                 }))}
               />
             </Section>
-            {payout && round.status === "COMPLETED" && round.securityId && (
+            {payout && round.status === "COMPLETED" && securityId && (
               <div className="flex justify-end lg:col-span-2">
                 <a
                   className={button}
+                  data-reviewer-mts-payout={reviewing ? "" : undefined}
+                  onClick={
+                    reviewing
+                      ? (event) => returnToMts(event, id, securityId)
+                      : undefined
+                  }
                   href={mtsHref(
-                    `payouts?${new URLSearchParams({
+                    `${reviewing ? "assets" : "payouts"}?${new URLSearchParams({
                       distribution: id,
-                      securityId: round.securityId,
+                      securityId,
                       ...(guided && { guide: "wo404" }),
+                      ...(reviewing && { guide: reviewerPayoutGuide }),
                     })}`,
                   )}
                 >
-                  MTS에서 분배 내역 확인
+                  {reviewing ? "MTS에서 입금 확인" : "MTS에서 분배 내역 확인"}
                 </a>
               </div>
             )}
@@ -409,6 +449,11 @@ function RoundDetails({ id, payout }: { id: string; payout: boolean }) {
 
 export function DistributionScreen({ payout }: { payout: boolean }) {
   const workspace = useWorkspace();
+  const reviewing =
+    payout && workspace.params.get("guide") === reviewerPayoutGuide;
+  const bundle = reviewing ? workspace.params.get("bundle") : null;
+  const roundPrefix =
+    bundle === "21" || bundle === "22" ? `ad${bundle}0007-` : null;
   const status = Object.hasOwn(rounds, workspace.status)
     ? (workspace.status as keyof typeof rounds)
     : undefined;
@@ -424,22 +469,51 @@ export function DistributionScreen({ payout }: { payout: boolean }) {
       productName,
       companyName,
       confirmedDate,
+      roundPrefix,
     ],
-    queryFn: async () =>
-      requireData(
-        await brokerApi.GET("/api/v1/distributions", {
-          params: {
-            query: {
-              page: workspace.page,
-              size: pageSize,
-              status,
-              productName: productName || undefined,
-              companyName: companyName || undefined,
-              confirmedDate: confirmedDate || undefined,
+    queryFn: async ({ signal }) => {
+      const readPage = async (page: number, size: number) =>
+        requireData(
+          await brokerApi.GET("/api/v1/distributions", {
+            params: {
+              query: {
+                page,
+                size,
+                status,
+                productName: productName || undefined,
+                companyName: companyName || undefined,
+                confirmedDate: confirmedDate || undefined,
+              },
             },
-          },
-        }),
-      ),
+            signal,
+          }),
+        );
+      if (!roundPrefix) return readPage(workspace.page, pageSize);
+
+      const size = 100;
+      const initial = await readPage(0, size);
+      const matches = (initial.items ?? []).filter((item) =>
+        item.roundId?.startsWith(roundPrefix),
+      );
+      for (
+        let offset = size;
+        offset < (initial.totalCount ?? 0);
+        offset += size
+      ) {
+        const next = await readPage(offset / size, size);
+        matches.push(
+          ...(next.items ?? []).filter((item) =>
+            item.roundId?.startsWith(roundPrefix),
+          ),
+        );
+      }
+      const offset = workspace.page * pageSize;
+      return {
+        ...initial,
+        totalCount: matches.length,
+        items: matches.slice(offset, offset + pageSize),
+      };
+    },
   });
   const readyRound =
     payout && workspace.params.get("guide") === "wo404"
@@ -447,11 +521,12 @@ export function DistributionScreen({ payout }: { payout: boolean }) {
           (item) => item.status === "CONFIRMED" && item.payoutRequestId,
         )
       : undefined;
-  const selectedId =
-    workspace.id ||
-    readyRound?.roundId ||
-    query.data?.items?.[0]?.roundId ||
-    "";
+  const selectedId = reviewing
+    ? workspace.id
+    : workspace.id ||
+      readyRound?.roundId ||
+      query.data?.items?.[0]?.roundId ||
+      "";
   return (
     <Workspace
       title={payout ? "분배금 지급 관리" : "이익분배 정산 내역"}
@@ -541,6 +616,9 @@ export function DistributionScreen({ payout }: { payout: boolean }) {
     >
       {selectedId && (
         <RoundDetails key={selectedId} id={selectedId} payout={payout} />
+      )}
+      {reviewing && (
+        <ReviewerPayoutGuide key={selectedId} selected={Boolean(selectedId)} />
       )}
     </Workspace>
   );

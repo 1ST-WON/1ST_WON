@@ -23,6 +23,7 @@ import {
   type ReviewStatus,
 } from "../api";
 import { ReviewActions } from "./ReviewActions";
+import { ReviewPdf } from "./ReviewPdf";
 import { ReviewRiskDiagnosis } from "./ReviewRiskDiagnosis";
 
 const pageSize = 20;
@@ -106,7 +107,7 @@ export function ReviewWorkspace() {
         onChange={(value) => update("status", value)}
       />
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(420px,0.9fr)_minmax(0,1.7fr)]">
-        <section className={panelClass}>
+        <section className={panelClass} data-reviewer-review-list>
           <h2 className="flex items-baseline gap-3 font-bold">
             사업 심사 목록
             {reviews.data && (
@@ -209,6 +210,12 @@ export function ReviewWorkspace() {
                               ? documentTypeLabels[doc.documentType]
                               : "유형 미기록"}{" "}
                             · 버전 {doc.version}
+                            {doc.objectRef.endsWith(".pdf") && (
+                              <ReviewPdf
+                                reviewId={detailData.reviewId}
+                                documentId={doc.documentId}
+                              />
+                            )}
                           </li>
                         ))}
                       </ul>

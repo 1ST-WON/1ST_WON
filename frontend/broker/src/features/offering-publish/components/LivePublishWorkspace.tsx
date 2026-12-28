@@ -1,6 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import {
+  reviewerTourQuery,
+  useReviewerTour,
+} from "@/features/portal/guide/reviewerTourState";
 import { BrokerDemoGuide } from "@/shared/BrokerDemoGuide";
 import { formatUnits, formatWon } from "@/shared/lib/money";
 import { mtsHref } from "@/shared/lib/mts-href";
@@ -94,6 +98,7 @@ function PublicationDetails({
   const { mutation, forbidden, retryInput } = useDocumentMutation(
     (key, version: number) => publishOffering(id, key, version),
   );
+  const { publishing } = useReviewerTour();
   const [dialog, setDialog] = useState<"preview" | "publish" | null>(null);
   const [params, setParams] = useSearchParams();
   const guideAvailable =
@@ -257,6 +262,7 @@ function PublicationDetails({
             type="button"
             className={primaryButtonClass}
             disabled={mutation.isPending}
+            data-reviewer-publish={canSubscribeNow || undefined}
             onClick={() => {
               if (retryInput !== undefined) mutation.mutate(retryInput);
               else setDialog("publish");
@@ -271,9 +277,10 @@ function PublicationDetails({
         )}
         {publishedId && (
           <a
+            data-reviewer-mts-link={canSubscribeNow || undefined}
             className={`ml-auto inline-flex items-center justify-center text-center ${primaryButtonClass}`}
             href={mtsHref(
-              `subscriptions/${encodeURIComponent(publishedId)}${guided ? "?guide=wo101" : ""}`,
+              `subscriptions/${encodeURIComponent(publishedId)}${publishing ? reviewerTourQuery : guided ? "?guide=wo101" : ""}`,
             )}
           >
             {canSubscribeNow ? "MTS에서 청약해보기" : "MTS에서 상품 보기"}
@@ -307,6 +314,7 @@ function PublicationDetails({
           <button
             type="button"
             className={primaryButtonClass}
+            data-reviewer-publish-confirm={canSubscribeNow || undefined}
             onClick={() => {
               setDialog(null);
               mutation.mutate(version);
@@ -316,7 +324,7 @@ function PublicationDetails({
           </button>
         </WorkspaceDialog>
       )}
-      {guided && <BrokerDemoGuide step="wo101" />}
+      {guided && !publishing && <BrokerDemoGuide step="wo101" />}
     </>
   );
 }
@@ -350,49 +358,51 @@ export function LivePublishWorkspace() {
         onChange={(value) => selection.update("status", value)}
       />
       <div className="space-y-5">
-        <OfferingList
-          title="공개 목록"
-          showStatusTabs={false}
-          selection={{ ...selection, id }}
-          labels={labels}
-          items={list.data?.items}
-          totalCount={list.data?.totalCount}
-          statusOf={(item) => item.publicationStatus}
-          pending={list.isPending}
-          error={list.error}
-          table={{
-            className: "min-w-[1040px]",
-            columns: [
-              "상품번호",
-              "상품명",
-              "기업명",
-              "상품 유형",
-              "공모 모집금액",
-              "청약 기간",
-              "공개 상태",
-              "모집 상태",
-            ],
-            cells: (item) => [
-              item.offeringId,
-              item.title ?? "",
-              item.companyName ?? "",
-              item.productType ?? "",
-              item.offeringAmount ? formatWon(item.offeringAmount) : "",
-              [formatTime(item.opensAt), formatTime(item.closesAt)]
-                .filter(Boolean)
-                .join(" ~ "),
-              item.publicationStatus ? (
-                <Badge>
-                  {labels[item.publicationStatus as PublicationStatus] ??
-                    item.publicationStatus}
-                </Badge>
-              ) : (
-                ""
-              ),
-              subscriptionLabel(item, list.dataUpdatedAt),
-            ],
-          }}
-        />
+        <div data-reviewer-publication-list>
+          <OfferingList
+            title="공개 목록"
+            showStatusTabs={false}
+            selection={{ ...selection, id }}
+            labels={labels}
+            items={list.data?.items}
+            totalCount={list.data?.totalCount}
+            statusOf={(item) => item.publicationStatus}
+            pending={list.isPending}
+            error={list.error}
+            table={{
+              className: "min-w-[1040px]",
+              columns: [
+                "상품번호",
+                "상품명",
+                "기업명",
+                "상품 유형",
+                "공모 모집금액",
+                "청약 기간",
+                "공개 상태",
+                "모집 상태",
+              ],
+              cells: (item) => [
+                item.offeringId,
+                item.title ?? "",
+                item.companyName ?? "",
+                item.productType ?? "",
+                item.offeringAmount ? formatWon(item.offeringAmount) : "",
+                [formatTime(item.opensAt), formatTime(item.closesAt)]
+                  .filter(Boolean)
+                  .join(" ~ "),
+                item.publicationStatus ? (
+                  <Badge>
+                    {labels[item.publicationStatus as PublicationStatus] ??
+                      item.publicationStatus}
+                  </Badge>
+                ) : (
+                  ""
+                ),
+                subscriptionLabel(item, list.dataUpdatedAt),
+              ],
+            }}
+          />
+        </div>
         <section className={panelClass}>
           <h2 className="font-bold">공모상품 공개 상세</h2>
           {!id && <p>목록에서 공모를 선택해 주세요.</p>}

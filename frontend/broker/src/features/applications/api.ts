@@ -80,6 +80,18 @@ export async function diagnoseProjectRisk(id: string) {
   );
 }
 
+export async function getReviewDocumentPdf(id: string, documentId: string) {
+  return requireData(
+    await brokerApi.GET(
+      "/api/v1/project-reviews/{id}/documents/{documentId}/file",
+      {
+        params: { path: { id, documentId } },
+        parseAs: "blob",
+      },
+    ),
+  );
+}
+
 export async function submitReview(
   id: string,
   key: string,

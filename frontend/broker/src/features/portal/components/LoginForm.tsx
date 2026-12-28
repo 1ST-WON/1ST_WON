@@ -2,6 +2,10 @@ import { useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { AlertCircleIcon } from "@/shared/ui/icons";
 import { BrokerAuthError, signInBroker } from "@/shared/api/browser-auth";
+import {
+  reviewerGuideReturn,
+  reviewerTourSeenKey,
+} from "../guide/reviewerTourState";
 
 const FALLBACK_ERROR =
   "로그인 중 문제가 발생했습니다. 잠시 후 다시 시도해 주세요.";
@@ -58,14 +62,9 @@ export function LoginForm({ glass = false }: { glass?: boolean }) {
     setSubmitting(true);
     try {
       await signInBroker(employeeId.trim(), password);
-      const target = state?.guideReturn;
-      navigate(
-        typeof target === "string" &&
-          /^\/(offerings|distribution-payouts)\?/.test(target)
-          ? target
-          : "/dashboard",
-        { replace: true },
-      );
+      const target = reviewerGuideReturn(state?.guideReturn);
+      if (!target) sessionStorage.removeItem(reviewerTourSeenKey);
+      navigate(target ?? "/dashboard", { replace: true });
     } catch (error) {
       setError(
         error instanceof BrokerAuthError ? error.message : FALLBACK_ERROR,
